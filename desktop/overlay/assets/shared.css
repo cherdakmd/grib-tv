@@ -1,0 +1,70 @@
+/* GribTV desktop overlays — transparent OBS Browser Source styles */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent !important; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #fff8ea;
+  overflow: hidden;
+  height: 100vh;
+}
+@keyframes rise {
+  from { transform: translateY(14px) scale(0.97); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  12% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes bannerIn {
+  from { transform: translateY(-30px) scale(0.92); opacity: 0; }
+  60% { transform: translateY(4px) scale(1.02); opacity: 1; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes pulseDot {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+  60% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); }
+}
+.live-dot { animation: pulseDot 1.8s ease-out infinite; }
+.pop-in { animation: pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.banner-drop { animation: bannerIn 0.55s cubic-bezier(0.22, 1.4, 0.36, 1) both; }
+.rise-in { animation: rise 0.5s ease both; }
+
+.meter { transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.glass {
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  backdrop-filter: blur(10px);
+}
+.feed { display: flex; flex-direction: column; gap: 8px; }
+.feed-item {
+  border-radius: 16px; padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+}
+.feed-item.donation {
+  background: linear-gradient(135deg, rgba(255, 90, 44, 0.18), rgba(255, 190, 80, 0.12));
+  border-color: rgba(255, 90, 44, 0.5);
+}
+.feed-item.twitch {
+  background: rgba(27, 15, 56, 0.82);
+  border-color: rgba(145, 70, 255, 0.45);
+}
+.feed-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
+.feed-msg {
+  margin-top: 6px; background: rgba(255, 255, 255, 0.08);
+  border-radius: 10px; padding: 7px 10px; font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+.feed-reaction { margin-top: 6px; font-size: 13px; font-style: italic; color: #ffd98a; }
+.delta {
+  display: inline-block; margin: 6px 4px 0 0; padding: 2px 6px; border-radius: 6px;
+  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 800;
+}
+.delta.pos { background: rgba(155, 209, 95, 0.2); color: #c9f59a; }
+.delta.neg { background: rgba(255, 143, 168, 0.2); color: #ffc2d0; }
+.amount {
+  margin-left: auto; background: #ff5a2c; color: #fff; border-radius: 8px;
+  padding: 2px 8px; font-size: 12px; font-weight: 900;
+}

@@ -1,0 +1,399 @@
+@import "tailwindcss";
+
+/* ===========================================================================
+   ГРИБ.ТВ — design tokens (warm kombucha atelier × stream deck)
+   =========================================================================== */
+@theme {
+  --color-cream-50: #fcf8f0;
+  --color-cream-100: #f8f0df;
+  --color-cream-200: #f1e3c6;
+  --color-cream-300: #e7d0a4;
+
+  --color-tea-50: #faf0e1;
+  --color-tea-100: #f2dcba;
+  --color-tea-200: #e5bf85;
+  --color-tea-300: #d69f52;
+  --color-tea-400: #c9852f;
+  --color-tea-500: #b56c1d;
+  --color-tea-600: #975316;
+  --color-tea-700: #783f15;
+  --color-tea-800: #572e13;
+  --color-tea-900: #3a1e0d;
+  --color-tea-950: #241206;
+
+  --color-twitch: #9146ff;
+  --color-twitch-deep: #6d28d9;
+  --color-donate: #ff5a2c;
+  --color-donate-deep: #e23f12;
+  --color-leaf: #5f8f3e;
+  --color-berry: #d94866;
+
+  --font-display: "Unbounded", "Manrope", system-ui, sans-serif;
+  --font-sans: "Manrope", "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --shadow-soft: 0 18px 50px -20px rgba(58, 30, 13, 0.28);
+  --shadow-card: 0 10px 34px -16px rgba(58, 30, 13, 0.22);
+  --shadow-glow-amber: 0 0 0 1px rgba(201, 133, 47, 0.25), 0 18px 60px -18px rgba(201, 133, 47, 0.55);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-tea-950);
+  background-color: var(--color-cream-50);
+  background-image:
+    radial-gradient(1100px 520px at 12% -8%, rgba(201, 133, 47, 0.16), transparent 62%),
+    radial-gradient(900px 480px at 96% 4%, rgba(145, 70, 255, 0.1), transparent 60%),
+    radial-gradient(800px 600px at 50% 108%, rgba(95, 143, 62, 0.12), transparent 62%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+/* Fine grain texture overlay */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+main,
+footer {
+  position: relative;
+  z-index: 2;
+}
+
+::selection {
+  background: rgba(201, 133, 47, 0.35);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 63, 21, 0.28);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 63, 21, 0.45);
+  background-clip: content-box;
+}
+
+/* ===========================================================================
+   Reusable form + surface classes (in components layer so Tailwind utilities
+   such as pl-11 / p-5 can override them).
+   =========================================================================== */
+@layer components {
+.field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-tea-700);
+  margin-bottom: 0.4rem;
+}
+
+.field-input {
+  width: 100%;
+  border-radius: 0.9rem;
+  border: 1.5px solid rgba(120, 63, 21, 0.18);
+  background: rgba(255, 252, 245, 0.9);
+  padding: 0.72rem 0.95rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-tea-950);
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.field-input::placeholder {
+  color: rgba(58, 30, 13, 0.38);
+  font-weight: 500;
+}
+.field-input:focus {
+  border-color: var(--color-tea-400);
+  background: #fffdf8;
+  box-shadow: 0 0 0 4px rgba(201, 133, 47, 0.16);
+}
+select.field-input {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23783f15' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  padding-right: 2.4rem;
+}
+
+.grib-card {
+  background: rgba(255, 252, 245, 0.86);
+  border: 1px solid rgba(120, 63, 21, 0.12);
+  border-radius: 1.6rem;
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(10px);
+}
+}
+
+.text-gradient-tea {
+  background: linear-gradient(100deg, #874a17 0%, #c9852f 38%, #e0a94e 62%, #874a17 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-pan 7s linear infinite;
+}
+
+.text-gradient-light {
+  background: linear-gradient(100deg, #ffe9c2, #f3c168 45%, #ff9d5c 75%, #ffe9c2);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-pan 7s linear infinite;
+}
+
+/* ===========================================================================
+   Keyframes & animation utilities
+   =========================================================================== */
+@keyframes gradient-pan {
+  to {
+    background-position: 220% center;
+  }
+}
+
+@keyframes bubble-rise {
+  0% {
+    transform: translateY(26px) scale(0.6);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(-150px) scale(1.05);
+    opacity: 0;
+  }
+}
+.tank-bubble {
+  animation: bubble-rise var(--dur, 5s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  transform-box: fill-box;
+}
+
+@keyframes wave-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.wave-track {
+  animation: wave-drift var(--wave-dur, 7s) linear infinite;
+}
+.wave-track-slow {
+  animation: wave-drift 11s linear infinite reverse;
+}
+
+@keyframes scoby-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.6deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(0.6deg);
+  }
+}
+.scoby-bob {
+  animation: scoby-bob 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes float-up {
+  0% {
+    transform: translateY(8px) scale(0.8);
+    opacity: 0;
+  }
+  14% {
+    transform: translateY(0) scale(1.06);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-64px) scale(1);
+    opacity: 0;
+  }
+}
+.floater {
+  animation: float-up 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes banner-drop {
+  0% {
+    transform: translateY(-26px) scale(0.92);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(4px) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+.banner-drop {
+  animation: banner-drop 0.55s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.94) translateY(10px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reveal-up {
+  from {
+    transform: translateY(26px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.reveal {
+  opacity: 0;
+}
+.reveal.is-visible {
+  animation: reveal-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
+  }
+  60% {
+    box-shadow: 0 0 0 9px rgba(239, 68, 68, 0);
+  }
+}
+.live-dot {
+  animation: pulse-dot 1.8s ease-out infinite;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin-slow {
+  animation: spin-slow 22s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+.wiggle-hover:hover {
+  animation: wiggle 0.5s ease-in-out 2;
+}
+
+@keyframes marquee-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-track {
+  animation: marquee-x 30s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(100deg, rgba(120, 63, 21, 0.08) 40%, rgba(120, 63, 21, 0.16) 50%, rgba(120, 63, 21, 0.08) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+@keyframes glow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+.glow-pulse {
+  animation: glow-pulse 5s ease-in-out infinite;
+}
+
+/* Thin numeric bars */
+.meter-fill {
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Chat scroll area */
+.chat-scroll {
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal {
+    opacity: 1;
+  }
+}

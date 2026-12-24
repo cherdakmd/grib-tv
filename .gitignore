@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+desktop/node_modules/
+
+# next.js / build output
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# secrets and local env (keep .env.example in git)
+.env
+.env.local
+.env.*.local
+
+# desktop installers and local data — published via GitHub Releases, too big for git
+desktop/release/
+desktop/gribtv-data.json
+public/downloads/
+
+# logs and OS junk
+*.log
+.DS_Store
+Thumbs.db

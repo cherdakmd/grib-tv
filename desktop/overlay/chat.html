@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ГРИБ.TV — чат</title>
+  <link rel="stylesheet" href="/overlay/assets/shared.css">
+  <script src="/overlay/assets/shared.js"></script>
+  <style>
+    body { padding: 16px; box-sizing: border-box; }
+    .feed { height: calc(100vh - 56px); overflow: hidden; }
+  </style>
+</head>
+<body>
+  <p style="font-size:11px;font-weight:900;letter-spacing:0.28em;text-transform:uppercase;color:rgba(255,255,255,0.55);margin-bottom:12px">
+    Чат канала · <span style="color:#fff" id="mname">…</span>
+  </p>
+  <div class="feed" id="feed"></div>
+  <script>
+    (async function () {
+      async function refresh() {
+        try {
+          const data = await window.GribOverlay.fetchState();
+          if (data.mushroom) document.getElementById("mname").textContent = data.mushroom.name;
+          document.getElementById("feed").innerHTML = (data.events || []).slice(0, 12).map(window.GribTank.feedItem).join("");
+        } catch (e) { /* keep last frame */ }
+      }
+      await refresh();
+      setInterval(refresh, 3000);
+    })();
+  </script>
+</body>
+</html>

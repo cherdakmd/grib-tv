@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ГРИБ.TV — донат-алерт</title>
+  <link rel="stylesheet" href="/overlay/assets/shared.css">
+  <script src="/overlay/assets/shared.js"></script>
+  <style>
+    body { display: flex; align-items: flex-start; justify-content: center; padding-top: 40px; }
+  </style>
+</head>
+<body>
+  <div id="banner" style="display:none"></div>
+  <script>
+    (async function () {
+      const banner = document.getElementById("banner");
+      async function refresh() {
+        try {
+          const data = await window.GribOverlay.fetchState();
+          const fresh = window.GribOverlay.noteDonation(data);
+          if (fresh) window.GribOverlay.showBanner(banner, fresh);
+        } catch (e) { /* transparent — nothing to show */ }
+      }
+      await refresh();
+      setInterval(refresh, 3000);
+    })();
+  </script>
+</body>
+</html>

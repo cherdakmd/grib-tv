@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ГРИБ.TV — полный оверлей</title>
+  <link rel="stylesheet" href="/overlay/assets/shared.css">
+  <script src="/overlay/assets/shared.js"></script>
+  <style>
+    .layout { display: flex; align-items: center; gap: 28px; height: 100vh; padding: 40px; box-sizing: border-box; }
+    .tank-wrap { width: min(420px, 42vw); flex-shrink: 0; }
+    .right { flex: 1; min-width: 0; }
+    .title { font-size: 38px; font-weight: 900; line-height: 1.1; text-shadow: 0 4px 24px rgba(0,0,0,0.45); }
+    .subtitle { margin-top: 6px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.2em; color: rgba(255,255,255,0.65); }
+    .feed-scroll { margin-top: 18px; max-height: 44vh; overflow: hidden; }
+    .banner-slot { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 10; }
+  </style>
+</head>
+<body>
+  <div class="banner-slot" id="banner"></div>
+  <div class="layout">
+    <div class="tank-wrap" id="tank"><p style="color:rgba(255,255,255,0.6);font-weight:700">Подключаемся к грибу…</p></div>
+    <div class="right">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+        <div>
+          <h1 class="title" id="name">…</h1>
+          <p class="subtitle" id="subtitle">…</p>
+        </div>
+        <span class="glass" style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;font-size:12px;font-weight:900">
+          <span class="live-dot" style="width:8px;height:8px;border-radius:999px;background:#ef4444"></span> LIVE
+        </span>
+      </div>
+      <div class="glass" style="margin-top:18px;padding:18px" id="stats"></div>
+      <div class="feed-scroll feed" id="feed"></div>
+    </div>
+  </div>
+  <script>
+    (async function () {
+      const banner = document.getElementById("banner");
+      async function refresh() {
+        try {
+          const data = await window.GribOverlay.fetchState();
+          const fresh = window.GribOverlay.noteDonation(data);
+          if (fresh) window.GribOverlay.showBanner(banner, fresh);
+          const m = data.mushroom;
+          if (!m) return;
+          document.getElementById("tank").innerHTML = window.GribTank.tankSVG(m);
+          document.getElementById("name").textContent = m.name;
+          const st = window.GribTank.stageMeta(m.stage);
+          document.getElementById("subtitle").textContent =
+            `${st.emoji} ${st.label} · ${m.ageDays} дн · сахар ${m.sugarGrams} г · объём ${m.volumeMl} мл`;
+          document.getElementById("stats").innerHTML = window.GribTank.statsGrid(m);
+          document.getElementById("feed").innerHTML = (data.events || []).slice(0, 6).map(window.GribTank.feedItem).join("");
+        } catch (e) { /* keep last good frame */ }
+      }
+      await refresh();
+      setInterval(refresh, 3000);
+    })();
+  </script>
+</body>
+</html>

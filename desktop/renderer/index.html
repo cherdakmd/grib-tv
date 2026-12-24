@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ГРИБ.TV — лаборатория чайного гриба</title>
+  <style>
+    :root {
+      --tea-950: #241206; --tea-800: #572e13; --tea-700: #783f15; --tea-600: #975316;
+      --tea-500: #b56c1d; --tea-400: #c9852f; --tea-300: #d69f52; --cream-50: #fcf8f0;
+      --cream-100: #f8f0df; --cream-200: #f1e3c6; --twitch: #9146ff; --donate: #ff5a2c;
+      --berry: #d94866; --leaf: #5f8f3e; --ink: #3a1e0d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink);
+      background: var(--cream-50);
+      background-image: radial-gradient(900px 480px at 10% -10%, rgba(201,133,47,.16), transparent 60%),
+        radial-gradient(800px 500px at 96% 0%, rgba(145,70,255,.09), transparent 60%);
+      min-height: 100vh;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(12px);
+      background: rgba(252,248,240,.85); border-bottom: 1px solid rgba(120,63,21,.12);
+      display: flex; align-items: center; gap: 14px; padding: 12px 20px;
+    }
+    .logo { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; }
+    .logo span { color: var(--tea-500); }
+    .logo small { display: block; font-size: 9px; font-weight: 800; letter-spacing: .22em; color: rgba(120,63,21,.6); text-transform: uppercase; }
+    nav.tabs { display: flex; gap: 4px; margin-left: 18px; }
+    nav.tabs button {
+      border: 0; background: transparent; padding: 9px 14px; border-radius: 999px;
+      font-weight: 800; font-size: 13px; color: rgba(58,30,13,.6); cursor: pointer;
+    }
+    nav.tabs button.active { background: var(--tea-950); color: var(--cream-50); }
+    .status-pill {
+      margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+      border: 1px solid rgba(95,143,62,.35); background: rgba(95,143,62,.1); color: #3f6b28;
+      border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 800;
+    }
+    .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #5f8f3e; }
+    main { max-width: 1240px; margin: 0 auto; padding: 22px 20px 40px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,0.95fr); gap: 18px; align-items: start; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } nav.tabs { margin-left: 0; } }
+    .card {
+      background: rgba(255,252,245,.9); border: 1px solid rgba(120,63,21,.12);
+      border-radius: 20px; box-shadow: 0 10px 34px -16px rgba(58,30,13,.22); padding: 20px;
+    }
+    .stage {
+      background: linear-gradient(180deg, #43290f, #2c1908 55%, #180c04);
+      border-radius: 22px; padding: 22px; color: #fff8ea; overflow: hidden; position: relative;
+    }
+    .stage h2 { text-align: center; font-size: 26px; }
+    .stage .sub { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: rgba(255,255,255,.6); margin-top: 6px; }
+    .tank { max-width: 300px; margin: 8px auto 0; }
+    .meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+    @media (max-width: 640px) { .meters { grid-template-columns: repeat(2, 1fr); } }
+    .meter-box { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 10px; }
+    .meter-box .lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: rgba(255,255,255,.65); display: flex; justify-content: space-between; }
+    .meter-box .lbl b { color: #fff; }
+    .track { height: 7px; border-radius: 999px; background: rgba(0,0,0,.4); margin-top: 8px; overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; transition: width .7s; }
+    .tabs2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--cream-100); padding: 5px; border-radius: 14px; margin-bottom: 16px; }
+    .tabs2 button { border: 0; background: transparent; padding: 10px; border-radius: 10px; font-weight: 900; font-size: 12px; text-transform: uppercase; color: rgba(58,30,13,.55); cursor: pointer; }
+    .tabs2 button.active { background: #fff; color: var(--ink); box-shadow: 0 2px 10px rgba(58,30,13,.12); }
+    label.fl { display: block; font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--tea-700); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%; border: 1.5px solid rgba(120,63,21,.18); background: #fffdf8; border-radius: 12px;
+      padding: 10px 13px; font-size: 14px; font-weight: 600; color: var(--ink); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--tea-400); box-shadow: 0 0 0 4px rgba(201,133,47,.15); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: 0; border-radius: 14px; padding: 12px 18px; font-weight: 900; font-size: 13px;
+      cursor: pointer; transition: transform .12s, filter .15s; text-decoration: none;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-tea { background: linear-gradient(90deg, var(--tea-600), var(--tea-400)); color: #fff; }
+    .btn-dark { background: var(--tea-950); color: var(--cream-50); }
+    .btn-twitch { background: linear-gradient(90deg, #6d28d9, var(--twitch)); color: #fff; }
+    .btn-donate { background: linear-gradient(90deg, #e23f12, var(--donate)); color: #fff; }
+    .btn-ghost { background: rgba(255,255,255,.7); border: 1.5px solid rgba(120,63,21,.2); color: var(--ink); }
+    .btn-danger { background: rgba(217,72,102,.08); border: 1.5px solid rgba(217,72,102,.3); color: var(--berry); }
+    .btn-block { width: 100%; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+    .chips button {
+      border: 1px solid rgba(145,70,255,.3); background: rgba(145,70,255,.07); color: #6d28d9;
+      border-radius: 999px; padding: 6px 11px; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .chips button:hover { background: var(--twitch); color: #fff; }
+    .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .actions button {
+      border: 1px solid rgba(120,63,21,.14); background: linear-gradient(180deg, var(--cream-50), var(--cream-100));
+      border-radius: 16px; padding: 14px 12px; text-align: left; font-weight: 800; font-size: 13px; color: var(--ink); cursor: pointer;
+    }
+    .actions button small { display: block; margin-top: 4px; font-weight: 600; font-size: 11px; color: rgba(58,30,13,.55); }
+    .feed { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
+    .feed-item { border: 1px solid rgba(120,63,21,.1); background: rgba(255,255,255,.75); border-radius: 14px; padding: 10px 12px; font-size: 13px; }
+    .feed-item.donation { border-color: rgba(255,90,44,.35); background: linear-gradient(135deg, rgba(255,90,44,.08), rgba(255,190,80,.06)); }
+    .feed-item .head { display: flex; gap: 8px; align-items: center; font-weight: 900; }
+    .feed-item .head span.tag { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: rgba(58,30,13,.5); }
+    .feed-item .msg { margin-top: 5px; background: rgba(58,30,13,.05); border-radius: 9px; padding: 6px 9px; font-weight: 600; }
+    .feed-item .react { margin-top: 5px; font-style: italic; color: var(--tea-700); }
+    .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .presets button { border: 1.5px solid rgba(120,63,21,.18); background: var(--cream-50); border-radius: 12px; padding: 10px; font-weight: 900; cursor: pointer; }
+    .presets button.active { background: var(--donate); color: #fff; border-color: var(--donate); }
+    .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+    .mini-card { border: 1px solid rgba(120,63,21,.12); background: rgba(255,255,255,.8); border-radius: 18px; padding: 16px; }
+    .mini-card h3 { font-size: 16px; }
+    .mini-card p { margin-top: 4px; font-size: 12px; font-weight: 600; color: rgba(58,30,13,.6); }
+    .mini-card .row-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .mini-card .row-btns .btn { padding: 8px 12px; font-size: 12px; }
+    .pill { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+    .pill.live { background: var(--leaf); color: #fff; }
+    .pill.tea { background: rgba(181,108,29,.12); color: var(--tea-700); }
+    .pill.twitch { background: rgba(145,70,255,.12); color: #6d28d9; }
+    .pill.donate { background: rgba(255,90,44,.12); color: #c22e08; }
+    .pill.off { background: rgba(0,0,0,.08); color: rgba(58,30,13,.6); }
+    .banner { display: none; margin-bottom: 14px; padding: 12px 16px; border-radius: 14px; font-weight: 800; font-size: 13px; }
+    .banner.error { display: block; background: rgba(217,72,102,.1); border: 1px solid rgba(217,72,102,.3); color: var(--berry); }
+    .banner.ok { display: block; background: rgba(95,143,62,.12); border: 1px solid rgba(95,143,62,.35); color: #3f6b28; }
+    .kbd { font-family: ui-monospace, monospace; background: rgba(58,30,13,.07); border-radius: 7px; padding: 2px 7px; font-weight: 800; }
+    .overlay-url { display: flex; align-items: center; gap: 10px; background: var(--tea-950); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+    .overlay-url code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f1e3c6; font-size: 12px; }
+    .overlay-url button { border: 0; background: rgba(255,255,255,.12); color: #fff; border-radius: 8px; padding: 6px 10px; font-weight: 800; font-size: 11px; cursor: pointer; }
+    h1.page { font-size: 28px; font-weight: 900; }
+    p.page-sub { margin-top: 6px; color: rgba(58,30,13,.6); font-weight: 600; font-size: 14px; max-width: 640px; }
+    section { margin-bottom: 18px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 980px) { .two-col { grid-template-columns: 1fr; } }
+    .hint { font-size: 12px; font-weight: 600; color: rgba(58,30,13,.55); margin-top: 6px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">ГРИБ<span>.TV</span><small>Desktop · Kombucha Stream Lab</small></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="sim" class="active">Симулятор</button>
+      <button data-tab="mushrooms">Грибы</button>
+      <button data-tab="effects">Эффекты</button>
+      <button data-tab="integrations">Интеграции</button>
+      <button data-tab="obs">OBS</button>
+    </nav>
+    <span class="status-pill" id="statusPill"><span class="dot"></span> Локальный сервер · <span id="portLabel">8765</span></span>
+  </header>
+
+  <main>
+    <div class="banner" id="globalBanner"></div>
+
+    <!-- SIMULATOR -->
+    <section class="panel active" id="panel-sim">
+      <h1 class="page">Симулятор эфира</h1>
+      <p class="page-sub">Тот же живой гриб, что и в OBS-оверлее. Пиши команды как зритель, жми кнопки или отправь тестовый донат.</p>
+      <div class="grid-2" style="margin-top:18px">
+        <div class="stage">
+          <h2 id="mName">…</h2>
+          <p class="sub" id="mSub">…</p>
+          <div class="tank" id="tank"></div>
+          <div class="meters" id="meters"></div>
+        </div>
+        <div class="card">
+          <div class="tabs2" id="deckTabs">
+            <button data-deck="chat" class="active">💬 Чат</button>
+            <button data-deck="donate">💸 Донат</button>
+            <button data-deck="actions">✨ Действия</button>
+          </div>
+          <div id="deck-chat">
+            <label class="fl" for="nickInput">Твой ник</label>
+            <input id="nickInput" maxlength="24" placeholder="zritel_2026">
+            <div style="margin-top:12px">
+              <label class="fl" for="chatInput">Сообщение или !команда</label>
+              <input id="chatInput" maxlength="300" placeholder="Сообщение или !команда…">
+            </div>
+            <div class="chips" id="cmdChips"></div>
+            <button class="btn btn-twitch btn-block" id="sendChat">Отправить в чат</button>
+            <div style="margin-top:16px">
+              <label class="fl">Лента событий</label>
+              <div class="feed" id="feed"></div>
+            </div>
+          </div>
+          <div id="deck-donate" style="display:none">
+            <label class="fl" for="donorInput">Имя донатера</label>
+            <input id="donorInput" maxlength="30" placeholder="Аноним">
+            <div style="margin-top:12px">
+              <label class="fl">Сумма</label>
+              <div class="presets" id="presets">
+                <button data-amount="99">99 ₽</button>
+                <button data-amount="300" class="active">300 ₽</button>
+                <button data-amount="1000">1000 ₽</button>
+                <button data-amount="5000">5000 ₽</button>
+              </div>
+              <input id="amountInput" type="number" min="1" value="300">
+            </div>
+            <div style="margin-top:12px">
+              <label class="fl" for="donMsg">Сообщение к донату</label>
+              <textarea id="donMsg" rows="2" maxlength="300" placeholder="Например: Мутируй Бабулю! Или !имя Кефир"></textarea>
+            </div>
+            <button class="btn btn-donate btn-block" id="sendDonate" style="margin-top:14px">Отправить донат</button>
+            <p class="hint">Донат применяет эффект по сумме: 1 ₽ — поддержка, 100 ₽ — подача, 300 ₽ — царская, 1000 ₽ — мутация.</p>
+          </div>
+          <div id="deck-actions" style="display:none">
+            <div class="actions" id="actionButtons"></div>
+            <p class="hint">Бесплатные действия имеют кулдауны, как в Twitch-чате.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MUSHROOMS -->
+    <section class="panel" id="panel-mushrooms">
+      <h1 class="page">Грибы</h1>
+      <p class="page-sub">Коллекция культур: создавай, редактируй и выводи в эфир.</p>
+      <div class="card" style="margin-top:18px">
+        <h3 style="margin-bottom:14px">Новая / редактируемая культура</h3>
+        <form id="mushroomForm">
+          <input type="hidden" id="mf-id">
+          <div class="row">
+            <div><label class="fl" for="mf-name">Имя гриба *</label><input id="mf-name" maxlength="60" placeholder="Например: Бабуля" required></div>
+            <div><label class="fl" for="mf-tea">Сорт чая</label>
+              <select id="mf-tea">
+                <option value="black">Чёрный чай</option><option value="green">Зелёный чай</option>
+                <option value="hibiscus">Каркаде</option><option value="oolong">Улун</option><option value="herbal">Травяной сбор</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div><label class="fl" for="mf-volume">Объём банки, мл</label><input id="mf-volume" type="number" min="100" max="5000" value="1200"></div>
+            <div><label class="fl" for="mf-sugar">Сахар, г</label><input id="mf-sugar" type="number" min="0" max="500" value="90"></div>
+          </div>
+          <div class="row">
+            <div><label class="fl" for="mf-age">Возраст, дней</label><input id="mf-age" type="number" min="0" max="3650" value="10"></div>
+            <div><label class="fl" for="mf-growth">Рост SCOBY, %</label><input id="mf-growth" type="number" min="0" max="100" value="35"></div>
+          </div>
+          <div class="row">
+            <div><label class="fl" for="mf-health">Здоровье</label><input id="mf-health" type="number" min="0" max="100" value="82"></div>
+            <div><label class="fl" for="mf-happiness">Настроение</label><input id="mf-happiness" type="number" min="0" max="100" value="70"></div>
+          </div>
+          <div style="margin-bottom:12px"><label class="fl" for="mf-notes">Заметки</label><textarea id="mf-notes" rows="2" maxlength="500" placeholder="Характер, рецепт, история…"></textarea></div>
+          <label style="display:flex;gap:10px;align-items:center;font-weight:800;font-size:13px;margin-bottom:14px">
+            <input type="checkbox" id="mf-active" style="width:auto"> Вывести в эфир симулятора
+          </label>
+          <div style="display:flex;gap:10px">
+            <button class="btn btn-tea" type="submit" id="mf-submit">Создать гриб</button>
+            <button class="btn btn-ghost" type="button" id="mf-cancel" style="display:none">Отмена</button>
+          </div>
+        </form>
+      </div>
+      <div class="list" id="mushroomList" style="margin-top:18px"></div>
+    </section>
+
+    <!-- EFFECTS -->
+    <section class="panel" id="panel-effects">
+      <h1 class="page">Эффекты</h1>
+      <p class="page-sub">Команды чата, кнопки пульта и пороги донатов — дельты, кулдауны и иконки.</p>
+      <div class="card" style="margin-top:18px">
+        <h3 style="margin-bottom:14px">Новый / редактируемый эффект</h3>
+        <form id="effectForm">
+          <input type="hidden" id="ef-id">
+          <div class="row">
+            <div><label class="fl" for="ef-code">Код (движок) *</label><input id="ef-code" maxlength="40" placeholder="my_cool_effect"></div>
+            <div><label class="fl" for="ef-label">Название *</label><input id="ef-label" maxlength="60" placeholder="Подлить чая"></div>
+          </div>
+          <div style="margin-bottom:12px"><label class="fl" for="ef-desc">Описание</label><textarea id="ef-desc" rows="2" maxlength="220"></textarea></div>
+          <div class="row">
+            <div><label class="fl" for="ef-source">Источник</label>
+              <select id="ef-source"><option value="free">Бесплатный (чат / кнопки)</option><option value="donation">Донат (DonationAlerts)</option></select>
+            </div>
+            <div><label class="fl" for="ef-min">Мин. донат, ₽</label><input id="ef-min" type="number" min="0" value="0"></div>
+          </div>
+          <div class="row">
+            <div><label class="fl" for="ef-cd">Кулдаун, сек</label><input id="ef-cd" type="number" min="0" max="3600" value="3"></div>
+            <div><label class="fl" for="ef-sort">Порядок</label><input id="ef-sort" type="number" value="100"></div>
+          </div>
+          <label class="fl">Дельты характеристик</label>
+          <div class="row">
+            <div><label class="fl" style="text-transform:none;letter-spacing:0" for="ef-d-health">Здоровье</label><input id="ef-d-health" type="number" value="0"></div>
+            <div><label class="fl" style="text-transform:none;letter-spacing:0" for="ef-d-growth">Рост</label><input id="ef-d-growth" type="number" value="0"></div>
+          </div>
+          <div class="row">
+            <div><label class="fl" style="text-transform:none;letter-spacing:0" for="ef-d-happiness">Настроение</label><input id="ef-d-happiness" type="number" value="0"></div>
+            <div><label class="fl" style="text-transform:none;letter-spacing:0" for="ef-d-fermentation">Брожение</label><input id="ef-d-fermentation" type="number" value="0"></div>
+          </div>
+          <div style="margin-bottom:14px"><label class="fl" style="text-transform:none;letter-spacing:0" for="ef-d-sugar">Сахар, г</label><input id="ef-d-sugar" type="number" value="0"></div>
+          <label style="display:flex;gap:10px;align-items:center;font-weight:800;font-size:13px;margin-bottom:14px">
+            <input type="checkbox" id="ef-enabled" style="width:auto" checked> Эффект включён
+          </label>
+          <div style="display:flex;gap:10px">
+            <button class="btn btn-tea" type="submit" id="ef-submit">Создать эффект</button>
+            <button class="btn btn-ghost" type="button" id="ef-cancel" style="display:none">Отмена</button>
+          </div>
+        </form>
+      </div>
+      <div class="list" id="effectList" style="margin-top:18px"></div>
+    </section>
+
+    <!-- INTEGRATIONS -->
+    <section class="panel" id="panel-integrations">
+      <h1 class="page">Интеграции</h1>
+      <p class="page-sub">Twitch-бот внутри приложения и DonationAlerts через OAuth + polling.</p>
+      <div class="two-col" style="margin-top:18px">
+        <div class="card">
+          <h3 style="margin-bottom:6px">🟣 Twitch-бот (IRC)</h3>
+          <p class="hint">Подключается к каналу в анонимном режиме и сам обрабатывает команды чата движком.</p>
+          <div class="row" style="margin-top:14px">
+            <div><label class="fl" for="twitchChannel">Канал</label><input id="twitchChannel" placeholder="grib_lab_tv"></div>
+            <div style="display:flex;align-items:flex-end"><button class="btn btn-twitch btn-block" id="twitchConnect">Подключить</button></div>
+          </div>
+          <button class="btn btn-ghost btn-block" id="twitchDisconnect">Отключить</button>
+          <p class="hint" id="twitchStatus">Статус: не подключён</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:6px">🟠 DonationAlerts</h3>
+          <p class="hint">OAuth-вход через браузер, затем кнопка «Синхронизировать» подтягивает новые донаты из API.</p>
+          <div class="row" style="margin-top:14px">
+            <div><label class="fl" for="daClientId">Client ID</label><input id="daClientId" placeholder="из приложения DA"></div>
+            <div><label class="fl" for="daRedirect">Redirect URI</label><input id="daRedirect" value="http://127.0.0.1:8765/da-callback" placeholder="http://localhost:…"></div>
+          </div>
+          <div class="row">
+            <div><label class="fl" for="daClientSecret">Client Secret</label><input id="daClientSecret" type="password" placeholder="секрет приложения"></div>
+            <div><label class="fl" for="daCode">Код из callback</label><input id="daCode" placeholder="code=…"></div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-donate" id="daAuthorize">Открыть авторизацию</button>
+            <button class="btn btn-dark" id="daExchange">Обменять код</button>
+            <button class="btn btn-tea" id="daSync">Синхронизировать донаты</button>
+          </div>
+          <p class="hint" id="daStatus">Статус: не подключён</p>
+        </div>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3 style="margin-bottom:14px">Пороги донатов</h3>
+        <div class="row">
+          <div><label class="fl" for="setSuper">Царская подача, ₽</label><input id="setSuper" type="number" min="1" value="300"></div>
+          <div><label class="fl" for="setMutate">Мифическая мутация, ₽</label><input id="setMutate" type="number" min="1" value="1000"></div>
+        </div>
+        <button class="btn btn-tea" id="saveSettings">Сохранить настройки</button>
+        <p class="hint">Пороги действуют для донат-эффектов в симуляторе, оверлеях и синхронизации.</p>
+      </div>
+    </section>
+
+    <!-- OBS -->
+    <section class="panel" id="panel-obs">
+      <h1 class="page">OBS-оверлеи (локальные)</h1>
+      <p class="page-sub">Укажи в OBS Browser Source один из локальных адресов — сервер работает на этом ПК.</p>
+      <div class="card" style="margin-top:18px">
+        <div id="overlayUrls"></div>
+        <h3 style="margin:20px 0 10px">Шаги подключения</h3>
+        <ol style="margin-left:18px;display:grid;gap:8px;font-weight:600;font-size:14px;color:rgba(58,30,13,.75)">
+          <li>В OBS: «+» → Media Sources → Browser.</li>
+          <li>Вставь URL оверлея и укажи разрешение (1920×1080, 30 FPS).</li>
+          <li>Отметь «Transparent background».</li>
+          <li>Включи «Refresh browser when scene becomes active».</li>
+        </ol>
+        <p class="hint">Поддерживается параметр <span class="kbd">?mushroom=&lt;id&gt;</span> — показывать конкретную культуру вместо эфирной.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const BASE = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8765";
+    const $ = (sel, root) => (root || document).querySelector(sel);
+    const $$ = (sel, root) => [...(root || document).querySelectorAll(sel)];
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+    function banner(kind, text) {
+      const el = $("#globalBanner");
+      el.className = "banner " + kind;
+      el.textContent = text;
+      setTimeout(() => { el.className = "banner"; }, 4200);
+    }
+    async function api(path, opts) {
+      const res = await fetch(BASE + path, opts);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || json.message || `HTTP ${res.status}`);
+      return json;
+    }
+
+    // ---- tabs ---------------------------------------------------------------
+    $$("#tabs button").forEach((btn) => btn.addEventListener("click", () => {
+      $$("#tabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      $$(".panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + btn.dataset.tab));
+    }));
+    $$("#deckTabs button").forEach((btn) => btn.addEventListener("click", () => {
+      $$("#deckTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      ["chat", "donate", "actions"].forEach((k) => ($("#deck-" + k).style.display = k === btn.dataset.deck ? "" : "none"));
+    }));
+
+    // ---- tank ---------------------------------------------------------------
+    const TEA = { black: "Чёрный чай", green: "Зелёный чай", hibiscus: "Каркаде", oolong: "Улун", herbal: "Травяной сбор" };
+    const STAGES = [
+      { id: "baby", label: "Малыш", emoji: "🫧" }, { id: "young", label: "Юный гриб", emoji: "🌱" },
+      { id: "mature", label: "Зрелый SCOBY", emoji: "🍄" }, { id: "elder", label: "Старожил банки", emoji: "🎩" },
+      { id: "mythic", label: "Мифический гриб", emoji: "👑" },
+    ];
+    function stageMeta(id) { return STAGES.find((s) => s.id === id) || STAGES[1]; }
+    function tankSVG(m) {
+      const scale = 0.6 + (Math.min(100, Math.max(0, m.growth)) / 100) * 0.66;
+      const happy = m.happiness >= 66, sad = m.happiness < 38, mythic = m.stage === "mythic" || m.growth >= 90;
+      const name = m.name.length > 13 ? m.name.slice(0, 12) + "…" : m.name;
+      const eyes = sad
+        ? `<path d="M-26 -3 q6 -6 12 0" stroke="#4D2A12" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M14 -3 q6 -6 12 0" stroke="#4D2A12" stroke-width="3.4" fill="none" stroke-linecap="round"/>`
+        : `<circle cx="-20" cy="-4" r="${happy ? 5.2 : 4.4}" fill="#3A1E0D"/><circle cx="20" cy="-4" r="${happy ? 5.2 : 4.4}" fill="#3A1E0D"/><circle cx="-18.2" cy="-6" r="1.7" fill="#fff"/><circle cx="21.8" cy="-6" r="1.7" fill="#fff"/>`;
+      const mouth = happy
+        ? `<path d="M-13 9 Q0 25 13 9 Z" fill="#7A3B2E"/><ellipse cx="0" cy="16.5" rx="5" ry="3.4" fill="#EF8F8F"/>`
+        : sad ? `<path d="M-12 18 Q0 8 12 18" stroke="#4D2A12" stroke-width="3.4" fill="none" stroke-linecap="round"/>`
+              : `<path d="M-11 13 Q0 20 11 13" stroke="#4D2A12" stroke-width="3.2" fill="none" stroke-linecap="round"/>`;
+      const crown = mythic ? `<g transform="translate(0 -38)"><path d="M-23 2 L-23 -15 L-9 -5 L0 -22 L9 -5 L23 -15 L23 2 Z" fill="#E8B33C" stroke="#A9740F" stroke-width="2" stroke-linejoin="round"/><circle cx="-11.5" cy="-5" r="2.8" fill="#FF5A2C"/><circle cx="0" cy="-11" r="3.2" fill="#9146FF"/><circle cx="11.5" cy="-5" r="2.8" fill="#3FC978"/></g>` : "";
+      return `<svg viewBox="0 0 320 400" style="width:100%;height:auto;display:block;filter:drop-shadow(0 24px 34px rgba(0,0,0,0.45))">
+        <defs><linearGradient id="sg" x1="0" y1="-30" x2="0" y2="32" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#F7E9C8"/><stop offset="55%" stop-color="#ECD7AC"/><stop offset="100%" stop-color="#D3B583"/></linearGradient>
+        <clipPath id="jc"><rect x="58" y="78" width="204" height="286" rx="38"/></clipPath></defs>
+        <ellipse cx="160" cy="374" rx="98" ry="15" fill="#241206" opacity="0.3"/>
+        <rect x="58" y="78" width="204" height="286" rx="38" fill="rgba(255,255,255,0.14)"/>
+        <g clip-path="url(#jc)">
+          <rect x="58" y="172" width="204" height="196" fill="${esc(m.liquidColor)}"/>
+          <ellipse cx="160" cy="172" rx="102" ry="9.5" fill="${esc(m.liquidColor)}"/>
+          <ellipse cx="160" cy="170.5" rx="96" ry="6.5" fill="#fff" opacity="0.16"/>
+          <g transform="translate(160 168) scale(${scale})">
+            <ellipse cx="0" cy="18" rx="80" ry="11" fill="#3A1E0D" opacity="0.18"/>
+            <path d="M-82 2 C-82 -20 -58 -30 0 -30 C58 -30 82 -20 82 2 C82 24 58 32 0 32 C-58 32 -82 24 -82 2 Z" fill="url(#sg)" stroke="#B8945F" stroke-width="2.4"/>
+            <ellipse cx="-34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5"/><ellipse cx="34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5"/>
+            ${eyes}${mouth}${crown}
+          </g>
+          <rect x="102" y="252" width="116" height="58" rx="12" fill="#F9EEDA" stroke="#CBB184" stroke-width="1.6"/>
+          <text x="160" y="277" text-anchor="middle" font-size="12.5" font-weight="800" fill="#572E13">${esc(name)}</text>
+          <text x="160" y="295" text-anchor="middle" font-size="8.5" font-weight="800" letter-spacing="1.4" fill="#975316">${esc((TEA[m.teaType] || "Чай").toUpperCase())}</text>
+          <text x="160" y="305.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#B08A55">${stageMeta(m.stage).emoji} ${stageMeta(m.stage).label.toUpperCase()}</text>
+        </g>
+        <rect x="58" y="78" width="204" height="286" rx="38" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="3"/>
+        <path d="M50 86 C68 58 252 58 270 86 L263 102 C236 83 84 83 57 102 Z" fill="#EFE2C6" stroke="#D8C197" stroke-width="2"/>
+        <rect x="57" y="88" width="206" height="12" rx="6" fill="#C9A86A"/>
+      </svg>`;
+    }
+    function meter(label, value, grad) {
+      return `<div class="meter-box"><div class="lbl"><span>${label}</span><b>${Math.round(value)}</b></div>
+        <div class="track"><div class="fill" style="width:${Math.min(100, Math.max(0, value))}%;background:${grad}"></div></div></div>`;
+    }
+
+    let state = null;
+    function renderSim() {
+      if (!state || !state.mushroom) return;
+      const m = state.mushroom;
+      $("#tank").innerHTML = tankSVG(m);
+      $("#mName").textContent = m.name;
+      const st = stageMeta(m.stage);
+      $("#mSub").textContent = `${st.emoji} ${st.label} · ${TEA[m.teaType] || "Чай"} · ${m.ageDays} дн · сахар ${m.sugarGrams} г · объём ${m.volumeMl} мл`;
+      $("#meters").innerHTML =
+        meter("Здоровье", m.health, "linear-gradient(90deg,#4e7d33,#9bd15f)") +
+        meter("Рост SCOBY", m.growth, "linear-gradient(90deg,#783f15,#d69f52)") +
+        meter("Настроение", m.happiness, "linear-gradient(90deg,#e8890c,#ffd166)") +
+        meter("Брожение", m.fermentation, "linear-gradient(90deg,#6d28d9,#bda0ff)");
+      $("#feed").innerHTML = (state.events || []).slice(0, 12).map((e) => {
+        const cls = e.source === "donation_alerts" && Number(e.amount) > 0 ? "donation" : "";
+        const amount = Number(e.amount) > 0 ? `<b style="margin-left:auto">${e.amount.toLocaleString("ru-RU")} ₽</b>` : "";
+        return `<div class="feed-item ${cls}"><div class="head"><span>${esc(e.actorName)}</span><span class="tag">${esc(e.effectLabel)}</span>${amount}</div>
+          ${e.message ? `<p class="msg">${esc(e.message)}</p>` : ""}${e.reaction ? `<p class="react">🍄 ${esc(e.reaction)}</p>` : ""}</div>`;
+      }).join("") || `<p style="color:rgba(58,30,13,.5);font-weight:600">Пока тихо…</p>`;
+      const free = (state.effects || []).filter((e) => e.source === "free" && e.enabled).sort((a, b) => a.sortOrder - b.sortOrder);
+      $("#actionButtons").innerHTML = free.map((e) => `<button data-code="${esc(e.code)}" data-cd="${e.cooldownSeconds}"><b>${esc(e.label)}</b><small>${esc(e.description || "")}</small></button>`).join("");
+      $$("#actionButtons button").forEach((b) => b.addEventListener("click", async () => {
+        try {
+          await api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "web", actorName: $("#nickInput").value.trim() || "Гость", effectCode: b.dataset.code }) });
+          await refresh();
+        } catch (err) { banner("error", err.message); }
+      }));
+    }
+
+    async function refresh() {
+      try {
+        state = await api("/api/state");
+        renderSim();
+        if ($("#panel-integrations").classList.contains("active")) syncIntegrationInputs();
+        renderMushrooms();
+        renderEffects();
+        renderOverlayUrls();
+        $("#statusPill").innerHTML = `<span class="dot"></span> Локальный сервер · 8765`;
+      } catch (err) {
+        $("#statusPill").innerHTML = `<span class="dot" style="background:#d94866"></span> Сервер недоступен`;
+      }
+    }
+
+    // ---- chat / donate -------------------------------------------------------
+    ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!имя"].forEach((h) => {
+      const b = document.createElement("button");
+      b.textContent = h;
+      b.addEventListener("click", () => { $("#chatInput").value = h === "!имя" ? "!имя " : h + " "; $("#chatInput").focus(); });
+      $("#cmdChips").appendChild(b);
+    });
+    async function sendChat() {
+      const text = $("#chatInput").value.trim();
+      if (!text) return;
+      try {
+        await api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "twitch_chat", actorName: $("#nickInput").value.trim() || "Зритель", message: text }) });
+        $("#chatInput").value = "";
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    }
+    $("#sendChat").addEventListener("click", sendChat);
+    $("#chatInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
+
+    $$("#presets button").forEach((b) => b.addEventListener("click", () => {
+      $$("#presets button").forEach((x) => x.classList.toggle("active", x === b));
+      $("#amountInput").value = b.dataset.amount;
+    }));
+    $("#amountInput").addEventListener("change", () => {
+      $$("#presets button").forEach((x) => x.classList.toggle("active", Number(x.dataset.amount) === Number($("#amountInput").value)));
+    });
+    $("#sendDonate").addEventListener("click", async () => {
+      const amount = Number($("#amountInput").value) || 0;
+      if (amount < 1) return banner("error", "Минимальная сумма доната — 1 ₽");
+      try {
+        await api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "donation_alerts", actorName: $("#donorInput").value.trim() || "Аноним", amount, currency: "RUB", message: $("#donMsg").value.trim() || undefined }) });
+        $("#donMsg").value = "";
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+
+    // ---- mushrooms CRUD -------------------------------------------------------
+    function renderMushrooms() {
+      if (!state) return;
+      $("#mushroomList").innerHTML = (state.mushrooms || []).map((m) => `
+        <article class="mini-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <h3>${esc(m.name)}</h3>
+            <span class="pill ${m.isActive ? "live" : "tea"}">${m.isActive ? "В эфире" : stageMeta(m.stage).label}</span>
+          </div>
+          <p>${TEA[m.teaType] || "Чай"} · ${m.ageDays} дн · Здоровье ${Math.round(m.health)} · Рост ${Math.round(m.growth)}%</p>
+          <div class="row-btns">
+            <button class="btn btn-dark" data-act="edit" data-id="${m.id}">Редактировать</button>
+            <button class="btn btn-ghost" data-act="active" data-id="${m.id}">${m.isActive ? "С эфира" : "В эфир"}</button>
+            <button class="btn btn-danger" data-act="delete" data-id="${m.id}">Удалить</button>
+          </div>
+        </article>`).join("") || `<p style="color:rgba(58,30,13,.55);font-weight:600">Грибов пока нет.</p>`;
+      $$("#mushroomList [data-act]").forEach((b) => b.addEventListener("click", async () => {
+        const id = b.dataset.id;
+        if (b.dataset.act === "edit") {
+          const m = state.mushrooms.find((x) => x.id === id);
+          if (!m) return;
+          $("#mf-id").value = m.id; $("#mf-name").value = m.name; $("#mf-tea").value = m.teaType;
+          $("#mf-volume").value = m.volumeMl; $("#mf-sugar").value = m.sugarGrams; $("#mf-age").value = m.ageDays;
+          $("#mf-growth").value = Math.round(m.growth); $("#mf-health").value = m.health; $("#mf-happiness").value = m.happiness;
+          $("#mf-notes").value = m.notes || ""; $("#mf-active").checked = m.isActive;
+          $("#mf-submit").textContent = "Сохранить изменения"; $("#mf-cancel").style.display = "";
+          $("#mf-name").focus();
+        } else if (b.dataset.act === "active") {
+          const m = state.mushrooms.find((x) => x.id === id);
+          await api(`/api/mushrooms/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isActive: !m.isActive }) });
+          await refresh();
+        } else if (b.dataset.act === "delete") {
+          if (!confirm("Удалить гриб?")) return;
+          await api(`/api/mushrooms/${id}`, { method: "DELETE" });
+          await refresh();
+        }
+      }));
+    }
+    $("#mushroomForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("#mf-id").value;
+      const payload = {
+        name: $("#mf-name").value.trim(), teaType: $("#mf-tea").value,
+        volumeMl: Number($("#mf-volume").value), sugarGrams: Number($("#mf-sugar").value),
+        ageDays: Number($("#mf-age").value), growth: Number($("#mf-growth").value),
+        health: Number($("#mf-health").value), happiness: Number($("#mf-happiness").value),
+        notes: $("#mf-notes").value.trim() || null, isActive: $("#mf-active").checked,
+      };
+      try {
+        await api(id ? `/api/mushrooms/${id}` : "/api/mushrooms", { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        banner("ok", id ? "Гриб обновлён" : "Гриб создан!");
+        $("#mf-cancel").click();
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#mf-cancel").addEventListener("click", () => {
+      $("#mushroomForm").reset(); $("#mf-id").value = "";
+      $("#mf-submit").textContent = "Создать гриб"; $("#mf-cancel").style.display = "none";
+      $("#mf-volume").value = 1200; $("#mf-sugar").value = 90; $("#mf-age").value = 10;
+      $("#mf-growth").value = 35; $("#mf-health").value = 82; $("#mf-happiness").value = 70;
+    });
+
+    // ---- effects CRUD ---------------------------------------------------------
+    function renderEffects() {
+      if (!state) return;
+      $("#effectList").innerHTML = (state.effects || []).map((e) => `
+        <article class="mini-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <h3>${esc(e.label)}</h3>
+            <span class="pill ${e.source === "donation" ? "donate" : "twitch"}">${e.source === "donation" ? `от ${e.minAmount} ₽` : `кулдаун ${e.cooldownSeconds} c`}</span>
+          </div>
+          <p><span style="font-family:ui-monospace,monospace">${esc(e.code)}</span> · ${esc(e.description || "")}</p>
+          ${e.enabled ? "" : `<p style="color:var(--berry)">Выключен</p>`}
+          <div class="row-btns">
+            <button class="btn btn-dark" data-act="edit" data-id="${e.id}">Редактировать</button>
+            <button class="btn btn-danger" data-act="delete" data-id="${e.id}">Удалить</button>
+          </div>
+        </article>`).join("") || `<p style="color:rgba(58,30,13,.55);font-weight:600">Эффектов пока нет.</p>`;
+      $$("#effectList [data-act]").forEach((b) => b.addEventListener("click", async () => {
+        const id = b.dataset.id;
+        if (b.dataset.act === "edit") {
+          const e = state.effects.find((x) => x.id === id);
+          if (!e) return;
+          $("#ef-id").value = e.id; $("#ef-code").value = e.code; $("#ef-code").disabled = true;
+          $("#ef-label").value = e.label; $("#ef-desc").value = e.description || "";
+          $("#ef-source").value = e.source; $("#ef-min").value = e.minAmount;
+          $("#ef-cd").value = e.cooldownSeconds; $("#ef-sort").value = e.sortOrder;
+          $("#ef-d-health").value = e.deltas?.health || 0; $("#ef-d-growth").value = e.deltas?.growth || 0;
+          $("#ef-d-happiness").value = e.deltas?.happiness || 0; $("#ef-d-fermentation").value = e.deltas?.fermentation || 0;
+          $("#ef-d-sugar").value = e.deltas?.sugarGrams || 0; $("#ef-enabled").checked = e.enabled;
+          $("#ef-submit").textContent = "Сохранить изменения"; $("#ef-cancel").style.display = "";
+        } else if (b.dataset.act === "delete") {
+          if (!confirm("Удалить эффект?")) return;
+          await api(`/api/effects/${id}`, { method: "DELETE" });
+          await refresh();
+        }
+      }));
+    }
+    $("#effectForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("#ef-id").value;
+      const payload = {
+        label: $("#ef-label").value.trim(), description: $("#ef-desc").value.trim(),
+        source: $("#ef-source").value, minAmount: Number($("#ef-min").value),
+        cooldownSeconds: Number($("#ef-cd").value), sortOrder: Number($("#ef-sort").value),
+        enabled: $("#ef-enabled").checked,
+        deltas: {
+          health: Number($("#ef-d-health").value) || 0, growth: Number($("#ef-d-growth").value) || 0,
+          happiness: Number($("#ef-d-happiness").value) || 0, fermentation: Number($("#ef-d-fermentation").value) || 0,
+          sugarGrams: Number($("#ef-d-sugar").value) || 0,
+        },
+      };
+      if (!id) payload.code = $("#ef-code").value.trim().toLowerCase();
+      try {
+        await api(id ? `/api/effects/${id}` : "/api/effects", { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        banner("ok", id ? "Эффект обновлён" : "Эффект создан!");
+        $("#ef-cancel").click();
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#ef-cancel").addEventListener("click", () => {
+      $("#effectForm").reset(); $("#ef-id").value = ""; $("#ef-code").disabled = false;
+      $("#ef-submit").textContent = "Создать эффект"; $("#ef-cancel").style.display = "none";
+      $("#ef-enabled").checked = true;
+    });
+
+    // ---- integrations ------------------------------------------------------------
+    function syncIntegrationInputs() {
+      if (!state || !state.settings) return;
+      if (!$("#twitchChannel").value) $("#twitchChannel").value = state.settings.twitchChannel || "";
+      $("#setSuper").value = state.settings.superFeedThreshold ?? 300;
+      $("#setMutate").value = state.settings.mutateThreshold ?? 1000;
+      if (!$("#daClientId").value) $("#daClientId").value = state.settings.daClientId || "";
+      $("#twitchStatus").textContent = state.twitch?.connected ? `Статус: подключён к #${state.twitch.channel}` : "Статус: не подключён";
+      $("#daStatus").textContent = state.settings.daAccessToken ? `Статус: подключён${state.settings.daUserId ? ` (DA id ${state.settings.daUserId})` : ""}` : "Статус: не подключён";
+    }
+    $("#twitchConnect").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/twitch/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: $("#twitchChannel").value }) });
+        banner("ok", `Twitch-бот подключён к #${r.channel}`);
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#twitchDisconnect").addEventListener("click", async () => {
+      await api("/api/twitch/disconnect", { method: "POST" });
+      await refresh();
+    });
+    $("#daAuthorize").addEventListener("click", async () => {
+      try {
+        const r = await api(`/api/donationalerts/authorize-url?client_id=${encodeURIComponent($("#daClientId").value)}&redirect_uri=${encodeURIComponent($("#daRedirect").value)}`);
+        if (window.gribAPI?.openExternal) window.gribAPI.openExternal(r.url);
+        else window.open(r.url, "_blank");
+        banner("ok", "Авторизация открыта в браузере. После входа вставь код из адресной строки callback.");
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#daExchange").addEventListener("click", async () => {
+      try {
+        const code = $("#daCode").value.trim().replace(/^.*?code=([^&]+).*/, "$1");
+        await api("/api/donationalerts/exchange", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, clientId: $("#daClientId").value, clientSecret: $("#daClientSecret").value, redirectUri: $("#daRedirect").value }) });
+        banner("ok", "DonationAlerts подключён!");
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#daSync").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/donationalerts/sync", { method: "POST" });
+        banner("ok", `Синхронизация: найдено ${r.seen}, новых ${r.ingested}, пропущено ${r.skipped}`);
+        await refresh();
+      } catch (err) { banner("error", err.message); }
+    });
+    $("#saveSettings").addEventListener("click", async () => {
+      try {
+        await api("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ superFeedThreshold: Number($("#setSuper").value), mutateThreshold: Number($("#setMutate").value), daClientId: $("#daClientId").value }) });
+        banner("ok", "Настройки сохранены");
+      } catch (err) { banner("error", err.message); }
+    });
+
+    // ---- OBS urls ------------------------------------------------------------------
+    function renderOverlayUrls() {
+      const overlays = [
+        ["Полный оверлей", "/overlay", "1920×1080"],
+        ["Донат-алерт", "/overlay/alert", "1920×360"],
+        ["Чат", "/overlay/chat", "640×900"],
+        ["Виджет гриба", "/overlay/widget", "480×640"],
+      ];
+      $("#overlayUrls").innerHTML = overlays.map(([name, p, size]) => `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <b style="min-width:130px">${name}</b><span style="font-size:11px;font-weight:800;color:rgba(58,30,13,.5)">${size}</span>
+          <div class="overlay-url" style="flex:1;min-width:260px"><code>${BASE}${p}</code>
+            <button data-copy="${BASE}${p}">Копировать</button>
+            <button data-open="${BASE}${p}">Открыть</button>
+          </div>
+        </div>`).join("");
+      $$("#overlayUrls [data-copy]").forEach((b) => b.addEventListener("click", () => { navigator.clipboard?.writeText(b.dataset.copy); banner("ok", "URL скопирован"); }));
+      $$("#overlayUrls [data-open]").forEach((b) => b.addEventListener("click", () => window.open(b.dataset.open, "_blank")));
+    }
+
+    // ---- boot ------------------------------------------------------------------------
+    if (window.gribAPI?.getInfo) {
+      window.gribAPI.getInfo().then((info) => { if (info?.port) $("#portLabel").textContent = info.port; }).catch(() => {});
+    }
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

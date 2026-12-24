@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ГРИБ.TV — виджет</title>
+  <link rel="stylesheet" href="/overlay/assets/shared.css">
+  <script src="/overlay/assets/shared.js"></script>
+  <style>
+    body { display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+    .wrap { width: 100%; max-width: 260px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .tank { width: 190px; }
+    .card { width: 100%; padding: 12px 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tank" id="tank"></div>
+    <div class="glass card" id="card"><p style="text-align:center;color:rgba(255,255,255,0.6);font-weight:700">Загрузка…</p></div>
+  </div>
+  <script>
+    (async function () {
+      async function refresh() {
+        try {
+          const data = await window.GribOverlay.fetchState();
+          const m = data.mushroom;
+          if (!m) return;
+          document.getElementById("tank").innerHTML = window.GribTank.tankSVG(m);
+          const st = window.GribTank.stageMeta(m.stage);
+          document.getElementById("card").innerHTML = `
+            <p style="text-align:center;font-size:14px;font-weight:900">${window.GribTank.esc(m.name)}
+              <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.1em;color:rgba(255,255,255,0.55)">${st.emoji} ${st.label}</span></p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+              ${window.GribTank.meterRow("Здоровье", m.health, "linear-gradient(90deg,#4e7d33,#9bd15f)")}
+              ${window.GribTank.meterRow("Рост", m.growth, "linear-gradient(90deg,#783f15,#d69f52)")}
+              ${window.GribTank.meterRow("Настр.", m.happiness, "linear-gradient(90deg,#e8890c,#ffd166)")}
+              ${window.GribTank.meterRow("Брож.", m.fermentation, "linear-gradient(90deg,#6d28d9,#bda0ff)")}
+            </div>`;
+        } catch (e) { /* keep last frame */ }
+      }
+      await refresh();
+      setInterval(refresh, 3000);
+    })();
+  </script>
+</body>
+</html>

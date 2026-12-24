@@ -1,0 +1,92 @@
+{
+  "name": "gribtv-desktop",
+  "version": "1.0.0",
+  "description": "ГРИБ.TV — лаборатория чайного гриба для стримеров",
+  "main": "src/main.js",
+  "author": {
+    "name": "GribTV",
+    "email": "hello@grib.tv"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "server": "node src/server.js",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux",
+    "test": "node --test test/engine.test.js"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "tmi.js": "^1.8.5"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "tv.grib.desktop",
+    "productName": "ГРИБ.TV",
+    "copyright": "© 2026 GribTV",
+    "files": [
+      "src/**",
+      "renderer/**",
+      "overlay/**",
+      "assets/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "extraResources": [],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "GribTV-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ГРИБ.TV",
+      "uninstallDisplayName": "ГРИБ.TV",
+      "artifactName": "GribTV-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "GribTV-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.entertainment",
+      "icon": "assets/icon.png",
+      "artifactName": "GribTV-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "icon": "assets/icon.png",
+      "artifactName": "GribTV-${version}-linux.${ext}",
+      "maintainer": "GribTV <hello@grib.tv>",
+      "synopsis": "Лаборатория чайного гриба для стримеров",
+      "description": "ГРИБ.TV — симулятор чайного гриба с Twitch-ботом, OBS-оверлеями и DonationAlerts."
+    }
+  },
+  "homepage": "https://grib.tv"
+}
