@@ -29,7 +29,10 @@ import {
   neglectHours,
   parseChat,
   parseRenameAnywhere,
+  petVitalsOf,
   reactionFor,
+  isSpore,
+  stageMeta,
   type EffectDTO,
   type EventDTO,
   type MushroomDTO,
@@ -79,6 +82,7 @@ export { donationStats, refreshGoals };
 // DTO mappers
 // ===========================================================================
 export function toMushroomDTO(m: MushroomRow): MushroomDTO {
+  const vitals = petVitalsOf(m);
   return {
     id: m.id,
     ownerId: m.ownerId,
@@ -87,7 +91,7 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     liquidColor: m.liquidColor,
     volumeMl: m.volumeMl,
     sugarGrams: m.sugarGrams,
-    ageDays: m.ageDays,
+    ageDays: Math.round(vitals.ageDays),
     health: m.health,
     growth: m.growth,
     happiness: m.happiness,
@@ -95,7 +99,16 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     toxicity: m.toxicity ?? 0,
     mood: moodOf(m),
     neglected: neglectHours(m.lastCareAt) > 6,
-    stage: m.stage,
+    stage: vitals.stage,
+    cleanliness: vitals.cleanliness,
+    energy: vitals.energy,
+    sleeping: vitals.sleeping,
+    hatchedAt: m.hatchedAt ? m.hatchedAt.toISOString() : null,
+    hatchAt: m.hatchAt ? m.hatchAt.toISOString() : null,
+    hatchProgress: Math.round(vitals.hatchProgress * 100) / 100,
+    ageHours: Math.round(vitals.ageDays * 24 * 10) / 10,
+    lifePhase: vitals.phase,
+    satiety: vitals.satiety,
     mutation: m.mutation,
     isActive: m.isActive,
     isPublic: m.isPublic,
@@ -211,8 +224,56 @@ export async function getActiveMushroomRow(): Promise<MushroomRow | null> {
 }
 
 /** Apply elapsed-time fermentation drift and persist it. Mutates the row. */
+/** Системная запись в журнал: вылупление, новая стадия, сон. */
+async function logSystemEvent(
+  mushroomId: string,
+  code: string,
+  label: string,
+  reaction: string,
+  deltas: Record<string, number> = {},
+  source: InfluenceSource = "system",
+): Promise<void> {
+  try {
+    await db.insert(influenceEvents).values({
+      mushroomId,
+      source,
+      actorName: "Гриб",
+      effectCode: code,
+      effectLabel: label,
+      message: null,
+      deltas,
+      reaction,
+    });
+  } catch {
+    /* журнал не должен ломать тик */
+  }
+}
+
+/** Спора вылупляется, когда истекает её таймер (забота его ускоряет). */
+async function hatchIfReady(m: MushroomRow): Promise<boolean> {
+  if (!m.hatchAt || m.hatchedAt) return false;
+  if (Date.now() < new Date(m.hatchAt).getTime()) return false;
+  m.hatchAt = null;
+  m.hatchedAt = new Date();
+  m.stage = "hatchling";
+  m.growth = Math.max(m.growth, 0.5);
+  await db
+    .update(mushrooms)
+    .set({ hatchAt: null, hatchedAt: m.hatchedAt, stage: m.stage, growth: m.growth, updatedAt: new Date() })
+    .where(eq(mushrooms.id, m.id));
+  await logSystemEvent(
+    m.id,
+    "hatch",
+    "Вылупление из споры",
+    "Спора треснула — гриб вылупился! Теперь ему нужны чай, сахар и забота. 🐣",
+    { growth: 1 },
+  );
+  return true;
+}
+
 export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
   const dtSeconds = (Date.now() - new Date(m.lastTickAt).getTime()) / 1000;
+  const prevStage = m.stage;
   if (dtSeconds >= 1) {
     applyTick(m, dtSeconds);
     m.lastTickAt = new Date();
@@ -224,11 +285,22 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
         happiness: m.happiness,
         fermentation: m.fermentation,
         sugarGrams: m.sugarGrams,
+        volumeMl: m.volumeMl,
         toxicity: m.toxicity ?? 0,
+        cleanliness: Math.round(Number(m.cleanliness ?? 80)),
+        energy: Math.round(Number(m.energy ?? 80)),
+        sleeping: Boolean(m.sleeping),
         stage: m.stage,
         lastTickAt: m.lastTickAt,
       })
       .where(eq(mushrooms.id, m.id));
+  }
+  await hatchIfReady(m);
+  if (m.stage !== prevStage && prevStage !== "spore" && m.stage !== "spore") {
+    const meta = stageMeta(m.stage);
+    await logSystemEvent(m.id, "stage_up", `Новая стадия: ${meta.label}`, `${meta.emoji} Гриб вырос: ${meta.label}. ${meta.hint}`, {
+      growth: 1,
+    });
   }
   return m;
 }
@@ -250,6 +322,8 @@ export type InfluenceSource = "web" | "twitch_chat" | "donation_alerts" | "twitc
 export type InfluenceInput = {
   mushroomId?: string | null;
   source: InfluenceSource;
+  /** Действие самого стримера из пульта: без кулдаунов и антиспама. */
+  ownerControl?: boolean;
   actorName?: string | null;
   message?: string | null;
   effectCode?: string | null;
@@ -370,7 +444,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
     input.source === "twitch_pubsub";
 
   // --- Command cooldowns: per viewer + shared across the channel -----------
-  if (!isPaid && !passive) {
+  if (!isPaid && !passive && !input.ownerControl) {
     const now = Date.now();
     const rows = await db
       .select({ createdAt: influenceEvents.createdAt, actorName: influenceEvents.actorName })
@@ -505,6 +579,23 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   if (special === "mutate") {
     mutateAppearance(mushroom);
   }
+  // Мытьё снимает грязь даже у эффектов, сохранённых до появления чистоты.
+  if (code === "wash") {
+    mushroom.cleanliness = Math.round(clamp(Number(mushroom.cleanliness ?? 80) + 40, 0, 100));
+  }
+  if (special === "sleep") {
+    mushroom.sleeping = true;
+  }
+  if (special === "wake") {
+    mushroom.sleeping = false;
+  }
+
+  // Забота греет спору: каждое действие срезает часть таймера вылупления.
+  if (isSpore(mushroom) && (CARE_CODES.includes(code) || isPaid)) {
+    const left = Math.max(0, new Date(mushroom.hatchAt as Date).getTime() - Date.now());
+    const next = Date.now() + Math.max(8_000, left * 0.4);
+    mushroom.hatchAt = new Date(next);
+  }
 
   // Combo donations: big tips chain a few free effects on top of the main one.
   let comboNote = "";
@@ -546,13 +637,21 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       happiness: mushroom.happiness,
       fermentation: mushroom.fermentation,
       sugarGrams: mushroom.sugarGrams,
+      volumeMl: mushroom.volumeMl,
       toxicity: mushroom.toxicity ?? 0,
+      cleanliness: Math.round(Number(mushroom.cleanliness ?? 80)),
+      energy: Math.round(Number(mushroom.energy ?? 80)),
+      sleeping: Boolean(mushroom.sleeping),
+      hatchAt: mushroom.hatchAt ?? null,
+      hatchedAt: mushroom.hatchedAt ?? null,
       stage: mushroom.stage,
       mutation: mushroom.mutation,
       lastCareAt: mushroom.lastCareAt,
       updatedAt: new Date(),
     })
     .where(eq(mushrooms.id, mushroom.id));
+
+  await hatchIfReady(mushroom);
 
   const [eventRow] = await db
     .insert(influenceEvents)

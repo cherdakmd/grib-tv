@@ -109,6 +109,11 @@ export default function TankStage({
             stage={mushroom.stage}
             mutation={mushroom.mutation}
             look={mushroom}
+            volumeMl={mushroom.volumeMl}
+            cleanliness={mushroom.cleanliness}
+            sleeping={mushroom.sleeping}
+            hatchProgress={mushroom.hatchProgress}
+            ageDays={mushroom.ageDays}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
 

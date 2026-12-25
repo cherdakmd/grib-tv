@@ -63,6 +63,16 @@ export type MushroomDTO = {
   mood: Mood;
   neglected: boolean;
   stage: string;
+  // Тамагочи: чистота банки, бодрость, сон, возраст, вылупление.
+  cleanliness: number;
+  energy: number;
+  sleeping: boolean;
+  hatchedAt: string | null;
+  hatchAt: string | null;
+  hatchProgress: number;
+  ageHours: number;
+  lifePhase: LifePhase;
+  satiety: number;
   mutation: number;
   isActive: boolean;
   isPublic: boolean;
@@ -205,21 +215,130 @@ export const TEA_OPTIONS = Object.entries(TEA_TYPES).map(([value, meta]) => ({ v
 export const MUTATION_PALETTE = ["#c07a2c", "#d6532f", "#cf3f86", "#8a4fd6", "#2f93d6", "#3fc978", "#e3c53b"];
 
 export const STAGES = [
-  { id: "baby", label: "Малыш", min: 0, emoji: "🫧" },
-  { id: "young", label: "Юный гриб", min: 20, emoji: "🌱" },
-  { id: "mature", label: "Зрелый SCOBY", min: 45, emoji: "🍄" },
-  { id: "elder", label: "Старожил банки", min: 70, emoji: "🎩" },
-  { id: "mythic", label: "Мифический гриб", min: 90, emoji: "👑" },
+  { id: "spore", label: "Спора", min: -2, emoji: "🥚", hint: "Ещё не вылупился: грейте заботой." },
+  { id: "hatchling", label: "Новорождённый", min: 0, emoji: "🐣", hint: "Только что вылупился из споры." },
+  { id: "baby", label: "Малыш", min: 6, emoji: "🫧", hint: "Мягкий, пузырится, всему рад." },
+  { id: "young", label: "Юный гриб", min: 20, emoji: "🌱", hint: "Активно растёт, любит внимание." },
+  { id: "mature", label: "Зрелый SCOBY", min: 45, emoji: "🍄", hint: "Толстый, уверенный хозяин банки." },
+  { id: "elder", label: "Старожил банки", min: 70, emoji: "🎩", hint: "Много видел, немного ворчит." },
+  { id: "mythic", label: "Мифический гриб", min: 90, emoji: "👑", hint: "Легенда стрима — с короной." },
 ] as const;
 
-export function stageForGrowth(growth: number): string {
-  let stage: string = STAGES[0].id;
-  for (const s of STAGES) if (growth >= s.min) stage = s.id;
+export function stageForGrowth(growth: number, hatched = true): string {
+  if (!hatched) return "spore";
+  let stage: string = "hatchling";
+  for (const s of STAGES) if (s.min >= 0 && growth >= s.min) stage = s.id;
   return stage;
 }
 
 export function stageMeta(id: string): (typeof STAGES)[number] {
-  return STAGES.find((s) => s.id === id) ?? STAGES[1];
+  return STAGES.find((s) => s.id === id) ?? STAGES[3];
+}
+
+// ---------------------------------------------------------------------------
+// Тамагочи-слой: возраст, вылупление, сытость, чистка, сон и старение.
+// ---------------------------------------------------------------------------
+/** Сколько минут спора зреет «сама», без заботы (забота ускоряет). */
+export const HATCH_MINUTES = 20;
+
+export function ageHours(createdAt: string | Date | null | undefined, now = Date.now()): number {
+  if (!createdAt) return 0;
+  const ts = new Date(createdAt).getTime();
+  if (!Number.isFinite(ts)) return 0;
+  return Math.max(0, (now - ts) / 3_600_000);
+}
+
+export function ageDays(createdAt: string | Date | null | undefined, now = Date.now()): number {
+  return ageHours(createdAt, now) / 24;
+}
+
+/** Фаза жизни по возрасту — влияет на скорость роста и внешний вид. */
+export type LifePhase = "детство" | "юность" | "зрелость" | "старость" | "легенда";
+
+export function lifePhaseOf(days: number): LifePhase {
+  if (days < 0.25) return "детство";
+  if (days < 1) return "юность";
+  if (days < 4) return "зрелость";
+  if (days < 14) return "старость";
+  return "легенда";
+}
+
+/** Чем старше гриб, тем медленнее он растёт — но и опытнее. */
+export function agingFactor(days: number): number {
+  return clamp(1.15 - days / 30, 0.35, 1.15);
+}
+
+/** Сытость: сколько сахара в банке (100% = 150 г и больше). */
+export function satietyOf(sugarGrams: number): number {
+  return clamp(Math.round((Number(sugarGrams) / 150) * 100), 0, 100);
+}
+
+export type PetVitals = {
+  stage: string;
+  stageLabel: string;
+  emoji: string;
+  ageDays: number;
+  ageLabel: string;
+  phase: LifePhase;
+  hatched: boolean;
+  hatchProgress: number;
+  satiety: number;
+  cleanliness: number;
+  energy: number;
+  happiness: number;
+  health: number;
+  sleeping: boolean;
+  mood: Mood;
+};
+
+/** Всё, что нужно панели питомца и оверлею. */
+export function petVitalsOf(m: {
+  stage?: string | null;
+  growth?: number | null;
+  sugarGrams?: number | null;
+  cleanliness?: number | null;
+  energy?: number | null;
+  happiness?: number | null;
+  health?: number | null;
+  toxicity?: number | null;
+  sleeping?: boolean | null;
+  createdAt?: string | Date | null;
+  hatchedAt?: string | Date | null;
+  hatchAt?: string | Date | null;
+  /** Явно заданный возраст в днях (сид, студия) — берём максимум с реальным. */
+  ageDays?: number | null;
+}): PetVitals {
+  const created = m.createdAt ? new Date(m.createdAt) : new Date();
+  const days = Math.max(Number(m.ageDays ?? 0), ageDays(created));
+  const hatched = Boolean(m.hatchedAt) || !m.hatchAt;
+  const stage = hatched ? stageForGrowth(Number(m.growth ?? 0), true) : "spore";
+  const meta = stageMeta(stage);
+  const hatchTotal = HATCH_MINUTES * 60_000;
+  const left = m.hatchAt ? new Date(m.hatchAt).getTime() - Date.now() : 0;
+  const hatchProgress = hatched
+    ? 1
+    : clamp(1 - left / hatchTotal, 0.02, 0.99);
+  const ageLabel =
+    days >= 1
+      ? `${Math.floor(days)} дн ${Math.round((days % 1) * 24)} ч`
+      : `${Math.max(1, Math.round(days * 24))} ч`;
+  return {
+    stage,
+    stageLabel: meta.label,
+    emoji: meta.emoji,
+    ageDays: Math.round(days * 100) / 100,
+    ageLabel,
+    phase: lifePhaseOf(days),
+    hatched,
+    hatchProgress,
+    satiety: satietyOf(Number(m.sugarGrams ?? 0)),
+    cleanliness: clamp(Math.round(Number(m.cleanliness ?? 80)), 0, 100),
+    energy: clamp(Math.round(Number(m.energy ?? 80)), 0, 100),
+    happiness: clamp(Math.round(Number(m.happiness ?? 50)), 0, 100),
+    health: clamp(Math.round(Number(m.health ?? 50)), 0, 100),
+    sleeping: Boolean(m.sleeping),
+    mood: moodOf(m),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +551,41 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     deltas: { happiness: 3, fermentation: 8, health: -2 },
   },
   {
+    code: "play",
+    label: "Поиграть с грибом",
+    description: "Пузырьковая возня: настроение вверх, бодрость немного вниз.",
+    icon: "Gamepad2",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 8,
+    sortOrder: 35,
+    deltas: { happiness: 8, energy: -7, growth: 1 },
+  },
+  {
+    code: "sleep",
+    label: "Уложить спать",
+    description: "Гриб засыпает: растёт быстрее, но чай испаряется медленнее.",
+    icon: "MoonStar",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 20,
+    sortOrder: 36,
+    deltas: { energy: 6, happiness: 3 },
+    special: "sleep",
+  },
+  {
+    code: "wake",
+    label: "Разбудить",
+    description: "Подъём! Гриб потягивается и просит чая.",
+    icon: "Sunrise",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 20,
+    sortOrder: 37,
+    deltas: { energy: 3, happiness: -1 },
+    special: "wake",
+  },
+  {
     code: "wash",
     label: "Промыть гриб",
     description: "Свежая вода смывает налёт и токсичную закваску — самый быстрый способ успокоить прокисший SCOBY.",
@@ -440,7 +594,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     minAmount: 0,
     cooldownSeconds: 45,
     sortOrder: 35,
-    deltas: { toxicity: -26, health: 4, happiness: 3, fermentation: -6 },
+    deltas: { toxicity: -26, health: 4, happiness: 3, fermentation: -6, cleanliness: 40 },
   },
   {
     code: "soothe",
@@ -569,6 +723,9 @@ const EFFECT_ALIASES: Array<{ code: string; aliases: string[] }> = [
   { code: "talk", aliases: ["!разговор", "!talk", "!поговорить", "!привет", "привет"] },
   { code: "sing", aliases: ["!петь", "!sing", "!песня", "спой"] },
   { code: "wash", aliases: ["!помыть", "!wash", "!промыть", "!чистить", "!помой"] },
+  { code: "play", aliases: ["!играть", "!play", "!поиграть", "!игрушка"] },
+  { code: "sleep", aliases: ["!спать", "!сон", "!баиньки", "!уложить"] },
+  { code: "wake", aliases: ["!будить", "!встать", "!просыпайся", "!проснись"] },
   { code: "soothe", aliases: ["!помириться", "!soothe", "!извинись", "!прости"] },
   { code: "shake", aliases: ["!трясти", "!shake", "!встряска", "тряси"] },
 ];
@@ -589,12 +746,12 @@ export const COMMAND_ALIASES: Record<string, string[]> = Object.fromEntries(
 );
 
 /** Codes that count as "care" — they refresh lastCareAt and calm toxicity. */
-export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
+export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "play", "sleep", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
 
-export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!помириться", "!кд", "!имя"];
+export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!играть", "!спать", "!будить", "!помириться", "!кд", "!имя"];
 
 export const HELP_TEXT =
-  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность), !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
+  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность и грязь), !играть, !спать, !будить, !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
 
 /**
  * Dynamic !help built from the effect catalog: every command that actually
@@ -652,52 +809,93 @@ export type VitalsTarget = {
   liquidColor: string;
   toxicity?: number;
   lastCareAt?: string | Date | null;
+  // Тамагочи-слой (у старых записей может отсутствовать).
+  cleanliness?: number;
+  energy?: number;
+  sleeping?: boolean;
+  createdAt?: string | Date | null;
+  hatchAt?: string | Date | null;
+  hatchedAt?: string | Date | null;
 };
 
-/** Advance the autonomous culture by dtSeconds of real time. Mutates target. */
+/** True, пока гриб ещё сидит в споре. */
+export function isSpore(m: { hatchAt?: string | Date | null; hatchedAt?: string | Date | null }): boolean {
+  return Boolean(m.hatchAt) && !m.hatchedAt;
+}
+
+/**
+ * Advance the autonomous pet by dtSeconds of real time. Mutates target.
+ * Besides fermentation it ages the pet: the jar evaporates, dust settles, the
+ * SCOBY gets tired, sleeps, and its growth slows down with age.
+ */
 export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   const dt = clamp(dtSeconds, 0, 6 * 3600);
   if (dt <= 0.5) return;
 
+  const hours = dt / 3600;
+  const sleeping = Boolean(m.sleeping);
+  const metabolism = sleeping ? 0.6 : 1;
+  const age = ageDays(m.createdAt ?? null);
+  const factor = agingFactor(age);
+  const spore = isSpore(m);
+
+  let cleanliness = clamp(Number(m.cleanliness ?? 80), 0, 100);
+  let energy = clamp(Number(m.energy ?? 80), 0, 100);
+
+  // --- Fermentation & sugar — slower while asleep --------------------------
   if (m.sugarGrams > 1) {
-    m.fermentation = clamp(m.fermentation + 0.1 * dt, 0, 100);
-    m.sugarGrams = clamp(m.sugarGrams - 0.055 * dt, 0, 500);
+    m.fermentation = clamp(m.fermentation + 0.01 * metabolism * dt, 0, 100);
+    m.sugarGrams = clamp(m.sugarGrams - 0.006 * metabolism * dt, 0, 500);
   } else {
     m.fermentation = clamp(m.fermentation - 0.015 * dt, 0, 100);
   }
 
-  if (m.health > 40 && m.fermentation > 18 && m.fermentation < 96) {
-    m.growth = clamp(m.growth + 0.011 * dt, 0, 100);
+  // --- The jar evaporates: tea level drops, visually too -------------------
+  m.volumeMl = clamp(m.volumeMl - (sleeping ? 0.45 : 0.8) * (dt / 60), 300, 5000);
+
+  // --- Dust & film settle on the glass ------------------------------------
+  cleanliness = clamp(cleanliness - (sleeping ? 0.5 : 1.8) * hours, 0, 100);
+
+  // --- Energy: awake drains, sleep refills --------------------------------
+  energy = clamp(energy + (sleeping ? 22 : -9) * hours, 0, 100);
+  if (sleeping && energy >= 98) m.sleeping = false;
+  if (!sleeping && energy <= 4) m.sleeping = true;
+
+  // --- Growth: comfort, sleep and age all matter --------------------------
+  const comfort = (cleanliness >= 40 ? 1 : 0.6) * (energy >= 25 ? 1 : 0.7);
+  if (m.health > 40 && m.fermentation > 18 && m.fermentation < 96 && !spore) {
+    m.growth = clamp(m.growth + 0.011 * factor * (sleeping ? 1.4 : 1) * comfort * dt, 0, 100);
+  } else if (m.health > 40 && m.fermentation > 10 && m.fermentation < 96 && spore) {
+    // Спора зреет медленно и сама — забота ускоряет вылупление.
+    m.growth = clamp(m.growth + 0.002 * dt, 0, 100);
   }
 
-  // --- Neglect → toxicity ---------------------------------------------------
-  const hours = dt / 3600;
+  // --- Neglect → toxicity, dirt and exhaustion also sour the culture ------
   const neglected = neglectHours(m.lastCareAt ?? null);
   let toxicity = clamp(Number(m.toxicity ?? 0), 0, 100);
   const starving = m.sugarGrams <= 0 || m.fermentation >= 100;
 
-  if (neglected > 3) {
-    // The longer nobody cares, the faster the culture turns sour.
-    toxicity += Math.min(0.9, ((neglected - 3) / 24) * 0.9) * hours;
-  }
+  if (neglected > 3) toxicity += Math.min(0.9, ((neglected - 3) / 24) * 0.9) * hours;
   if (starving) toxicity += 0.5 * hours;
-  if (m.health > 55 && m.happiness > 60 && m.sugarGrams > 5 && m.fermentation < 90) {
+  if (cleanliness < 30) toxicity += ((30 - cleanliness) / 30) * 0.5 * hours;
+  if (m.health > 55 && m.happiness > 60 && m.sugarGrams > 5 && m.fermentation < 90 && cleanliness > 55) {
     toxicity -= 0.4 * hours;
   }
   toxicity = clamp(toxicity, 0, 100);
 
-  // Mood slowly drifts toward a content 64 — or toward a grumpy 28 when sour.
-  const moodTarget = toxicity >= TOXIC_AT ? 28 : 64;
+  // Mood drifts toward content 64 — or toward grumpy when sour, dirty, tired.
+  const moodTarget = toxicity >= TOXIC_AT ? 28 : cleanliness < 35 ? 44 : energy < 25 ? 48 : 64;
   m.happiness = clamp(m.happiness + (moodTarget - m.happiness) * Math.min(1, 0.008 * dt), 0, 100);
 
   if (m.fermentation >= 100) {
-    m.health = clamp(m.health - 0.045 * dt, 0, 100); // over-fermented
+    m.health = clamp(m.health - 0.045 * dt, 0, 100);
   } else if (m.sugarGrams <= 0) {
-    m.health = clamp(m.health - 0.028 * dt, 0, 100); // starved
+    m.health = clamp(m.health - 0.028 * dt, 0, 100);
+  } else if (cleanliness < 25) {
+    m.health = clamp(m.health - 0.02 * dt, 0, 100);
   } else {
     m.health = clamp(m.health + 0.006 * dt, 0, 100);
   }
-  // Mold eats the culture while it stays toxic.
   if (toxicity > TOXIC_AT) {
     m.health = clamp(m.health - ((toxicity - TOXIC_AT) / 40) * 0.18 * hours, 0, 100);
   }
@@ -708,7 +906,10 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   m.happiness = Math.round(m.happiness);
   m.fermentation = Math.round(m.fermentation);
   m.sugarGrams = Math.round(m.sugarGrams);
-  m.stage = stageForGrowth(m.growth);
+  m.volumeMl = Math.round(m.volumeMl);
+  m.cleanliness = Math.round(cleanliness);
+  m.energy = Math.round(energy);
+  m.stage = stageForGrowth(m.growth, !spore);
 }
 
 /** Apply an effect's delta map to the mushroom. Mutates target. */
@@ -738,11 +939,17 @@ export function applyDeltas(m: VitalsTarget, deltas: Record<string, number> | nu
       case "toxicity":
         m.toxicity = clamp(Math.round(Number(m.toxicity ?? 0) + d), 0, 100);
         break;
+      case "cleanliness":
+        m.cleanliness = clamp(Math.round(Number(m.cleanliness ?? 80) + d), 0, 100);
+        break;
+      case "energy":
+        m.energy = clamp(Math.round(Number(m.energy ?? 80) + d), 0, 100);
+        break;
       default:
         break;
     }
   }
-  m.stage = stageForGrowth(m.growth);
+  m.stage = stageForGrowth(m.growth, !isSpore(m));
 }
 
 export function mutateAppearance(m: VitalsTarget): void {
@@ -805,6 +1012,21 @@ const REACTIONS: Record<string, string[]> = {
     "Фух… свежая вода. Налёт смыт, жить стало легче!",
     "Буль-буль-чисто! Мои колонии снова дышат.",
     "Промыли? Спасибо, я уже не такой кислый.",
+  ],
+  play: [
+    "Ура, пузырьковая возня! Лови мой самый большой бульк!",
+    "Ты подбросил меня? Я же гриб, а не мячик… но весело!",
+    "Игрища! Мои споры прыгают от счастья.",
+  ],
+  sleep: [
+    "Ммм… ухожу в дрёму. Разбудишь — попрошу чая.",
+    "Спокойной ночи, банка. Снюсь пузырьками.",
+    "Засыпаю… во сне я расту быстрее, ты знал?",
+  ],
+  wake: [
+    "Утро?! Где мой чай?! Потягиваюсь…",
+    "Я не спал! Я просто бродил с закрытыми глазами.",
+    "Подъём принят. Буль-буль, я снова в эфире.",
   ],
   soothe: [
     "Ладно, мир. Я больше не бурчу… почти.",

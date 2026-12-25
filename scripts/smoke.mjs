@@ -433,6 +433,57 @@ try {
     `${diag?.checks?.length ?? 0} проверок, ok=${diag?.ok}`,
   );
 
+  // 4m. тамагочи: новый гриб рождается спорой
+  const sporeRes = await fetch(`${base}/api/mushrooms`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ name: "QA Спора", teaType: "black", sugarGrams: 90, volumeMl: 1200 }),
+  });
+  const sporeBody = await sporeRes.json().catch(() => ({}));
+  const spore = sporeBody?.mushroom;
+  check(
+    "POST /api/mushrooms → спора с таймером вылупления",
+    sporeRes.status === 201 && spore?.stage === "spore" && Boolean(spore?.hatchAt) && spore?.cleanliness >= 0,
+    `stage=${spore?.stage}, hatch=${spore?.hatchAt ? "есть" : "нет"}`,
+  );
+
+  // 4n. забота с пульта: без сессии нельзя, с сессией — растёт настроение
+  const careAnon = await fetch(`${base}/api/care`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "pet" }),
+  });
+  check("POST /api/care без сессии → 401", careAnon.status === 401, `HTTP ${careAnon.status}`);
+
+  const careRes = await fetch(`${base}/api/care`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ action: "feed", mushroomId: spore?.id }),
+  });
+  const careBody = await careRes.json().catch(() => ({}));
+  check(
+    "POST /api/care → эффект заботы в журнале",
+    careRes.status === 200 && careBody?.event?.effectCode === "feed_tea" && typeof careBody?.mushroom?.energy === "number",
+    `effect=${careBody?.event?.effectCode ?? careBody?.error}`,
+  );
+
+  // 4o. забота ускоряет вылупление: 10 действий и спора раскрывается
+  for (let i = 0; i < 9; i += 1) {
+    await fetch(`${base}/api/care`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ action: "pet", mushroomId: spore?.id }),
+    });
+  }
+  await new Promise((r) => setTimeout(r, 11_000));
+  const hatchedRes = await fetch(`${base}/api/mushrooms/${spore?.id}`, { headers: { cookie } });
+  const hatchedBody = await hatchedRes.json().catch(() => ({}));
+  check(
+    "забота ускоряет вылупление → гриб вышел из споры",
+    hatchedRes.status === 200 && hatchedBody?.mushroom?.stage !== "spore" && Boolean(hatchedBody?.mushroom?.hatchedAt),
+    `stage=${hatchedBody?.mushroom?.stage}`,
+  );
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

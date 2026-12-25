@@ -13,6 +13,7 @@ import {
 } from "@/lib/game";
 import EventFeed from "./EventFeed";
 import DonationGoalCard from "./DonationGoalCard";
+import TamagotchiPanel, { type CareAction } from "./TamagotchiPanel";
 import GoalBar from "./GoalBar";
 import ToxicityMeter from "./ToxicityMeter";
 import EffectIcon from "./EffectIcon";
@@ -238,6 +239,30 @@ export default function Simulator() {
 
   const donationEvents = (data?.events ?? []).filter((e) => e.source === "donation_alerts");
 
+  // Забота владельца: без кулдаунов чата, сразу в движок.
+  const care = useCallback(
+    async (action: CareAction) => {
+      setBusyCode(`care:${action}`);
+      setFormError(null);
+      try {
+        const res = await fetch("/api/care", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, mushroomId: data?.mushroom.id }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error || `Ошибка ${res.status}`);
+        if (j.event) pushFeedback(j.event as EventDTO);
+        await refresh();
+      } catch (e) {
+        setFormError(e instanceof Error ? e.message : "Не удалось позаботиться о грибе");
+      } finally {
+        setBusyCode(null);
+      }
+    },
+    [data, pushFeedback, refresh],
+  );
+
   const tabs: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
     { id: "chat", label: "Twitch чат", icon: <TwitchIcon size={16} /> },
     { id: "donate", label: "DonationAlerts", icon: <DonationAlertsMark size={17} /> },
@@ -254,13 +279,20 @@ export default function Simulator() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)]">
         {data ? (
-          <TankStage
-            mushroom={data.mushroom}
-            channel={data.settings.twitchChannel}
-            viewers={viewers}
-            floaters={floaters}
-            banner={banner}
-          />
+          <div>
+            <TankStage
+              mushroom={data.mushroom}
+              channel={data.settings.twitchChannel}
+              viewers={viewers}
+              floaters={floaters}
+              banner={banner}
+            />
+            <TamagotchiPanel
+              mushroom={data.mushroom}
+              onCare={(action) => void care(action)}
+              busy={busyCode?.startsWith("care:") ? busyCode.slice(5) : null}
+            />
+          </div>
         ) : (
           <div className="relative h-[560px] overflow-hidden rounded-[2rem] border border-tea-950/40 bg-gradient-to-b from-[#3a2410] to-[#1c0f05]">
             <div className="skeleton absolute left-1/2 top-10 h-8 w-56 -translate-x-1/2 rounded-full" />

@@ -114,6 +114,11 @@ CREATE TABLE IF NOT EXISTS "mushrooms" (
 	"growth" double precision DEFAULT 38 NOT NULL,
 	"happiness" integer DEFAULT 72 NOT NULL,
 	"fermentation" integer DEFAULT 46 NOT NULL,
+	"cleanliness" integer DEFAULT 80 NOT NULL,
+	"energy" integer DEFAULT 80 NOT NULL,
+	"sleeping" boolean DEFAULT false NOT NULL,
+	"hatch_at" timestamp with time zone,
+	"hatched_at" timestamp with time zone,
 	"stage" text DEFAULT 'young' NOT NULL,
 	"mutation" integer DEFAULT 0 NOT NULL,
 	"is_active" boolean DEFAULT false NOT NULL,
@@ -211,6 +216,13 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_started_at" timestamp with time zone DEFAULT now() NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "channel_rewards_enabled" boolean DEFAULT false NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "channel_rewards_last_sync_at" timestamp with time zone;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "cleanliness" integer DEFAULT 80 NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "energy" integer DEFAULT 80 NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "sleeping" boolean DEFAULT false NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatch_at" timestamp with time zone;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatched_at" timestamp with time zone;`,
+  // Старые грибы уже вылупились — иначе они бы разом превратились в споры.
+  `UPDATE "mushrooms" SET "hatched_at" = "created_at" WHERE "hatched_at" IS NULL AND "hatch_at" IS NULL AND "stage" <> 'spore';`,
 ];
 
 let bootstrapped: Promise<void> | null = null;

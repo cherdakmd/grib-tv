@@ -2,7 +2,7 @@ import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
+import { HATCH_MINUTES, normalizeLook, TEA_TYPES } from "@/lib/game";
 import { apiError, intClamp, json, readBody, str, toMushroomDTO } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,8 @@ export async function POST(req: Request) {
   if (name.length < 2) return apiError(400, "Имя гриба должно быть не короче 2 символов.");
 
   const teaType = str(body.teaType, "black");
-  const growth = intClamp(body.growth, 0, 100, 35);
+  // Новорождённый питомец начинает с нуля и растёт уже после вылупления.
+  const growth = Math.min(intClamp(body.growth, 0, 100, 35), 1);
   const isActive = Boolean(body.isActive);
   const liquidColor = str(body.liquidColor, TEA_TYPES[teaType]?.liquid ?? "#c07a2c");
   const look = normalizeLook({
@@ -45,12 +46,14 @@ export async function POST(req: Request) {
       liquidColor: /^#[0-9a-fA-F]{6}$/.test(liquidColor) ? liquidColor : (TEA_TYPES[teaType]?.liquid ?? "#c07a2c"),
       volumeMl: intClamp(body.volumeMl, 100, 5000, 1200),
       sugarGrams: intClamp(body.sugarGrams, 0, 500, 90),
-      ageDays: intClamp(body.ageDays, 0, 3650, 10),
+      ageDays: 0,
       health: intClamp(body.health, 0, 100, 82),
       growth,
       happiness: intClamp(body.happiness, 0, 100, 70),
       fermentation: intClamp(body.fermentation, 0, 100, 45),
-      stage: stageForGrowth(growth),
+      // Новый питомец рождается спорой и вылупляется через заботу.
+      stage: "spore",
+      hatchAt: new Date(Date.now() + HATCH_MINUTES * 60_000),
       isActive,
       isPublic: body.isPublic === undefined ? true : Boolean(body.isPublic),
       tagline: look.tagline,

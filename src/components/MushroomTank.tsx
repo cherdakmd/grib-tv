@@ -49,6 +49,12 @@ export type MushroomTankProps = {
   mutation: number;
   look?: Partial<MushroomLook> | null;
   className?: string;
+  /** Тамагочи-слой: уровень чая, чистота, сон, вылупление. */
+  volumeMl?: number;
+  cleanliness?: number;
+  sleeping?: boolean;
+  hatchProgress?: number;
+  ageDays?: number;
 };
 
 function Star({ cx, cy, r, fill, opacity = 1 }: { cx: number; cy: number; r: number; fill: string; opacity?: number }) {
@@ -214,6 +220,11 @@ export default function MushroomTank({
   mutation,
   look,
   className,
+  volumeMl = 1400,
+  cleanliness = 80,
+  sleeping = false,
+  hatchProgress = 1,
+  ageDays = 0,
 }: MushroomTankProps) {
   const l = normalizeLook(look);
   const shape = JAR_SHAPES[l.jarShape] ?? JAR_SHAPES.classic;
@@ -223,9 +234,13 @@ export default function MushroomTank({
   const scobyScale = (0.6 + (growthPct / 100) * 0.66) * Math.min(1, shape.w / 204);
   const happy = happiness >= 66;
   const sad = happiness < 38;
-  const elder = stage === "elder";
+  const elder = stage === "elder" || ageDays >= 14;
+  const old = ageDays >= 4 && !elder;
   const mythic = stage === "mythic" || growth >= 90;
-  const baby = stage === "baby" && growth < 12;
+  const baby = (stage === "baby" || stage === "hatchling") && growth < 20;
+  const spore = stage === "spore" && hatchProgress < 1;
+  const dirty = clamp(cleanliness, 0, 100) < 60;
+  const filth = clamp(1 - clamp(cleanliness, 0, 100) / 60, 0, 1);
   const teaLabel = TEA_TYPES[teaType]?.label ?? "Домашний чай";
   const safeName = name.length > 13 ? `${name.slice(0, 12)}…` : name;
   const accent = MUTATION_PALETTE[mutation % MUTATION_PALETTE.length];
@@ -233,7 +248,9 @@ export default function MushroomTank({
   const accessory = l.accessory === "none" && elder && l.eyeStyle === "dot" ? "glasses" : l.accessory;
 
   const uid = `tank-${l.jarShape}-${l.scobyTone}-${l.eyeStyle}-${l.pattern}-${l.accessory}-${mutation}`;
-  const teaY = Math.round(shape.y + shape.h * 0.33);
+  // Уровень чая: банка наполняется от чая и испаряется со временем.
+  const fill = clamp((Number(volumeMl) - 300) / 1700, 0.06, 1);
+  const teaY = Math.round(shape.y + shape.h * (0.16 + 0.56 * (1 - fill)));
   const labelW = Math.min(150, shape.w - 26);
   const labelH = l.tagline ? 76 : 58;
   const labelX = 160 - labelW / 2;
@@ -294,6 +311,24 @@ export default function MushroomTank({
         <ellipse cx="160" cy={teaY} rx={shape.w / 2 - 2} ry="9.5" fill={liquidColor} />
         <ellipse cx="160" cy={teaY - 1.5} rx={shape.w / 2 - 8} ry="6.5" fill="#FFFFFF" opacity="0.16" />
 
+        {/* налёт и муть: чем грязнее банка, тем гуще плёнка */}
+        {filth > 0 && (
+          <g>
+            <rect x="0" y={teaY} width="320" height={Math.max(0, 400 - teaY)} fill="#6B5230" opacity={0.12 + filth * 0.28} />
+            <ellipse cx="160" cy={teaY + 6} rx={shape.w / 2 - 6} ry="9" fill="#7C6A3A" opacity={0.25 + filth * 0.35} />
+            {[0.22, 0.42, 0.62, 0.8, 0.34, 0.7].map((k, i) => (
+              <circle
+                key={`dirt-${i}`}
+                cx={shape.x + 22 + ((shape.w - 44) * k)}
+                cy={teaY + 40 + ((shape.h * 0.5) * ((i % 3) + 1)) / 3}
+                r={2 + filth * 2.4}
+                fill="#4E3B1C"
+                opacity={0.18 + filth * 0.35}
+              />
+            ))}
+          </g>
+        )}
+
         {/* rising bubbles */}
         {BUBBLES.slice(0, bubbleCount).map((b, i) => {
           const cx = innerLeft + ((b.cx - 92) / 130) * innerWidth;
@@ -312,7 +347,29 @@ export default function MushroomTank({
           );
         })}
 
+        {/* спора: будущий гриб ещё внутри */}
+        {spore && (
+          <g className="scoby-bob">
+            <g transform={`translate(160 ${teaY + 40}) scale(${0.7 + hatchProgress * 0.5})`}>
+              <ellipse cx="0" cy="26" rx="52" ry="9" fill="#3A1E0D" opacity="0.2" />
+              <ellipse cx="0" cy="0" rx="46" ry="52" fill={`url(#${uid}-scoby)`} stroke={tone.edge} strokeWidth="2.6" />
+              <ellipse cx="-14" cy="-18" rx="14" ry="18" fill="#FFFFFF" opacity="0.28" />
+              {/* трещины появляются по мере созревания */}
+              <g stroke={tone.dark} strokeWidth="2.2" strokeLinecap="round" opacity={0.35 + hatchProgress * 0.5} fill="none">
+                <path d={`M-10 ${-26 + hatchProgress * 8} l6 12 l-5 10`} />
+                <path d={`M12 ${-22 + hatchProgress * 6} l-4 14 l7 8`} />
+              </g>
+              <circle cx="-13" cy="4" r="3" fill={ink} opacity={Math.max(0, hatchProgress - 0.5) * 2} />
+              <circle cx="13" cy="4" r="3" fill={ink} opacity={Math.max(0, hatchProgress - 0.5) * 2} />
+            </g>
+            <text x="160" y={teaY - 26} textAnchor="middle" fontSize="13" fontWeight="800" fill="#FFE9C2" opacity="0.85">
+              {Math.round(hatchProgress * 100)}%
+            </text>
+          </g>
+        )}
+
         {/* SCOBY character */}
+        {!spore && (
         <g className="scoby-bob">
           <g transform={`translate(160 ${teaY - 4}) scale(${scobyScale})`}>
             <ellipse cx="0" cy="18" rx="80" ry="11" fill="#3A1E0D" opacity="0.18" />
@@ -327,6 +384,15 @@ export default function MushroomTank({
             {/* patterns */}
             <Pattern kind={l.pattern} edge={tone.edge} toneDark={tone.dark} accent={accent} />
 
+            {/* возрастные складки */}
+            {(old || elder) && (
+              <g stroke={tone.edge} strokeWidth="1.4" opacity={elder ? 0.5 : 0.32} fill="none">
+                <path d="M-46 -6 q10 6 20 0" />
+                <path d="M24 -8 q10 6 20 0" />
+                <path d="M-28 20 q12 5 24 0" />
+              </g>
+            )}
+
             {/* mutation spots */}
             {mutation > 0 &&
               SPOTS.map((s, i) => (
@@ -337,7 +403,7 @@ export default function MushroomTank({
             <ellipse cx="-34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
             <ellipse cx="34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
 
-            <Eyes style={sad ? "sleepy" : l.eyeStyle} happy={happy} ink={ink} />
+            <Eyes style={sleeping || sad ? "sleepy" : l.eyeStyle} happy={happy && !sleeping} ink={ink} />
 
             <Accessory kind={accessory} edge={tone.edge} />
 
@@ -379,6 +445,7 @@ export default function MushroomTank({
             )}
           </g>
         </g>
+        )}
 
         {/* paper label */}
         <g>
@@ -467,6 +534,24 @@ export default function MushroomTank({
       {[0.1, 0.22, 0.34, 0.66, 0.78, 0.9].map((k, i) => (
         <circle key={k} cx={shape.x + shape.w * k} cy={shape.y + (i % 2 ? 0 : 6)} r="2.2" fill="#D8C197" />
       ))}
+
+      {/* сон: пузырьки «z z z» */}
+      {sleeping && (
+        <g fill="#FFE9C2" opacity="0.9" style={{ fontFamily: "var(--font-display)" }} fontWeight="800">
+          <text x={shape.x + shape.w - 6} y={shape.y + 52} fontSize="16">z</text>
+          <text x={shape.x + shape.w + 8} y={shape.y + 34} fontSize="12">z</text>
+          <text x={shape.x + shape.w + 20} y={shape.y + 20} fontSize="9">z</text>
+        </g>
+      )}
+
+      {/* лёгкая пыль на стекле */}
+      {dirty && filth > 0.25 && (
+        <g fill="#C9B48A" opacity={0.25 + filth * 0.35}>
+          {[0.12, 0.35, 0.55, 0.75, 0.88].map((k, i) => (
+            <circle key={`dust-${i}`} cx={shape.x + shape.w * k} cy={shape.y + 30 + i * 22} r={1.6 + (i % 2)} />
+          ))}
+        </g>
+      )}
     </svg>
   );
 }

@@ -53,8 +53,18 @@ export const mushrooms = pgTable("mushrooms", {
   // закваска, которая ругается на зрителей. Растёт без ухода, снимается
   // командами !помыть / !помириться и лечебными донатами.
   toxicity: integer("toxicity").notNull().default(0),
+  // Cleanliness & energy — the "tamagotchi" vitals. Dirt accumulates while
+  // nobody washes the jar, energy drains while the pet is awake and refills
+  // during sleep.
+  cleanliness: integer("cleanliness").notNull().default(80),
+  energy: integer("energy").notNull().default(80),
+  sleeping: boolean("sleeping").notNull().default(false),
+  // A newborn SCOBY starts as a spore and hatches once it is warm enough:
+  // cheering, feeding and washing speed the timer up. NULL — already hatched.
+  hatchAt: timestamp("hatch_at", { withTimezone: true }),
+  hatchedAt: timestamp("hatched_at", { withTimezone: true }),
   // Evolution / appearance state.
-  stage: text("stage").notNull().default("young"), // baby | young | mature | elder | mythic
+  stage: text("stage").notNull().default("young"), // spore | hatchling | baby | young | mature | elder | mythic
   mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette
   isActive: boolean("is_active").notNull().default(false), // the one rendered on the live simulator
   isPublic: boolean("is_public").notNull().default(true),
