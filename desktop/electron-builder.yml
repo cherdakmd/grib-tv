@@ -1,0 +1,71 @@
+appId: tv.grib.simulator
+productName: Гриб.TV
+artifactName: GribTV-${version}-${os}-${arch}.${ext}
+copyright: © Гриб.TV
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - main.cjs
+  - preload.cjs
+  - setup.html
+  - package.json
+
+extraResources:
+  - from: runtime
+    to: runtime
+  - from: icon.png
+    to: icon.png
+
+win:
+  target:
+    - target: portable
+      arch: [x64]
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  # No code signing certificate is configured, and cross-building on Linux
+  # would otherwise require wine just to patch exe resources.
+  signAndEditExecutable: false
+
+# One-file Windows build (no installation needed). Works from Linux + wine:
+#   npm run dist:win
+portable:
+  artifactName: GribTV-${version}-win-${arch}-portable.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Гриб.TV
+
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.entertainment
+  icon: build/icon.png
+
+linux:
+  target:
+    - AppImage
+    - deb
+    - rpm
+  category: AudioVideo
+  icon: build/icon.png
+  maintainer: Гриб.TV <hello@grib.tv>
+  vendor: Гриб.TV
+  synopsis: Симулятор чайного гриба для Twitch-эфира
+  description: |
+    Живой симулятор чайного гриба (SCOBY) для стримеров: зрители Twitch влияют
+    командами чата, донатеры DonationAlerts — эффектами и мутациями, а в OBS
+    выводится прозрачный оверлей. Приложение поднимает локальный сервер и
+    работает в системном трее.
+  # Пакеты для разных дистрибутивов Linux:
+  #   AppImage — универсальный портативный запуск
+  #   deb      — Debian / Ubuntu / Mint
+  #   rpm      — Fedora / RHEL / openSUSE

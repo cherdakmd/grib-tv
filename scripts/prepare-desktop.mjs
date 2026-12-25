@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+/**
+ * prepare-desktop.mjs — собирает runtime для десктоп-приложения:
+ * копирует Next.js standalone-сервер, статику и public в desktop/runtime,
+ * а также чинит симлинки Turbopack, чтобы сборка работала с любого пути.
+ *
+ * Запуск: npm run desktop:prepare (после npm run build)
+ */
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const standalone = join(root, ".next", "standalone");
+const target = join(root, "desktop", "runtime");
+
+if (!existsSync(join(standalone, "server.js"))) {
+  console.error("✗ Не найден .next/standalone/server.js — сначала выполните: npm run build (output: standalone).");
+  process.exit(1);
+}
+
+rmSync(target, { recursive: true, force: true });
+mkdirSync(target, { recursive: true });
+cpSync(standalone, target, { recursive: true, verbatimSymlinks: true });
+
+// Static assets and public folder must sit inside the standalone root.
+const staticSrc = join(root, ".next", "static");
+if (existsSync(staticSrc)) {
+  mkdirSync(join(target, ".next"), { recursive: true });
+  cpSync(staticSrc, join(target, ".next", "static"), { recursive: true });
+}
+
+const publicSrc = join(root, "public");
+if (existsSync(publicSrc)) {
+  cpSync(publicSrc, join(target, "public"), { recursive: true });
+}
+
+// Installers are distributed through the /download web page — never ship them
+// inside the desktop app (Next's output tracer may have copied them).
+rmSync(join(target, "downloads"), { recursive: true, force: true });
+
+// ---------------------------------------------------------------------------
+// Turbopack externals: serverExternalPackages (pg, ws, bcryptjs) are emitted as
+// synthetic packages under .next/node_modules/<pkg>-<hash> which are ABSOLUTE
+// symlinks into the build machine's standalone node_modules. Copied elsewhere
+// (desktop app, another PC) they dangle and the server fails with
+// "Failed to load external module pg-…". Rewrite them to relative links that
+// point at the runtime's own node_modules.
+// ---------------------------------------------------------------------------
+let fixedLinks = 0;
+const syntheticDir = join(target, ".next", "node_modules");
+if (existsSync(syntheticDir)) {
+  for (const name of readdirSync(syntheticDir)) {
+    const linkPath = join(syntheticDir, name);
+    const stat = lstatSync(linkPath);
+    if (!stat.isSymbolicLink()) continue;
+
+    let realTarget = null;
+    try {
+      realTarget = realpathSync(linkPath);
+    } catch {
+      /* dangling link — derive the package name from the synthetic name */
+    }
+
+    const pkgName = realTarget ? basename(realTarget) : name.replace(/-[0-9a-f]{6,}$/i, "");
+    const localPkg = join(target, "node_modules", pkgName);
+
+    if (existsSync(localPkg)) {
+      rmSync(linkPath, { force: true });
+      symlinkSync(join("..", "..", "node_modules", pkgName), linkPath, "dir");
+      fixedLinks += 1;
+    } else if (realTarget && existsSync(realTarget)) {
+      // Package was not copied into the runtime node_modules — dereference it.
+      const tmp = `${linkPath}.copy`;
+      rmSync(tmp, { recursive: true, force: true });
+      cpSync(realTarget, tmp, { recursive: true, dereference: true });
+      rmSync(linkPath, { force: true });
+      renameSync(tmp, linkPath);
+      fixedLinks += 1;
+    } else {
+      console.warn(`! Не удалось починить симлинк ${name} (цель не найдена)`);
+    }
+  }
+}
+
+// Safety net: report any remaining absolute symlinks (they would break outside
+// this build machine).
+let absoluteLinks = 0;
+(function scan(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      try {
+        if (readlinkSync(full).startsWith("/")) absoluteLinks += 1;
+      } catch {
+        /* ignore */
+      }
+    } else if (entry.isDirectory()) {
+      scan(full);
+    }
+  }
+})(target);
+
+const size = (p) => {
+  try {
+    return `${(statSync(p).size / 1024 / 1024).toFixed(1)} МБ`;
+  } catch {
+    return "?";
+  }
+};
+
+console.log(`✓ desktop/runtime готов: server.js (${size(join(target, "server.js"))})`);
+console.log(`  внешние модули Turbopack: исправлено ссылок — ${fixedLinks}${absoluteLinks ? `, осталось абсолютных: ${absoluteLinks}` : ", абсолютных ссылок нет"}`);
+console.log("  Дальше: cd desktop && npm install && npm start   (или npm run dist для установщика)");

@@ -1,0 +1,121 @@
+name: Release installers
+
+# Собирает установщики для Linux / Windows / macOS и прикрепляет их к GitHub Release.
+# Запуск: git tag v1.0.0 && git push origin v1.0.0  (или вручную во вкладке Actions).
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Сборка — ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            build: npx electron-builder --linux AppImage deb rpm --x64
+          - os: windows-latest
+            platform: windows
+            build: npx electron-builder --win nsis portable --x64
+          - os: macos-latest
+            platform: macos
+            build: npx electron-builder --mac dmg --x64 --arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Установить зависимости веб-части
+        run: npm ci
+
+      - name: Собрать веб-часть (standalone)
+        run: npm run build
+
+      - name: Подготовить runtime для десктопа
+        run: npm run desktop:prepare
+
+      - name: Установить зависимости десктоп-оболочки
+        working-directory: desktop
+        run: npm ci
+
+      - name: Собрать установщики
+        working-directory: desktop
+        run: ${{ matrix.build }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS: сборка без подписи (нет сертификата Apple)
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Опубликовать файлы в downloads/ (манифест + sha256)
+        run: npm run downloads:collect
+
+      - name: Загрузить артефакты
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            downloads/*.exe
+            downloads/*.AppImage
+            downloads/*.deb
+            downloads/*.rpm
+            downloads/*.dmg
+
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Список файлов
+        run: ls -lh release-files
+
+      - name: Создать релиз и прикрепить установщики
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Гриб.TV ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Гриб.TV — десктоп-приложение
+
+            **Linux**
+            - `*.AppImage` — портативный запуск: `chmod +x` и двойной клик
+              (если не стартует — доставьте FUSE: `sudo apt install libfuse2t64` / `libfuse2`)
+            - `*.deb` — `sudo apt install ./GribTV-*.deb`
+            - `*.rpm` — `sudo dnf install ./GribTV-*.rpm`
+
+            **Windows**
+            - `GribTV-Setup-*.exe` — установщик (ярлыки, деинсталлятор)
+            - `GribTV-Portable-*.exe` — портативный запуск без установки
+            - Сборка не подписана: SmartScreen → «Подробнее» → «Выполнить в любом случае»
+
+            **macOS**
+            - `*.dmg` — сборка без нотаризации: правый клик → «Открыть»
+
+            При первом запуске приложение попросит строку подключения к PostgreSQL
+            (локальная база, Docker или облако) — таблицы и демо-гриб создадутся сами.
+            Демо-аккаунт: `demo@grib.lab` / `demo1234`.
+          files: |
+            release-files/*.exe
+            release-files/*.AppImage
+            release-files/*.deb
+            release-files/*.rpm
+            release-files/*.dmg

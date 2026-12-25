@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Гриб.TV — первый запуск</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 40px;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        color: #fdf3e0;
+        background:
+          radial-gradient(760px 420px at 10% -10%, rgba(201, 133, 47, 0.32), transparent 62%),
+          radial-gradient(620px 380px at 100% 0%, rgba(145, 70, 255, 0.22), transparent 60%),
+          linear-gradient(180deg, #3a2410 0%, #241206 100%);
+      }
+      h1 { font-size: 25px; margin: 0 0 6px; letter-spacing: -0.02em; }
+      .sub { color: #e7cfa8; font-size: 13.5px; margin: 0 0 20px; line-height: 1.55; }
+      .card {
+        background: rgba(255, 248, 234, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 18px;
+        padding: 20px;
+        margin-bottom: 14px;
+      }
+      label { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #e0a94e; margin-bottom: 8px; }
+      input {
+        width: 100%;
+        padding: 13px 15px;
+        border-radius: 12px;
+        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        background: rgba(0, 0, 0, 0.32);
+        color: #fdf3e0;
+        font: 600 13.5px/1.3 "Consolas", "SF Mono", monospace;
+        outline: none;
+      }
+      input:focus { border-color: #e0a94e; box-shadow: 0 0 0 4px rgba(224, 169, 78, 0.18); }
+      .row { display: flex; gap: 10px; margin-top: 14px; }
+      button {
+        flex: 1;
+        padding: 14px;
+        border: 0;
+        border-radius: 12px;
+        font: 900 12.5px/1 "Segoe UI", sans-serif;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      button.primary { background: linear-gradient(90deg, #975316, #c9852f 55%, #e0a94e); color: #fff; }
+      button.ghost { background: rgba(255, 255, 255, 0.1); color: #fdf3e0; border: 1px solid rgba(255, 255, 255, 0.18); }
+      button:disabled { opacity: 0.55; cursor: default; }
+      .hint { font-size: 12.5px; color: #cbb392; line-height: 1.55; margin: 14px 0 0; }
+      .hint code { background: rgba(0,0,0,0.35); padding: 2px 6px; border-radius: 6px; font-size: 12px; color: #ffd9a8; }
+      .msg {
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 13px;
+        font-weight: 700;
+        white-space: pre-wrap;
+        margin-bottom: 14px;
+        display: none;
+      }
+      .msg.show { display: block; }
+      .msg.err { background: rgba(217, 72, 102, 0.16); border: 1px solid rgba(217, 72, 102, 0.4); color: #ffb3c4; }
+      .msg.ok { background: rgba(95, 143, 62, 0.18); border: 1px solid rgba(155, 209, 95, 0.4); color: #c9f59a; }
+      .badge { font-size: 11px; font-weight: 800; color: #e7cfa8; opacity: 0.75; text-align: center; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>🫧 Гриб.TV — первый запуск</h1>
+    <p class="sub">
+      Приложение поднимает собственный сервер и хранит все данные в PostgreSQL. Укажите строку подключения —
+      локальную базу или облачную (Neon, Supabase, Railway). Таблицы и демо-гриб создадутся автоматически.
+    </p>
+
+    <div id="msg" class="msg">{{MESSAGE}}</div>
+
+    <div class="card">
+      <label for="db">Строка подключения к PostgreSQL</label>
+      <input id="db" type="text" spellcheck="false" value="{{DEFAULT_DB}}" placeholder="postgresql://user:pass@host:5432/db" />
+      <div class="row">
+        <button id="test" class="ghost" type="button">Проверить подключение</button>
+        <button id="save" class="primary" type="button">Сохранить и запустить</button>
+      </div>
+      <p class="hint">
+        Локально: <code>postgresql://postgres:postgres@127.0.0.1:5432/app_db</code><br />
+        Облако: строка вида <code>postgresql://user:password@host/db?sslmode=require</code>
+      </p>
+    </div>
+
+    <p class="badge">Настройки сохраняются в папку приложения и используются при следующих запусках.</p>
+
+    <script>
+      const msgEl = document.getElementById("msg");
+      const input = document.getElementById("db");
+      const btnTest = document.getElementById("test");
+      const btnSave = document.getElementById("save");
+
+      function show(text, kind) {
+        msgEl.textContent = text;
+        msgEl.className = "msg show " + (kind === "ok" ? "ok" : "err");
+      }
+
+      if (msgEl.textContent.trim()) {
+        msgEl.className = "msg show err";
+      }
+
+      btnTest.addEventListener("click", async () => {
+        const dbUrl = input.value.trim();
+        if (!dbUrl) return show("Укажите строку подключения.", "err");
+        btnTest.disabled = true;
+        btnTest.textContent = "Проверяю…";
+        try {
+          const res = await window.gribDesktop.testConfig({ dbUrl });
+          if (res.ok) {
+            show("Подключение успешно" + (res.version ? ": " + res.version : ""), "ok");
+          } else {
+            show("Не удалось подключиться: " + (res.error || "неизвестная ошибка"), "err");
+          }
+        } catch (e) {
+          show("Ошибка проверки: " + (e && e.message ? e.message : e), "err");
+        } finally {
+          btnTest.disabled = false;
+          btnTest.textContent = "Проверить подключение";
+        }
+      });
+
+      btnSave.addEventListener("click", async () => {
+        const dbUrl = input.value.trim();
+        if (!dbUrl) return show("Укажите строку подключения.", "err");
+        btnSave.disabled = true;
+        btnSave.textContent = "Запускаю сервер…";
+        try {
+          const res = await window.gribDesktop.saveConfig({ dbUrl });
+          if (res && res.ok === false) {
+            show(res.error || "Не удалось запустить сервер.", "err");
+          }
+        } catch (e) {
+          show("Ошибка запуска: " + (e && e.message ? e.message : e), "err");
+        } finally {
+          btnSave.disabled = false;
+          btnSave.textContent = "Сохранить и запустить";
+        }
+      });
+
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") btnSave.click();
+      });
+    </script>
+  </body>
+</html>

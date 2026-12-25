@@ -1,0 +1,163 @@
+import { sql } from "drizzle-orm";
+import { db } from "./index";
+
+// ===========================================================================
+// bootstrap.ts — self-healing schema.
+// Fresh databases (first run of the desktop app, or a brand new cloud DB) get
+// all tables/indexes created automatically. Existing databases are upgraded
+// with idempotent ADD COLUMN IF NOT EXISTS statements.
+// ===========================================================================
+
+const DDL = `CREATE TABLE IF NOT EXISTS "app_settings" (
+	"id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+	"twitch_channel" text DEFAULT 'grib_lab_tv' NOT NULL,
+	"twitch_bot_enabled" boolean DEFAULT true NOT NULL,
+	"twitch_relay_enabled" boolean DEFAULT false NOT NULL,
+	"da_webhook_secret" text DEFAULT '' NOT NULL,
+	"da_currency" text DEFAULT 'RUB' NOT NULL,
+	"mutate_threshold" integer DEFAULT 1000 NOT NULL,
+	"super_feed_threshold" integer DEFAULT 300 NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "donations" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"event_id" uuid,
+	"external_id" text,
+	"owner_id" uuid,
+	"donor_name" text DEFAULT 'Аноним' NOT NULL,
+	"amount" double precision DEFAULT 0 NOT NULL,
+	"currency" text DEFAULT 'RUB' NOT NULL,
+	"message" text,
+	"source" text DEFAULT 'donation_alerts' NOT NULL,
+	"status" text DEFAULT 'applied' NOT NULL,
+	"raw" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "effects" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"code" text NOT NULL,
+	"label" text NOT NULL,
+	"description" text DEFAULT '' NOT NULL,
+	"icon" text DEFAULT 'Sparkles' NOT NULL,
+	"source" text DEFAULT 'free' NOT NULL,
+	"min_amount" integer DEFAULT 0 NOT NULL,
+	"cooldown_seconds" integer DEFAULT 3 NOT NULL,
+	"sort_order" integer DEFAULT 0 NOT NULL,
+	"deltas" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"special" text,
+	"enabled" boolean DEFAULT true NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "influence_events" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"mushroom_id" uuid NOT NULL,
+	"user_id" uuid,
+	"effect_id" uuid,
+	"source" text DEFAULT 'web' NOT NULL,
+	"actor_name" text DEFAULT 'Зритель' NOT NULL,
+	"effect_code" text DEFAULT 'chat' NOT NULL,
+	"effect_label" text DEFAULT 'Сообщение в чат' NOT NULL,
+	"message" text,
+	"amount" double precision,
+	"currency" text DEFAULT 'RUB' NOT NULL,
+	"deltas" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"reaction" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "integration_tokens" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"provider" text NOT NULL,
+	"access_token" text NOT NULL,
+	"refresh_token" text,
+	"scope" text,
+	"expires_at" timestamp with time zone,
+	"owner_id" uuid,
+	"last_sync_at" timestamp with time zone,
+	"last_sync_cursor" text,
+	"meta" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "mushrooms" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"owner_id" uuid,
+	"name" text NOT NULL,
+	"tea_type" text DEFAULT 'black' NOT NULL,
+	"liquid_color" text DEFAULT '#b9742a' NOT NULL,
+	"volume_ml" integer DEFAULT 1200 NOT NULL,
+	"sugar_grams" integer DEFAULT 90 NOT NULL,
+	"age_days" integer DEFAULT 12 NOT NULL,
+	"health" integer DEFAULT 84 NOT NULL,
+	"growth" double precision DEFAULT 38 NOT NULL,
+	"happiness" integer DEFAULT 72 NOT NULL,
+	"fermentation" integer DEFAULT 46 NOT NULL,
+	"stage" text DEFAULT 'young' NOT NULL,
+	"mutation" integer DEFAULT 0 NOT NULL,
+	"is_active" boolean DEFAULT false NOT NULL,
+	"is_public" boolean DEFAULT true NOT NULL,
+	"notes" text,
+	"last_tick_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "users" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"email" text NOT NULL,
+	"username" text NOT NULL,
+	"password_hash" text NOT NULL,
+	"display_name" text DEFAULT '' NOT NULL,
+	"role" text DEFAULT 'streamer' NOT NULL,
+	"twitch_channel" text,
+	"twitch_connected" boolean DEFAULT false NOT NULL,
+	"da_connected" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "donations" ADD CONSTRAINT "donations_event_id_influence_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."influence_events"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "donations" ADD CONSTRAINT "donations_owner_id_users_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "influence_events" ADD CONSTRAINT "influence_events_mushroom_id_mushrooms_id_fk" FOREIGN KEY ("mushroom_id") REFERENCES "public"."mushrooms"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "influence_events" ADD CONSTRAINT "influence_events_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "influence_events" ADD CONSTRAINT "influence_events_effect_id_effects_id_fk" FOREIGN KEY ("effect_id") REFERENCES "public"."effects"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "integration_tokens" ADD CONSTRAINT "integration_tokens_owner_id_users_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "mushrooms" ADD CONSTRAINT "mushrooms_owner_id_users_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "donations_external_uq" ON "donations" USING btree ("external_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "effects_code_uq" ON "effects" USING btree ("code");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "integration_tokens_provider_uq" ON "integration_tokens" USING btree ("provider");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "users_email_uq" ON "users" USING btree ("email");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "users_username_uq" ON "users" USING btree ("username");`;
+
+const COLUMN_MIGRATIONS: string[] = [
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "is_public" boolean DEFAULT true NOT NULL;`,
+];
+
+let bootstrapped: Promise<void> | null = null;
+
+async function runBootstrap(): Promise<void> {
+  for (const chunk of DDL.split("--> statement-breakpoint")) {
+    const statement = chunk.trim();
+    if (!statement) continue;
+    await db.execute(sql.raw(statement));
+  }
+  for (const statement of COLUMN_MIGRATIONS) {
+    await db.execute(sql.raw(statement));
+  }
+}
+
+/** Ensures the schema exists and is up to date (memoized per process). */
+export function ensureSchema(): Promise<void> {
+  if (!bootstrapped) {
+    bootstrapped = runBootstrap().catch((err) => {
+      bootstrapped = null;
+      throw err;
+    });
+  }
+  return bootstrapped;
+}

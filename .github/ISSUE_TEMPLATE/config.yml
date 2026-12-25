@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+# Шаблоны bug_report.yml и feature_request.yml подставляются автоматически
+# при создании issue. Ссылки на обсуждения добавьте после публикации
+# репозитория, если включите Discussions:
+# contact_links:
+#   - name: 💬 Вопросы по использованию
+#     url: https://github.com/OWNER/REPO/discussions
+#     about: Задайте вопрос в Discussions

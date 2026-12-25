@@ -1,0 +1,68 @@
+name: 🐞 Баг-репорт
+description: Что-то работает не так — в веб-версии, OBS-оверлее или десктоп-приложении
+title: "[bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаете сделать Гриб.TV лучше! Заполните поля ниже — так баг получится воспроизвести с первого раза.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Где проявляется проблема
+      options:
+        - Веб-версия (браузер)
+        - OBS-оверлей (/overlay)
+        - Десктоп-приложение (Linux)
+        - Десктоп-приложение (Windows)
+        - Десктоп-приложение (macOS)
+        - Интеграция Twitch
+        - Интеграция DonationAlerts
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Опишите проблему и что вы ожидали увидеть
+      placeholder: "Например: донат 1000 ₽ не вызывает мутацию — в журнале появляется событие donation_boost"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести
+      placeholder: |
+        1. Открыть «Интеграции»
+        2. Нажать «Синхронизировать донаты»
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия приложения
+      description: Видна в трее → «О приложении», либо в `package.json` (поле version)
+      placeholder: "1.0.0 / ветка main от 2026-01-15"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи и ошибки
+      description: Для десктопа запустите приложение с `GRIB_DEBUG=1` и вставьте вывод; для веба — текст ошибки из консоли/сервера
+      render: shell
+  - type: textarea
+    id: env
+    attributes:
+      label: Окружение
+      placeholder: "ОС, версия Node (node -v), PostgreSQL (локально/Docker/облако), браузер"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверки
+      options:
+        - label: Я поискал(а) похожие issues и не нашёл(ла) дубликат
+          required: true
+        - label: Я проверил(а), что проблема повторяется на актуальной ветке main
+          required: false

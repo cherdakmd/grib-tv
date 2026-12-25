@@ -1,0 +1,16 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  // Emits .next/standalone — the self-contained Node server bundled into the
+  // desktop app (Electron) so a streamer can install Гриб.TV on their PC.
+  output: "standalone",
+  // Keep native / socket libraries outside the bundler.
+  serverExternalPackages: ["ws", "pg", "bcryptjs"],
+  // Installers served from /downloads must never be traced into the standalone
+  // bundle (they are distributed via the web page, not shipped inside the app).
+  outputFileTracingExcludes: {
+    "*": ["./downloads/**/*", "./desktop/**/*", "./scripts/**/*", "./drizzle/**/*"],
+  },
+};
+
+export default nextConfig;

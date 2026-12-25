@@ -1,0 +1,182 @@
+import {
+  boolean,
+  doublePrecision,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// ---------------------------------------------------------------------------
+// Users — streamers / viewers that can sign in and manage the simulation.
+// ---------------------------------------------------------------------------
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    username: text("username").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    displayName: text("display_name").notNull().default(""),
+    role: text("role").notNull().default("streamer"), // streamer | viewer
+    twitchChannel: text("twitch_channel"),
+    twitchConnected: boolean("twitch_connected").notNull().default(false),
+    daConnected: boolean("da_connected").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_username_uq").on(t.username)],
+);
+
+// ---------------------------------------------------------------------------
+// Mushrooms — a kombucha SCOBY culture living in a jar. This is the core item
+// that users create / edit / delete and that the whole stream influences.
+// ---------------------------------------------------------------------------
+export const mushrooms = pgTable("mushrooms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  teaType: text("tea_type").notNull().default("black"), // black | green | hibiscus | oolong | herbal
+  liquidColor: text("liquid_color").notNull().default("#b9742a"),
+  volumeMl: integer("volume_ml").notNull().default(1200),
+  sugarGrams: integer("sugar_grams").notNull().default(90),
+  ageDays: integer("age_days").notNull().default(12),
+  // Core vitals, all clamped to 0..100 by the game engine. Growth is a smooth
+  // percentage (fractional passive tick + integer action bursts).
+  health: integer("health").notNull().default(84),
+  growth: doublePrecision("growth").notNull().default(38),
+  happiness: integer("happiness").notNull().default(72),
+  fermentation: integer("fermentation").notNull().default(46),
+  // Evolution / appearance state.
+  stage: text("stage").notNull().default("young"), // baby | young | mature | elder | mythic
+  mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette
+  isActive: boolean("is_active").notNull().default(false), // the one rendered on the live simulator
+  isPublic: boolean("is_public").notNull().default(true),
+  notes: text("notes"),
+  lastTickAt: timestamp("last_tick_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Effects — the catalog of ways viewers / donaters influence the mushroom.
+// Free Twitch-chat actions and paid DonationAlerts actions live here and are
+// fully CRUD-manageable from the /effects admin studio.
+// ---------------------------------------------------------------------------
+export const effects = pgTable(
+  "effects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(), // engine key, e.g. feed_tea / mythic_mutate
+    label: text("label").notNull(),
+    description: text("description").notNull().default(""),
+    icon: text("icon").notNull().default("Sparkles"), // lucide icon key
+    source: text("source").notNull().default("free"), // free (twitch/web) | donation (DonationAlerts)
+    minAmount: integer("min_amount").notNull().default(0), // donation threshold in RUB
+    cooldownSeconds: integer("cooldown_seconds").notNull().default(3),
+    sortOrder: integer("sort_order").notNull().default(0),
+    // Stat deltas applied to a mushroom: { health, happiness, fermentation,
+    // growth, sugarGrams, volumeMl }.
+    deltas: jsonb("deltas").$type<Record<string, number>>().notNull().default({}),
+    special: text("special"), // null | mutate | rename | reset | rainbow
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("effects_code_uq").on(t.code)],
+);
+
+// ---------------------------------------------------------------------------
+// InfluenceEvents — every chat command, button poke and donation that touched
+// the mushroom. Powers the live chat/feed and the history journal.
+// ---------------------------------------------------------------------------
+export const influenceEvents = pgTable(
+  "influence_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mushroomId: uuid("mushroom_id")
+      .notNull()
+      .references(() => mushrooms.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    effectId: uuid("effect_id").references(() => effects.id, { onDelete: "set null" }),
+    source: text("source").notNull().default("web"), // twitch_chat | donation_alerts | web | system | twitch_pubsub
+    actorName: text("actor_name").notNull().default("Зритель"),
+    effectCode: text("effect_code").notNull().default("chat"),
+    effectLabel: text("effect_label").notNull().default("Сообщение в чат"),
+    message: text("message"),
+    amount: doublePrecision("amount"),
+    currency: text("currency").notNull().default("RUB"),
+    deltas: jsonb("deltas").$type<Record<string, number>>().notNull().default({}),
+    reaction: text("reaction"), // mushroom's in-character reaction line
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Donations — normalized DonationAlerts alerts, idempotent on externalId.
+// ---------------------------------------------------------------------------
+export const donations = pgTable(
+  "donations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").references(() => influenceEvents.id, { onDelete: "set null" }),
+    externalId: text("external_id"), // DonationAlerts donation id (dedupe)
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    donorName: text("donor_name").notNull().default("Аноним"),
+    amount: doublePrecision("amount").notNull().default(0),
+    currency: text("currency").notNull().default("RUB"),
+    message: text("message"),
+    source: text("source").notNull().default("donation_alerts"), // donation_alerts | web_simulator | twitch_bits
+    status: text("status").notNull().default("applied"), // received | applied | duplicate | ignored
+    raw: jsonb("raw").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("donations_external_uq").on(t.externalId)],
+);
+
+// ---------------------------------------------------------------------------
+// AppSettings — singleton row with stream integration configuration.
+// ---------------------------------------------------------------------------
+export const appSettings = pgTable("app_settings", {
+  id: integer("id").primaryKey().default(1),
+  twitchChannel: text("twitch_channel").notNull().default("grib_lab_tv"),
+  twitchBotEnabled: boolean("twitch_bot_enabled").notNull().default(true),
+  twitchRelayEnabled: boolean("twitch_relay_enabled").notNull().default(false),
+  daWebhookSecret: text("da_webhook_secret").notNull().default(""),
+  daCurrency: text("da_currency").notNull().default("RUB"),
+  mutateThreshold: integer("mutate_threshold").notNull().default(1000),
+  superFeedThreshold: integer("super_feed_threshold").notNull().default(300),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// IntegrationTokens — OAuth access tokens for third-party providers
+// (DonationAlerts). One row per provider; refreshed on reconnect.
+// ---------------------------------------------------------------------------
+export const integrationTokens = pgTable(
+  "integration_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token"),
+    scope: text("scope"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    lastSyncCursor: text("last_sync_cursor"),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("integration_tokens_provider_uq").on(t.provider)],
+);
+
+export type UserRow = typeof users.$inferSelect;
+export type MushroomRow = typeof mushrooms.$inferSelect;
+export type EffectRow = typeof effects.$inferSelect;
+export type InfluenceEventRow = typeof influenceEvents.$inferSelect;
+export type DonationRow = typeof donations.$inferSelect;
+export type AppSettingsRow = typeof appSettings.$inferSelect;

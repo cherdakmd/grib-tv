@@ -1,0 +1,47 @@
+name: 💡 Идея / фича
+description: Новый эффект, команда чата, интеграция или улучшение интерфейса
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу решает
+      description: Опишите ситуацию стримера/зрителя, а не только решение
+      placeholder: "Во время эфира зрители хотят влиять на гриб через баллы канала…"
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      placeholder: |
+        Например: новый эффект «+1 балл = +1 сахар», порог 50 баллов
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область
+      options:
+        - Движок симулятора (эффекты, стадии, дельты)
+        - Twitch (чат, EventSub)
+        - DonationAlerts (OAuth, вебхук, синхронизация)
+        - OBS-оверлей
+        - Десктоп-приложение
+        - Интерфейс пульта
+        - Документация / сборка
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы и риски
+      description: Что ещё рассматривали, может ли фича сломать баланс или совместимость
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Готовы помочь
+      options:
+        - label: Могу прислать PR с реализацией
+        - label: Могу помочь тестированием на своей платформе

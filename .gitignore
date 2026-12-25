@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+# next
+.next/
+out/
+next-env.d.ts
+
+# env / секреты
+.env
+.env.local
+.env.*.local
+
+# десктоп-приложение: зависимости, собранный runtime и установщики
+desktop/node_modules/
+desktop/runtime/
+desktop/dist/
+
+# опубликованные установщики (их место — в GitHub Releases, файлы >100 МБ в git не годятся)
+downloads/*.exe
+downloads/*.AppImage
+downloads/*.deb
+downloads/*.rpm
+downloads/*.dmg
+downloads/*.bundle
+downloads/manifest.json
+
+# misc
+*.log
+*.tsbuildinfo
+.DS_Store
