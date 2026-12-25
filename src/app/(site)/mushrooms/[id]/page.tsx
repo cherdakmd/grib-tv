@@ -85,6 +85,7 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
               happiness={m.happiness}
               stage={m.stage}
               mutation={m.mutation}
+              look={m}
               className="h-auto w-full drop-shadow-2xl"
             />
           </div>

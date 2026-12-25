@@ -9,6 +9,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string
       { href: "/", label: "Симулятор эфира" },
       { href: "/mushrooms", label: "Мои грибы" },
       { href: "/mushrooms/new", label: "Вырастить гриб" },
+      { href: "/setup", label: "Мастер настройки" },
       { href: "/effects", label: "Каталог эффектов" },
     ],
   },
@@ -25,6 +26,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string
     title: "API и вебхуки",
     links: [
       { href: "/api/webhooks/donationalerts", label: "DA webhook endpoint" },
+      { href: "/api/webhooks/donations", label: "Универсальный вебхук донатов" },
       { href: "/api/integrations/twitch/event", label: "Twitch EventSub endpoint" },
       { href: "/api/health", label: "Health check" },
     ],

@@ -129,6 +129,7 @@ export default async function MushroomsPage() {
                       happiness={m.happiness}
                       stage={m.stage}
                       mutation={m.mutation}
+                      look={m}
                       className="mx-auto h-auto w-full max-w-[190px] transition-transform duration-500 group-hover:scale-[1.04]"
                     />
                   </Link>

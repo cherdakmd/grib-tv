@@ -31,6 +31,13 @@ export type MushroomDTO = {
   mutation: number;
   isActive: boolean;
   isPublic: boolean;
+  tagline: string;
+  jarShape: string;
+  scobyTone: string;
+  eyeStyle: string;
+  accessory: string;
+  pattern: string;
+  fizz: number;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -76,6 +83,9 @@ export type SettingsDTO = {
   mutateThreshold: number;
   superFeedThreshold: number;
   hasSecret: boolean;
+  setupStep: number;
+  setupDone: boolean;
+  setupOverlayDone: boolean;
 };
 
 export type BundleDTO = {
@@ -119,6 +129,131 @@ export function stageForGrowth(growth: number): string {
 
 export function stageMeta(id: string): (typeof STAGES)[number] {
   return STAGES.find((s) => s.id === id) ?? STAGES[1];
+}
+
+// ---------------------------------------------------------------------------
+// Look & feel — the full SCOBY editor renders these options. Stored per
+// mushroom and passed into <MushroomTank />, so the same character looks
+// identical in the studio, the simulator, the collection and the OBS overlay.
+// ---------------------------------------------------------------------------
+export type MushroomLook = {
+  tagline: string;
+  jarShape: string;
+  scobyTone: string;
+  eyeStyle: string;
+  accessory: string;
+  pattern: string;
+  fizz: number;
+};
+
+export const SCOBY_TONES: Record<string, { label: string; light: string; mid: string; dark: string; edge: string }> = {
+  cream: { label: "Кремовый", light: "#F7E9C8", mid: "#ECD7AC", dark: "#D3B583", edge: "#B8945F" },
+  peach: { label: "Персиковый", light: "#FFE6D2", mid: "#F7C8A8", dark: "#E0A17C", edge: "#BA7755" },
+  rose: { label: "Розовый", light: "#FFE1E9", mid: "#F5BCCD", dark: "#DB90A9", edge: "#BA6B86" },
+  mint: { label: "Мятный", light: "#E0F6E3", mid: "#BCE5C5", dark: "#8FC79D", edge: "#669B72" },
+  lilac: { label: "Лиловый", light: "#EBE0FF", mid: "#D2BFF5", dark: "#B298E2", edge: "#8C71C1" },
+  honey: { label: "Медовый", light: "#FFF0C6", mid: "#F7DC95", dark: "#E2BD63", edge: "#BA933D" },
+};
+
+export const JAR_SHAPES: Record<
+  string,
+  { label: string; hint: string; x: number; y: number; w: number; h: number; rx: number; path?: string }
+> = {
+  classic: { label: "Классическая банка", hint: "Та самая трёхлитровая", x: 58, y: 78, w: 204, h: 286, rx: 38 },
+  tall: { label: "Высокая", hint: "Узкая и строгая", x: 78, y: 62, w: 164, h: 312, rx: 30 },
+  round: { label: "Круглая", hint: "Пузатая склянка", x: 62, y: 92, w: 196, h: 262, rx: 92 },
+  flask: {
+    label: "Колба", hint: "Лабораторная посуда",
+    x: 92, y: 60, w: 136, h: 314, rx: 24,
+    path: "M124 58 H196 V118 L248 330 Q252 366 214 366 H106 Q68 366 72 330 L124 118 Z",
+  },
+  pot: { label: "Горшок", hint: "Широкий и уютный", x: 42, y: 110, w: 236, h: 244, rx: 26 },
+};
+
+export const EYE_STYLES: Record<string, { label: string; hint: string }> = {
+  dot: { label: "Точки", hint: "Классический добрый взгляд" },
+  sparkle: { label: "Искорки", hint: "Восторг и пузырьки" },
+  heart: { label: "Сердечки", hint: "Гриб влюблён в чат" },
+  sleepy: { label: "Сонные", hint: "Спокойное брожение" },
+  star: { label: "Звёзды", hint: "Мифическая харизма" },
+};
+
+export const ACCESSORIES: Record<string, { label: string; hint: string }> = {
+  none: { label: "Без аксессуара", hint: "Чистый SCOBY" },
+  glasses: { label: "Очки", hint: "Интеллигент банки" },
+  bow: { label: "Бантик", hint: "Нарядный гриб" },
+  hat: { label: "Шляпа", hint: "Джентльмен" },
+  flower: { label: "Цветок", hint: "Романтик" },
+  cap: { label: "Кепка", hint: "Свой в доску" },
+};
+
+export const PATTERNS: Record<string, { label: string; hint: string }> = {
+  plain: { label: "Гладкий", hint: "Без узора" },
+  spots: { label: "Пятнышки", hint: "Пузырьковые крапинки" },
+  stripes: { label: "Полоски", hint: "Слои роста" },
+  rings: { label: "Кольца", hint: "Годовые кольца SCOBY" },
+  stars: { label: "Звёзды", hint: "Грибная магия" },
+};
+
+export const LOOK_PRESETS: Array<{ id: string; label: string; hint: string; look: MushroomLook }> = [
+  {
+    id: "classic",
+    label: "Бабуля",
+    hint: "Тёплая классика с очками",
+    look: { tagline: "Бабушка всех SCOBY", jarShape: "classic", scobyTone: "cream", eyeStyle: "dot", accessory: "glasses", pattern: "rings", fizz: 5 },
+  },
+  {
+    id: "neon",
+    label: "Неон",
+    hint: "Лиловая колба и искорки",
+    look: { tagline: "Брожу ярче всех", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "none", pattern: "stars", fizz: 9 },
+  },
+  {
+    id: "royal",
+    label: "Королевский",
+    hint: "Медовый трон и бантик",
+    look: { tagline: "Его Величество SCOBY", jarShape: "round", scobyTone: "honey", eyeStyle: "star", accessory: "bow", pattern: "stripes", fizz: 6 },
+  },
+  {
+    id: "zen",
+    label: "Дзен",
+    hint: "Мятный горшок и сонный взгляд",
+    look: { tagline: "Тише, я брожу", jarShape: "pot", scobyTone: "mint", eyeStyle: "sleepy", accessory: "flower", pattern: "plain", fizz: 3 },
+  },
+  {
+    id: "retro",
+    label: "Ретро-кепка",
+    hint: "Высокая банка, кепка и пятна",
+    look: { tagline: "Чай со вкусом 90-х", jarShape: "tall", scobyTone: "peach", eyeStyle: "dot", accessory: "cap", pattern: "spots", fizz: 7 },
+  },
+];
+
+export const DEFAULT_LOOK: MushroomLook = {
+  tagline: "",
+  jarShape: "classic",
+  scobyTone: "cream",
+  eyeStyle: "dot",
+  accessory: "none",
+  pattern: "plain",
+  fizz: 5,
+};
+
+export function normalizeLook(input?: Partial<MushroomLook> | null): MushroomLook {
+  const raw = input ?? {};
+  return {
+    tagline: typeof raw.tagline === "string" ? raw.tagline.slice(0, 80) : "",
+    jarShape: JAR_SHAPES[raw.jarShape ?? ""] ? (raw.jarShape as string) : "classic",
+    scobyTone: SCOBY_TONES[raw.scobyTone ?? ""] ? (raw.scobyTone as string) : "cream",
+    eyeStyle: EYE_STYLES[raw.eyeStyle ?? ""] ? (raw.eyeStyle as string) : "dot",
+    accessory: ACCESSORIES[raw.accessory ?? ""] ? (raw.accessory as string) : "none",
+    pattern: PATTERNS[raw.pattern ?? ""] ? (raw.pattern as string) : "plain",
+    fizz: clamp(Math.round(Number(raw.fizz ?? 5) || 5), 1, 10),
+  };
+}
+
+/** Extract the visual look from a mushroom row/DTO. */
+export function lookOf(m: Partial<MushroomLook> | null | undefined): MushroomLook {
+  return normalizeLook(m ?? undefined);
 }
 
 // ---------------------------------------------------------------------------

@@ -38,6 +38,7 @@ export default async function LoginPage() {
             happiness={81}
             stage="mature"
             mutation={0}
+            look={{ tagline: "Бабушка всех SCOBY", jarShape: "classic", scobyTone: "cream", eyeStyle: "dot", accessory: "glasses", pattern: "rings", fizz: 5 }}
             className="h-auto w-full drop-shadow-2xl"
           />
         </div>

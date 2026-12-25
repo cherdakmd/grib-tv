@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/mushrooms", label: "Грибы" },
   { href: "/effects", label: "Эффекты" },
   { href: "/history", label: "Журнал" },
+  { href: "/setup", label: "Мастер" },
   { href: "/integrations", label: "Интеграции" },
   { href: "/download", label: "Скачать" },
 ];

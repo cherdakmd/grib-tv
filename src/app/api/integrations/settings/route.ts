@@ -49,7 +49,7 @@ export async function PATCH(req: Request) {
   try {
     const { connectTwitchRelay, disconnectTwitchRelay, relayStatus } = await import("@/lib/twitch-relay");
     if (fresh.twitchRelayEnabled && fresh.twitchBotEnabled) {
-      relay = connectTwitchRelay(fresh.twitchChannel);
+      relay = await connectTwitchRelay(fresh.twitchChannel);
     } else {
       relay = disconnectTwitchRelay();
     }

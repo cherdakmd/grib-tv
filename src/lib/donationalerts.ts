@@ -1,22 +1,35 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { integrationTokens } from "@/db/schema";
+import { ensureSchema } from "@/db/bootstrap";
 import { applyInfluence, getSettingsRow } from "./server";
+import { PROVIDERS, defaultRedirectUri, getCredentials, providerAppView, type ProviderAppView } from "./integrations/apps";
 
 // ===========================================================================
-// donationalerts.ts — real DonationAlerts integration:
-//   * OAuth 2.0 authorization-code flow (scopes: user, donation index, subscribe)
-//   * token storage in PostgreSQL
-//   * polling /api/v1/alerts/donations and feeding alerts into the game engine
-// Webhook delivery stays available at /api/webhooks/donationalerts.
+// donationalerts.ts — DonationAlerts without .env gymnastics.
+//
+//   * OAuth application credentials now live in the database (provider_apps)
+//     and are entered on /integrations or in the setup wizard;
+//   * the access token is refreshed automatically with refresh_token before
+//     it expires — a long stream keeps pulling donations;
+//   * polling /api/v1/alerts/donations feeds alerts into the game engine;
+//   * webhook delivery stays available at /api/webhooks/donationalerts, and
+//     the universal /api/webhooks/donations accepts any service (token-based).
 // ===========================================================================
 
 const AUTHORIZE_URL = "https://www.donationalerts.com/oauth/authorize";
 const TOKEN_URL = "https://www.donationalerts.com/oauth/token";
 const API_BASE = "https://www.donationalerts.com/api/v1";
-const SCOPES = ["oauth-user-show", "oauth-donation-index", "oauth-donation-subscribe"];
+const USER_URL = "https://www.donationalerts.com/api/v1/user";
 
 const PROVIDER = "donationalerts";
+export const DA_SCOPES = PROVIDERS.donationalerts.scopes;
+
+type DaMeta = {
+  userName?: string;
+  userId?: string | number;
+  mode?: "oauth";
+};
 
 export type DaConfig = {
   clientId: string;
@@ -25,21 +38,23 @@ export type DaConfig = {
   configured: boolean;
 };
 
-export function daConfig(origin?: string): DaConfig {
-  const clientId = process.env.DONATIONALERTS_CLIENT_ID ?? "";
-  const clientSecret = process.env.DONATIONALERTS_CLIENT_SECRET ?? "";
-  const base = origin ?? process.env.APP_URL ?? "http://localhost:3000";
-  const redirectUri = process.env.DONATIONALERTS_REDIRECT_URI ?? `${base.replace(/\/$/, "")}/api/integrations/donationalerts/oauth/callback`;
-  return { clientId, clientSecret, redirectUri, configured: Boolean(clientId && clientSecret) };
+export async function daConfig(origin?: string): Promise<DaConfig> {
+  const cfg = await getCredentials(PROVIDER, origin);
+  return {
+    clientId: cfg.clientId,
+    clientSecret: cfg.clientSecret,
+    redirectUri: cfg.redirectUri || defaultRedirectUri(PROVIDER, origin),
+    configured: cfg.configured,
+  };
 }
 
-export function buildAuthorizeUrl(state: string, redirectUri: string): string {
-  const cfg = daConfig();
+export async function buildAuthorizeUrl(state: string, redirectUri: string): Promise<string> {
+  const cfg = await daConfig();
   const params = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: SCOPES.join(" "),
+    scope: DA_SCOPES.join(" "),
     state,
   });
   return `${AUTHORIZE_URL}?${params.toString()}`;
@@ -52,11 +67,59 @@ type TokenResponse = {
   scope?: string;
   error?: string;
   error_description?: string;
+  message?: string;
 };
 
+async function readTokenRow() {
+  await ensureSchema();
+  return (await db.query.integrationTokens.findFirst({ where: eq(integrationTokens.provider, PROVIDER) })) ?? null;
+}
+
+async function saveToken(json: TokenResponse): Promise<void> {
+  const expiresAt = json.expires_in ? new Date(Date.now() + json.expires_in * 1000) : null;
+  const existing = await readTokenRow();
+  if (existing) {
+    await db
+      .update(integrationTokens)
+      .set({
+        accessToken: json.access_token as string,
+        refreshToken: json.refresh_token ?? existing.refreshToken,
+        scope: json.scope ?? existing.scope ?? DA_SCOPES.join(" "),
+        expiresAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(integrationTokens.id, existing.id));
+  } else {
+    await db.insert(integrationTokens).values({
+      provider: PROVIDER,
+      accessToken: json.access_token as string,
+      refreshToken: json.refresh_token ?? null,
+      scope: json.scope ?? DA_SCOPES.join(" "),
+      expiresAt,
+      meta: { mode: "oauth" },
+    });
+  }
+}
+
+/** Fetch the DonationAlerts profile — shown as "подключено как …" in the UI. */
+async function fetchDaUserName(accessToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(USER_URL, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => ({}))) as { data?: { name?: string; id?: number }; name?: string; id?: number };
+    const data = json.data ?? json;
+    return data?.name ? String(data.name) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function exchangeCode(code: string, redirectUri: string): Promise<{ ok: boolean; error?: string }> {
-  const cfg = daConfig();
-  if (!cfg.configured) return { ok: false, error: "DonationAlerts приложение не настроено (нет CLIENT_ID/SECRET)." };
+  const cfg = await daConfig();
+  if (!cfg.configured) return { ok: false, error: "DonationAlerts приложение не настроено (нет Client ID/Secret)." };
 
   const body = new URLSearchParams({
     grant_type: "authorization_code",
@@ -71,34 +134,23 @@ export async function exchangeCode(code: string, redirectUri: string): Promise<{
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: body.toString(),
+      cache: "no-store",
     });
     const json = (await res.json().catch(() => ({}))) as TokenResponse;
     if (!res.ok || !json.access_token) {
-      return { ok: false, error: json.error_description ?? json.error ?? `DonationAlerts отклонил код (HTTP ${res.status})` };
+      return { ok: false, error: json.error_description ?? json.message ?? json.error ?? `DonationAlerts отклонил код (HTTP ${res.status})` };
     }
+    await saveToken(json);
 
-    const expiresAt = json.expires_in ? new Date(Date.now() + json.expires_in * 1000) : null;
-    const existing = await db.query.integrationTokens.findFirst({ where: eq(integrationTokens.provider, PROVIDER) });
-
-    if (existing) {
-      await db
-        .update(integrationTokens)
-        .set({
-          accessToken: json.access_token,
-          refreshToken: json.refresh_token ?? existing.refreshToken,
-          scope: json.scope ?? SCOPES.join(" "),
-          expiresAt,
-          updatedAt: new Date(),
-        })
-        .where(eq(integrationTokens.id, existing.id));
-    } else {
-      await db.insert(integrationTokens).values({
-        provider: PROVIDER,
-        accessToken: json.access_token,
-        refreshToken: json.refresh_token ?? null,
-        scope: json.scope ?? SCOPES.join(" "),
-        expiresAt,
-      });
+    const userName = await fetchDaUserName(json.access_token);
+    if (userName) {
+      const row = await readTokenRow();
+      if (row) {
+        await db
+          .update(integrationTokens)
+          .set({ meta: { ...(row.meta ?? {}), mode: "oauth", userName }, updatedAt: new Date() })
+          .where(eq(integrationTokens.id, row.id));
+      }
     }
     return { ok: true };
   } catch (err) {
@@ -106,31 +158,90 @@ export async function exchangeCode(code: string, redirectUri: string): Promise<{
   }
 }
 
+async function refreshDaToken(): Promise<{ ok: boolean; error?: string; token?: string }> {
+  const row = await readTokenRow();
+  if (!row?.refreshToken) return { ok: false, error: "Нет refresh-токена — подключите DonationAlerts заново." };
+  const cfg = await daConfig();
+  if (!cfg.configured) return { ok: false, error: "Нет Client ID/Secret приложения DonationAlerts." };
+
+  try {
+    const res = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: row.refreshToken,
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        scope: DA_SCOPES.join(" "),
+      }).toString(),
+      cache: "no-store",
+    });
+    const json = (await res.json().catch(() => ({}))) as TokenResponse;
+    if (!res.ok || !json.access_token) {
+      return { ok: false, error: json.error_description ?? json.message ?? `HTTP ${res.status}` };
+    }
+    await saveToken(json);
+    return { ok: true, token: json.access_token };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Сеть недоступна" };
+  }
+}
+
+/** Valid access token, refreshed when it is close to expiration. */
+export async function getDaAccessToken(): Promise<{ token: string; rowId: string } | null> {
+  let row = await readTokenRow();
+  if (!row?.accessToken) return null;
+
+  const expiresAt = row.expiresAt ? new Date(row.expiresAt).getTime() : null;
+  if (expiresAt !== null && expiresAt - Date.now() < 5 * 60 * 1000) {
+    const refreshed = await refreshDaToken();
+    if (refreshed.ok) {
+      const fresh = await readTokenRow();
+      if (fresh) return { token: fresh.accessToken, rowId: fresh.id };
+    } else if (expiresAt <= Date.now()) {
+      return null;
+    }
+  }
+  const current = await readTokenRow();
+  return current ? { token: current.accessToken, rowId: current.id } : null;
+}
+
 export type DaStatus = {
   configured: boolean;
   connected: boolean;
   scope: string | null;
   expiresAt: string | null;
+  expired: boolean;
   lastSyncAt: string | null;
+  accountName: string | null;
   redirectUri: string;
   webhookUrlHint: string;
+  app: ProviderAppView;
 };
 
-export async function daStatus(): Promise<DaStatus> {
-  const cfg = daConfig();
-  const token = await db.query.integrationTokens.findFirst({ where: eq(integrationTokens.provider, PROVIDER) });
+export async function daStatus(origin?: string): Promise<DaStatus> {
+  const app = await providerAppView(PROVIDER, origin);
+  const token = await readTokenRow();
+  const meta = (token?.meta ?? {}) as DaMeta;
+  const expiresAt = token?.expiresAt ? new Date(token.expiresAt).toISOString() : null;
+  const expired = expiresAt ? new Date(expiresAt).getTime() <= Date.now() : false;
   return {
-    configured: cfg.configured,
-    connected: Boolean(token?.accessToken),
+    configured: app.configured,
+    connected: Boolean(token?.accessToken) && !expired,
     scope: token?.scope ?? null,
-    expiresAt: token?.expiresAt ? new Date(token.expiresAt).toISOString() : null,
+    expiresAt,
+    expired,
     lastSyncAt: token?.lastSyncAt ? new Date(token.lastSyncAt).toISOString() : null,
-    redirectUri: cfg.redirectUri,
+    accountName: meta.userName ?? null,
+    redirectUri: app.redirectUri,
     webhookUrlHint: "/api/webhooks/donationalerts",
+    app,
   };
 }
 
 export async function disconnectDonationAlerts(): Promise<void> {
+  await ensureSchema();
   await db.delete(integrationTokens).where(eq(integrationTokens.provider, PROVIDER));
 }
 
@@ -157,15 +268,16 @@ export type SyncResult = {
 
 /** Pull the newest page of DonationAlerts alerts and feed unseen ones in. */
 export async function syncDonationAlerts(): Promise<SyncResult> {
-  const token = await db.query.integrationTokens.findFirst({ where: eq(integrationTokens.provider, PROVIDER) });
-  if (!token?.accessToken) {
+  const auth = await getDaAccessToken();
+  if (!auth) {
     return { ok: false, error: "DonationAlerts не подключён — авторизуйтесь через OAuth.", fetched: 0, applied: 0, duplicates: 0, skipped: 0 };
   }
 
   let donations: DaDonation[] = [];
   try {
     const res = await fetch(`${API_BASE}/alerts/donations?page=1`, {
-      headers: { Authorization: `Bearer ${token.accessToken}`, Accept: "application/json" },
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: "application/json" },
+      cache: "no-store",
     });
     if (res.status === 401) {
       return { ok: false, error: "Токен DonationAlerts истёк — переподключите интеграцию.", fetched: 0, applied: 0, duplicates: 0, skipped: 0 };
@@ -212,7 +324,7 @@ export async function syncDonationAlerts(): Promise<SyncResult> {
   await db
     .update(integrationTokens)
     .set({ lastSyncAt: new Date(), updatedAt: new Date() })
-    .where(eq(integrationTokens.id, token.id));
+    .where(eq(integrationTokens.id, auth.rowId));
 
   return { ok: true, fetched: donations.length, applied, duplicates, skipped };
 }

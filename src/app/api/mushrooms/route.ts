@@ -2,7 +2,7 @@ import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { stageForGrowth, TEA_TYPES } from "@/lib/game";
+import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { apiError, intClamp, json, readBody, str, toMushroomDTO } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,15 @@ export async function POST(req: Request) {
   const growth = intClamp(body.growth, 0, 100, 35);
   const isActive = Boolean(body.isActive);
   const liquidColor = str(body.liquidColor, TEA_TYPES[teaType]?.liquid ?? "#c07a2c");
+  const look = normalizeLook({
+    tagline: str(body.tagline),
+    jarShape: str(body.jarShape),
+    scobyTone: str(body.scobyTone),
+    eyeStyle: str(body.eyeStyle),
+    accessory: str(body.accessory),
+    pattern: str(body.pattern),
+    fizz: Number(body.fizz ?? 5),
+  });
 
   if (isActive) await db.update(mushrooms).set({ isActive: false });
 
@@ -44,6 +53,13 @@ export async function POST(req: Request) {
       stage: stageForGrowth(growth),
       isActive,
       isPublic: body.isPublic === undefined ? true : Boolean(body.isPublic),
+      tagline: look.tagline,
+      jarShape: look.jarShape,
+      scobyTone: look.scobyTone,
+      eyeStyle: look.eyeStyle,
+      accessory: look.accessory,
+      pattern: look.pattern,
+      fizz: look.fizz,
       notes: body.notes ? str(body.notes).slice(0, 500) : null,
     })
     .returning();

@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     return json({ ok: true, relay, channel: settings.twitchChannel });
   }
 
-  const relay = connectTwitchRelay(channel);
+  const relay = await connectTwitchRelay(channel);
   await db
     .update(appSettings)
     .set({ twitchRelayEnabled: true, twitchChannel: channel, updatedAt: new Date() })

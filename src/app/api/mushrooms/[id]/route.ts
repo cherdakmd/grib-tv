@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { effects, mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { stageForGrowth, TEA_TYPES } from "@/lib/game";
+import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { ensureSeed } from "@/lib/seed";
 import {
   apiError,
@@ -87,6 +87,32 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     patch.stage = stageForGrowth(patch.growth);
   }
   if (body.isPublic !== undefined) patch.isPublic = Boolean(body.isPublic);
+  if (
+    body.tagline !== undefined ||
+    body.jarShape !== undefined ||
+    body.scobyTone !== undefined ||
+    body.eyeStyle !== undefined ||
+    body.accessory !== undefined ||
+    body.pattern !== undefined ||
+    body.fizz !== undefined
+  ) {
+    const look = normalizeLook({
+      tagline: body.tagline === undefined ? existing.tagline : str(body.tagline),
+      jarShape: body.jarShape === undefined ? existing.jarShape : str(body.jarShape),
+      scobyTone: body.scobyTone === undefined ? existing.scobyTone : str(body.scobyTone),
+      eyeStyle: body.eyeStyle === undefined ? existing.eyeStyle : str(body.eyeStyle),
+      accessory: body.accessory === undefined ? existing.accessory : str(body.accessory),
+      pattern: body.pattern === undefined ? existing.pattern : str(body.pattern),
+      fizz: body.fizz === undefined ? existing.fizz : Number(body.fizz),
+    });
+    patch.tagline = look.tagline;
+    patch.jarShape = look.jarShape;
+    patch.scobyTone = look.scobyTone;
+    patch.eyeStyle = look.eyeStyle;
+    patch.accessory = look.accessory;
+    patch.pattern = look.pattern;
+    patch.fizz = look.fizz;
+  }
   if (body.notes !== undefined) patch.notes = body.notes === null ? null : str(body.notes).slice(0, 500);
   if (body.isActive !== undefined) {
     patch.isActive = Boolean(body.isActive);

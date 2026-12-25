@@ -8,6 +8,8 @@
  *  - встроенный Next.js standalone-сервер на свободном порту (по умолчанию 3789);
  *  - проверка подключения к БД до первого запуска сервера;
  *  - окно пульта, иконка в трее, меню с горячими клавишами;
+ *  - мастер настройки (/setup): при первом запуске приложение сразу открывает
+ *    пошаговый установщик — гриб, Twitch, донаты, OBS;
  *  - прозрачный OBS-оверлей поверх всех окон (click-through) + копирование OBS-ссылки;
  *  - восстановление после падения сервера и корректное завершение.
  */
@@ -24,6 +26,7 @@ app.setName("GribTV");
 const DEFAULT_DB = "postgresql://postgres:postgres@127.0.0.1:5432/app_db";
 const DEFAULT_PORT = 3789;
 const DEFAULT_OVERLAY_QUERY = "jar=1&name=1&badge=1&stats=1&chat=1&alerts=1&pos=br&scale=100";
+const SETUP_ROUTE = "/setup";
 
 let mainWindow = null;
 let overlayWindow = null;
@@ -492,6 +495,7 @@ function buildTray() {
       { label: "Показать / скрыть OBS-оверлей", click: () => toggleOverlayPreview() },
       { label: "Скопировать ссылку для OBS", click: () => clipboard.writeText(obsUrl()) },
       { type: "separator" },
+      { label: "Мастер настройки", click: () => openInApp(SETUP_ROUTE) },
       { label: "Интеграции и OBS", click: () => openInApp("/integrations") },
       { label: "Открыть в браузере", click: () => shell.openExternal(serverOrigin) },
       { label: "Папка с данными", click: () => shell.openPath(app.getPath("userData")) },
@@ -518,6 +522,17 @@ function openInApp(route) {
   }
 }
 
+/**
+ * First launch after install: land on the step-by-step setup wizard instead of
+ * an empty simulator. The flag lives in config.json so it opens exactly once.
+ */
+function maybeOpenSetupWizard() {
+  const cfg = readConfig();
+  if (cfg.setupWizardShown) return;
+  writeConfig({ setupWizardShown: true, setupWizardShownAt: new Date().toISOString() });
+  setTimeout(() => openInApp(SETUP_ROUTE), 900);
+}
+
 function buildAppMenu() {
   const template = [
     {
@@ -528,6 +543,7 @@ function buildAppMenu() {
         { label: "Эффекты", accelerator: "CmdOrCtrl+3", click: () => openInApp("/effects") },
         { label: "Журнал", accelerator: "CmdOrCtrl+4", click: () => openInApp("/history") },
         { label: "Интеграции и OBS", accelerator: "CmdOrCtrl+5", click: () => openInApp("/integrations") },
+        { label: "Мастер настройки", accelerator: "CmdOrCtrl+6", click: () => openInApp(SETUP_ROUTE) },
         { type: "separator" },
         { role: "hide" },
         { role: "hideOthers" },
@@ -590,6 +606,16 @@ function buildAppMenu() {
       label: "Справка",
       submenu: [
         {
+          label: "Мастер настройки",
+          accelerator: "F2",
+          click: () => openInApp(SETUP_ROUTE),
+        },
+        {
+          label: "Как подключить Twitch и донаты",
+          click: () => openInApp("/integrations"),
+        },
+        { type: "separator" },
+        {
           label: "О приложении",
           click: () => {
             dialog.showMessageBox({
@@ -624,6 +650,7 @@ async function boot() {
     createMainWindow();
     buildAppMenu();
     buildTray();
+    maybeOpenSetupWizard();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[boot] failed:", message);

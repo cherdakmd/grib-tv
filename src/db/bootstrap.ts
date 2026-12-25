@@ -17,6 +17,23 @@ const DDL = `CREATE TABLE IF NOT EXISTS "app_settings" (
 	"da_currency" text DEFAULT 'RUB' NOT NULL,
 	"mutate_threshold" integer DEFAULT 1000 NOT NULL,
 	"super_feed_threshold" integer DEFAULT 300 NOT NULL,
+	"setup_step" integer DEFAULT 0 NOT NULL,
+	"setup_completed_at" timestamp with time zone,
+	"setup_overlay_done" boolean DEFAULT false NOT NULL,
+	"donation_webhook_token" text DEFAULT '' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "provider_apps" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"provider" text NOT NULL,
+	"client_id" text DEFAULT '' NOT NULL,
+	"client_secret" text DEFAULT '' NOT NULL,
+	"redirect_uri" text DEFAULT '' NOT NULL,
+	"enabled" boolean DEFAULT true NOT NULL,
+	"last_checked_at" timestamp with time zone,
+	"meta" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -101,6 +118,13 @@ CREATE TABLE IF NOT EXISTS "mushrooms" (
 	"mutation" integer DEFAULT 0 NOT NULL,
 	"is_active" boolean DEFAULT false NOT NULL,
 	"is_public" boolean DEFAULT true NOT NULL,
+	"tagline" text DEFAULT '' NOT NULL,
+	"jar_shape" text DEFAULT 'classic' NOT NULL,
+	"scoby_tone" text DEFAULT 'cream' NOT NULL,
+	"eye_style" text DEFAULT 'dot' NOT NULL,
+	"accessory" text DEFAULT 'none' NOT NULL,
+	"pattern" text DEFAULT 'plain' NOT NULL,
+	"fizz" integer DEFAULT 5 NOT NULL,
 	"notes" text,
 	"last_tick_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -131,11 +155,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS "donations_external_uq" ON "donations" USING b
 CREATE UNIQUE INDEX IF NOT EXISTS "effects_code_uq" ON "effects" USING btree ("code");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "integration_tokens_provider_uq" ON "integration_tokens" USING btree ("provider");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "users_email_uq" ON "users" USING btree ("email");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "users_username_uq" ON "users" USING btree ("username");`;
+CREATE UNIQUE INDEX IF NOT EXISTS "users_username_uq" ON "users" USING btree ("username");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "provider_apps_provider_uq" ON "provider_apps" USING btree ("provider");`;
 
 const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_step" integer DEFAULT 0 NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_completed_at" timestamp with time zone;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_overlay_done" boolean DEFAULT false NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_webhook_token" text DEFAULT '' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "is_public" boolean DEFAULT true NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "tagline" text DEFAULT '' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "jar_shape" text DEFAULT 'classic' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "scoby_tone" text DEFAULT 'cream' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "eye_style" text DEFAULT 'dot' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "accessory" text DEFAULT 'none' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "pattern" text DEFAULT 'plain' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "fizz" integer DEFAULT 5 NOT NULL;`,
 ];
 
 let bootstrapped: Promise<void> | null = null;

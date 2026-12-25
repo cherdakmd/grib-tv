@@ -155,7 +155,7 @@ try {
   check("/api/health → ok", health.ok === true && health.status === "ok");
 
   // 2. страницы
-  const pages = ["/", "/download", "/mushrooms", "/effects", "/history", "/integrations", "/login", "/register"];
+  const pages = ["/", "/download", "/mushrooms", "/effects", "/history", "/integrations", "/setup", "/login", "/register"];
   const codes = [];
   for (const path of pages) {
     const res = await fetch(`${base}${path}`, { redirect: "manual" });
@@ -184,6 +184,79 @@ try {
     actionRes.status === 200 && action?.event?.effectCode === "help" && Boolean(action?.event?.reaction),
     action?.event?.effectCode ?? `HTTP ${actionRes.status}`,
   );
+
+  // 4b. OAuth-приложения и статус Twitch (credentials можно задать прямо в UI)
+  const appsRes = await fetch(`${base}/api/integrations/apps`);
+  const apps = await appsRes.json().catch(() => ({}));
+  check(
+    "GET /api/integrations/apps → два провайдера",
+    appsRes.status === 200 && (apps?.apps?.length ?? 0) === 2,
+    apps?.apps?.map((a) => a.provider).join(", "),
+  );
+  const twitchRes = await fetch(`${base}/api/integrations/twitch`);
+  const twitch = await twitchRes.json().catch(() => ({}));
+  check(
+    "GET /api/integrations/twitch → статус и релей",
+    twitchRes.status === 200 && Boolean(twitch?.twitch) && Boolean(twitch?.relay),
+    `configured=${twitch?.twitch?.configured}`,
+  );
+
+  // 4c. мастер настройки: логин → snapshot с токеном вебхука
+  const loginRes = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ account: "demo", password: "demo1234" }),
+  });
+  const cookie = (loginRes.headers.get("set-cookie") ?? "").split(";")[0];
+  check("POST /api/auth/login (demo) → сессия", loginRes.status === 200 && cookie.includes("grib_session"), `HTTP ${loginRes.status}`);
+
+  const setupRes = await fetch(`${base}/api/integrations/setup`, { headers: { cookie } });
+  const setup = await setupRes.json().catch(() => ({}));
+  check(
+    "GET /api/integrations/setup → шаги мастера",
+    setupRes.status === 200 && (setup?.status?.steps?.length ?? 0) === 5 && Boolean(setup?.webhook?.token),
+    `${setup?.status?.completedCount ?? 0}/${setup?.status?.steps?.length ?? 0} шагов`,
+  );
+
+  // 4d. студия SCOBY: правка внешности и сохранение
+  if (bundle?.mushroom?.id) {
+    const editRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "bow", pattern: "stars", fizz: 8, tagline: "smoke" }),
+    });
+    const edited = await editRes.json().catch(() => ({}));
+    check(
+      "PATCH /api/mushrooms/:id → внешность студии",
+      editRes.status === 200 && edited?.mushroom?.jarShape === "flask" && edited?.mushroom?.fizz === 8,
+      edited?.mushroom?.jarShape ?? `HTTP ${editRes.status}`,
+    );
+
+    const studioRes = await fetch(`${base}/mushrooms/${bundle.mushroom.id}/edit`, { headers: { cookie } });
+    check("страница студии SCOBY", studioRes.status === 200, `HTTP ${studioRes.status}`);
+  }
+
+  // 4e. универсальный вебхук донатов: без токена — 401, с токеном — эффект
+  const noTokenWebhook = await fetch(`${base}/api/webhooks/donations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: 100 }),
+  });
+  check("POST /api/webhooks/donations без токена → 401", noTokenWebhook.status === 401, `HTTP ${noTokenWebhook.status}`);
+
+  if (setup?.webhook?.url) {
+    const donationRes = await fetch(setup.webhook.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "smoke_donor", amount: 350, currency: "RUB", message: "smoke", id: `smoke-${Date.now()}` }),
+    });
+    const donation = await donationRes.json().catch(() => ({}));
+    check(
+      "POST /api/webhooks/donations?token=… → донат",
+      donationRes.status === 200 && Boolean(donation?.event?.effectCode),
+      donation?.event?.effectCode ?? `HTTP ${donationRes.status}`,
+    );
+  }
 
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);

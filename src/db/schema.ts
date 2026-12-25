@@ -54,6 +54,14 @@ export const mushrooms = pgTable("mushrooms", {
   mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette
   isActive: boolean("is_active").notNull().default(false), // the one rendered on the live simulator
   isPublic: boolean("is_public").notNull().default(true),
+  // Look & feel — rendered by <MushroomTank /> and edited in the studio.
+  tagline: text("tagline").notNull().default(""), // short motto printed on the jar label
+  jarShape: text("jar_shape").notNull().default("classic"), // classic | tall | round | flask | pot
+  scobyTone: text("scoby_tone").notNull().default("cream"), // cream | peach | rose | mint | lilac | honey
+  eyeStyle: text("eye_style").notNull().default("dot"), // dot | sparkle | heart | sleepy | star
+  accessory: text("accessory").notNull().default("none"), // none | glasses | bow | hat | flower | cap
+  pattern: text("pattern").notNull().default("plain"), // plain | spots | stripes | rings | stars
+  fizz: integer("fizz").notNull().default(5), // 1..10 — bubble intensity
   notes: text("notes"),
   lastTickAt: timestamp("last_tick_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -148,8 +156,37 @@ export const appSettings = pgTable("app_settings", {
   daCurrency: text("da_currency").notNull().default("RUB"),
   mutateThreshold: integer("mutate_threshold").notNull().default(1000),
   superFeedThreshold: integer("super_feed_threshold").notNull().default(300),
+  // Setup wizard state + the token used by the universal donation webhook.
+  setupStep: integer("setup_step").notNull().default(0),
+  setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
+  setupOverlayDone: boolean("setup_overlay_done").notNull().default(false),
+  donationWebhookToken: text("donation_webhook_token").notNull().default(""),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------------------
+// ProviderApps — OAuth application credentials (Client ID / Secret) entered
+// right in the UI. No more editing .env: a streamer creates an app in the
+// Twitch / DonationAlerts console, pastes two strings here and hits Connect.
+// Environment variables still work as a fallback for server deployments.
+// ---------------------------------------------------------------------------
+export const providerApps = pgTable(
+  "provider_apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(), // twitch | donationalerts
+    clientId: text("client_id").notNull().default(""),
+    clientSecret: text("client_secret").notNull().default(""),
+    redirectUri: text("redirect_uri").notNull().default(""),
+    enabled: boolean("enabled").notNull().default(true),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("provider_apps_provider_uq").on(t.provider)],
+);
+
 
 // ---------------------------------------------------------------------------
 // IntegrationTokens — OAuth access tokens for third-party providers
@@ -180,3 +217,4 @@ export type EffectRow = typeof effects.$inferSelect;
 export type InfluenceEventRow = typeof influenceEvents.$inferSelect;
 export type DonationRow = typeof donations.$inferSelect;
 export type AppSettingsRow = typeof appSettings.$inferSelect;
+export type ProviderAppRow = typeof providerApps.$inferSelect;

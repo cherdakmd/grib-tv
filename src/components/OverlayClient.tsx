@@ -128,6 +128,7 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               happiness={m.happiness}
               stage={m.stage}
               mutation={m.mutation}
+              look={m}
               className="h-auto w-full drop-shadow-[0_18px_30px_rgba(0,0,0,0.45)]"
             />
 

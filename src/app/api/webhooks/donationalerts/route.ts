@@ -1,4 +1,5 @@
-import { applyInfluence, json, num, readBody, str } from "@/lib/server";
+import { applyInfluence, getSettingsRow, json, num, readBody, str } from "@/lib/server";
+import { tokensMatch } from "@/lib/integrations/donations";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,17 @@ export async function GET() {
 // Accepts the official DonationAlerts donation object (or the Centrifugo
 // wrapper used by the realtime API) and runs it through the influence engine.
 export async function POST(req: Request) {
+  // Optional protection: if a webhook secret is set in the stream settings,
+  // require it in `x-webhook-secret` (or ?secret=). Renders rogue POSTs useless.
+  const settings = await getSettingsRow();
+  if (settings.daWebhookSecret) {
+    const url = new URL(req.url);
+    const provided = req.headers.get("x-webhook-secret") ?? url.searchParams.get("secret");
+    if (!tokensMatch(settings.daWebhookSecret, provided)) {
+      return json({ ok: false, error: "Неверный секрет вебхука DonationAlerts." }, { status: 401 });
+    }
+  }
+
   const payload = await readBody(req);
 
   // Unwrap Centrifugo realtime envelope if present.

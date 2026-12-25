@@ -2,23 +2,23 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
 import { buildAuthorizeUrl, daConfig } from "@/lib/donationalerts";
+import { requestOrigin } from "@/lib/integrations/apps";
 
 export const dynamic = "force-dynamic";
 
-function originOf(req: Request): string {
-  const h = req.headers;
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? (host?.startsWith("localhost") || host?.startsWith("127.") ? "http" : "https");
-  return host ? `${proto}://${host}` : "http://localhost:3000";
+function safeNext(value: string | null): string | null {
+  if (!value) return null;
+  return value.startsWith("/") && !value.startsWith("//") ? value.slice(0, 200) : null;
 }
 
-// Starts the DonationAlerts OAuth 2.0 authorization-code flow.
+// Starts the DonationAlerts OAuth 2.0 authorization-code flow with the app
+// credentials saved in the interface (or DONATIONALERTS_CLIENT_ID/SECRET).
 export async function GET(req: Request) {
-  const origin = originOf(req);
+  const origin = requestOrigin(req);
   const session = await getSession();
   if (!session) return NextResponse.redirect(`${origin}/login?next=/integrations`);
 
-  const cfg = daConfig(origin);
+  const cfg = await daConfig(origin);
   if (!cfg.configured) {
     return NextResponse.redirect(`${origin}/integrations?da=not_configured`);
   }
@@ -32,6 +32,16 @@ export async function GET(req: Request) {
     path: "/",
     maxAge: 600,
   });
+  const next = safeNext(new URL(req.url).searchParams.get("next"));
+  if (next) {
+    jar.set("da_oauth_next", next, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 600,
+    });
+  }
 
-  return NextResponse.redirect(buildAuthorizeUrl(state, cfg.redirectUri));
+  return NextResponse.redirect(await buildAuthorizeUrl(state, cfg.redirectUri));
 }

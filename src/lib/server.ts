@@ -86,6 +86,13 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     mutation: m.mutation,
     isActive: m.isActive,
     isPublic: m.isPublic,
+    tagline: m.tagline ?? "",
+    jarShape: m.jarShape ?? "classic",
+    scobyTone: m.scobyTone ?? "cream",
+    eyeStyle: m.eyeStyle ?? "dot",
+    accessory: m.accessory ?? "none",
+    pattern: m.pattern ?? "plain",
+    fizz: m.fizz ?? 5,
     notes: m.notes,
     createdAt: m.createdAt.toISOString(),
     updatedAt: m.updatedAt.toISOString(),
@@ -137,6 +144,9 @@ export function toSettingsDTO(s: AppSettingsRow): SettingsDTO {
     mutateThreshold: s.mutateThreshold,
     superFeedThreshold: s.superFeedThreshold,
     hasSecret: Boolean(s.daWebhookSecret),
+    setupStep: s.setupStep ?? 0,
+    setupDone: Boolean(s.setupCompletedAt),
+    setupOverlayDone: Boolean(s.setupOverlayDone),
   };
 }
 
@@ -156,6 +166,10 @@ export async function getSettingsRow(): Promise<AppSettingsRow> {
     daCurrency: "RUB",
     mutateThreshold: 1000,
     superFeedThreshold: 300,
+    setupStep: 0,
+    setupCompletedAt: null,
+    setupOverlayDone: false,
+    donationWebhookToken: "",
     updatedAt: new Date(),
   };
 }

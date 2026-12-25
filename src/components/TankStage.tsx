@@ -70,6 +70,7 @@ export default function TankStage({
             happiness={mushroom.happiness}
             stage={mushroom.stage}
             mutation={mushroom.mutation}
+            look={mushroom}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
 

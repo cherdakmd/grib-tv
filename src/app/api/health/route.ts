@@ -21,7 +21,7 @@ export async function GET() {
         const { connectTwitchRelay } = await import("@/lib/twitch-relay");
         const status = relayStatus();
         if (status.status === "idle" || status.status === "stopped") {
-          connectTwitchRelay(settings.twitchChannel);
+          await connectTwitchRelay(settings.twitchChannel);
         }
       }
     } catch (err) {

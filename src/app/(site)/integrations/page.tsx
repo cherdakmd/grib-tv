@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, KeyRound, Link2, Radio, ShieldCheck, Webhook } from "lucide-react";
+import { ArrowLeft, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Webhook } from "lucide-react";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { toSettingsDTO } from "@/lib/server";
 import SettingsForm from "@/components/SettingsForm";
 import WebhookTester from "@/components/WebhookTester";
 import ObsSources from "@/components/ObsSources";
-import LiveIntegrationPanel from "@/components/LiveIntegrationPanel";
+import ProviderAppCard from "@/components/integrations/ProviderAppCard";
+import TwitchCard from "@/components/integrations/TwitchCard";
+import DonationsCard from "@/components/integrations/DonationsCard";
 import { CopyButton } from "@/components/controls";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { daStatus } from "@/lib/donationalerts";
+import { twitchStatus } from "@/lib/integrations/twitch";
+import { getDonationWebhookToken } from "@/lib/integrations/donations";
+import { getSetupStatus } from "@/lib/setup";
 import { relayStatus } from "@/lib/twitch-relay";
 
 export const metadata: Metadata = { title: "Интеграции" };
@@ -42,167 +44,208 @@ EventSub: channel.chat.message
   }
 }`;
 
+const DEFAULT_EXAMPLE = `POST /api/webhooks/donations?token=<ваш_токен>
+Content-Type: application/json
+
+{
+  "username": "Вася",
+  "amount": 300,
+  "currency": "RUB",
+  "message": "На сахар!",
+  "id": "order-42"
+}`;
+
 export default async function IntegrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ da?: string }>;
+  searchParams: Promise<{ da?: string; tw?: string }>;
 }) {
   await ensureSeed();
   const session = await getSession();
-  const settings = await (await import("@/lib/server")).getSettingsRow();
+  const { getSettingsRow } = await import("@/lib/server");
+  const settings = await getSettingsRow();
   const settingsDTO = toSettingsDTO(settings);
-  const da = await daStatus();
-  const relay = relayStatus();
   const sp = await searchParams;
-
-  const DA_NOTICE: Record<string, { tone: "ok" | "err"; text: string }> = {
-    connected: { tone: "ok", text: "DonationAlerts успешно подключён! Нажмите «Синхронизировать донаты», чтобы подтянуть последние алерты." },
-    denied: { tone: "err", text: "Вы отклонили доступ в DonationAlerts — интеграция не подключена." },
-    bad_state: { tone: "err", text: "Проверка state не пройдена. Попробуйте подключить DonationAlerts заново." },
-    no_code: { tone: "err", text: "DonationAlerts не вернул код авторизации." },
-    not_configured: { tone: "err", text: "Не заданы DONATIONALERTS_CLIENT_ID и DONATIONALERTS_CLIENT_SECRET — OAuth-подключение недоступно." },
-    error: { tone: "err", text: "Не удалось обменять код на токен. Проверьте CLIENT_ID/SECRET и Redirect URI." },
-  };
-  const daNotice = sp.da ? DA_NOTICE[sp.da] : null;
 
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
   const base = `${proto}://${host}`;
+
+  const [twitch, da, setup, webhookToken] = await Promise.all([
+    twitchStatus(base),
+    daStatus(base),
+    getSetupStatus(session, base),
+    getDonationWebhookToken(),
+  ]);
+  const relay = relayStatus();
+
+  const webhook = session ? { url: `${base}/api/webhooks/donations?token=${webhookToken}`, token: webhookToken } : null;
   const daUrl = `${base}/api/webhooks/donationalerts`;
   const twitchUrl = `${base}/api/integrations/twitch/event`;
 
-  const userRow = session ? await db.query.users.findFirst({ where: eq(users.id, session.id) }) : null;
+  const NOTICES: Record<string, { tone: "ok" | "err"; text: string }> = {
+    "da:connected": { tone: "ok", text: "DonationAlerts подключён! Нажмите «Синхронизировать донаты», чтобы подтянуть последние алерты." },
+    "da:denied": { tone: "err", text: "Вы отклонили доступ в DonationAlerts — интеграция не подключена." },
+    "da:bad_state": { tone: "err", text: "Проверка state не пройдена. Попробуйте подключить DonationAlerts заново." },
+    "da:no_code": { tone: "err", text: "DonationAlerts не вернул код авторизации." },
+    "da:not_configured": { tone: "err", text: "Не заданы Client ID и Secret приложения DonationAlerts — заполните карточку «Своё приложение»." },
+    "da:error": { tone: "err", text: "Не удалось обменять код на токен. Проверьте Client ID/Secret и Redirect URI." },
+    "tw:connected": { tone: "ok", text: "Twitch подключён! Релей теперь работает от вашего аккаунта, токен обновляется сам." },
+    "tw:denied": { tone: "err", text: "Вы отклонили доступ Twitch — подключение не завершено." },
+    "tw:bad_state": { tone: "err", text: "Проверка state Twitch не пройдена. Попробуйте подключиться ещё раз." },
+    "tw:no_code": { tone: "err", text: "Twitch не вернул код авторизации." },
+    "tw:not_configured": { tone: "err", text: "Сначала сохраните Client ID и Secret приложения Twitch." },
+    "tw:error": { tone: "err", text: "Twitch отклонил обмен кода на токен. Проверьте Client ID/Secret и Redirect URI." },
+  };
+  const notice = (sp.da && NOTICES[`da:${sp.da}`]) || (sp.tw && NOTICES[`tw:${sp.tw}`]) || null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Link href="/" className="inline-flex items-center gap-1.5 text-[0.82rem] font-black text-tea-700 transition hover:gap-2.5 hover:text-tea-600">
         <ArrowLeft size={16} strokeWidth={2.8} /> К симулятору
       </Link>
-      <p className="mt-4 font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Twitch · DonationAlerts · Webhooks</p>
+      <p className="mt-4 font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Twitch · Донаты · OBS</p>
       <h1 className="mt-2 font-display text-3xl font-black leading-tight text-tea-950 sm:text-5xl">Интеграции стрима</h1>
       <p className="mt-3 max-w-2xl text-[0.92rem] font-semibold leading-relaxed text-tea-900/60">
-        Симулятор полностью играет без внешних ключей: чат и донаты можно тестировать прямо на главной. Для настоящего эфира
-        подключи Twitch EventSub и DonationAlerts через вебхуки — они уже принимают официальные форматы.
+        Создайте приложение в консоли Twitch и кабинете DonationAlerts, вставьте Client ID и Secret прямо сюда — без
+        редактирования <span className="font-mono text-[0.9em]">.env</span> и перезапуска. Или подключитесь по токену / универсальному
+        вебхуку, если своё приложение заводить не хочется.
       </p>
 
-      {daNotice && (
+      <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-tea-700/12 bg-white/70 px-4 py-3">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-tea-500/12 text-tea-700">
+          <Sparkles size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.82rem] font-extrabold text-tea-950">Мастер настройки: {setup.completedCount} из {setup.steps.length} шагов</p>
+          <div className="mt-1.5 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-tea-700/12">
+            <div className="h-full rounded-full bg-gradient-to-r from-tea-500 to-leaf" style={{ width: `${setup.percent}%` }} />
+          </div>
+        </div>
+        <Link
+          href="/setup"
+          className="rounded-xl bg-tea-950 px-4 py-2 text-[0.76rem] font-extrabold text-cream-50 transition hover:bg-tea-800"
+        >
+          {setup.completed ? "Открыть мастер" : `Продолжить: шаг ${setup.currentStep + 1}`}
+        </Link>
+      </div>
+
+      {notice && (
         <div
           className={
-            daNotice.tone === "ok"
+            notice.tone === "ok"
               ? "pop-in mt-5 rounded-2xl border border-leaf/30 bg-leaf/10 px-4 py-3 text-[0.85rem] font-bold text-[#3f6b28]"
               : "pop-in mt-5 rounded-2xl border border-berry/30 bg-berry/10 px-4 py-3 text-[0.85rem] font-bold text-berry"
           }
         >
-          {daNotice.text}
+          {notice.text}
         </div>
       )}
 
-      {/* live connections */}
-      <section className="mt-8">
-        <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Live connect</p>
-        <h2 className="mt-2 font-display text-2xl font-black text-tea-950 sm:text-3xl">Живое подключение к эфиру</h2>
-        <p className="mt-2 max-w-2xl text-[0.9rem] font-semibold leading-relaxed text-tea-900/60">
-          Настоящий чат Twitch и ваши донаты DonationAlerts — без ручного ввода. Релей чата работает анонимно, для донатов
-          нужен OAuth-доступ вашего приложения DonationAlerts.
-        </p>
-        <div className="mt-5">
-          <LiveIntegrationPanel
-            da={{
-              configured: da.configured,
-              connected: da.connected,
-              scope: da.scope,
-              expiresAt: da.expiresAt,
-              lastSyncAt: da.lastSyncAt,
-              redirectUri: da.redirectUri,
-            }}
-            relay={relay}
-            authed={Boolean(session)}
-          />
+      {/* ---------------------------------- TWITCH ---------------------------------- */}
+      <section id="twitch" className="mt-9 scroll-mt-24">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-twitch to-twitch-deep text-white">
+            <TwitchIcon size={20} />
+          </span>
+          <div>
+            <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Шаг 1 · Twitch</p>
+            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Чат, который кормит гриб</h2>
+          </div>
+          <span
+            className={`ml-auto rounded-full px-3 py-1 text-[0.62rem] font-black uppercase tracking-wider ${
+              twitch.connected ? "bg-leaf/15 text-[#3f6b28]" : "bg-amber-400/20 text-[#9a6a08]"
+            }`}
+          >
+            {twitch.connected ? `токен · @${twitch.login ?? "аккаунт"}` : "можно без токена"}
+          </span>
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <TwitchCard status={twitch} relay={relay} app={twitch.app} authed={Boolean(session)} />
+          <ProviderAppCard app={twitch.app} authed={Boolean(session)} />
         </div>
       </section>
 
-      {/* status cards */}
-      <div className="mt-10 grid gap-4 md:grid-cols-2">
-        <div className="relative overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#5b21b6] via-twitch-deep to-[#2a1065] p-6 text-white shadow-soft">
-          <div className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/12 ring-1 ring-white/20">
-              <TwitchIcon size={24} />
-            </span>
-            <div>
-              <h2 className="font-display text-lg font-black">Twitch Chat / EventSub</h2>
-              <p className="text-[0.74rem] font-bold text-white/70">
-                Канал <span className="font-mono text-[#d9c8ff]">{settings.twitchChannel}</span> ·{" "}
-                {settings.twitchBotEnabled ? "обработка команд включена" : "бот выключен"}
-              </p>
-            </div>
-            <span
-              className={`ml-auto rounded-full px-3 py-1 text-[0.62rem] font-black uppercase tracking-wider ring-1 ${
-                userRow?.twitchConnected ? "bg-[#9bd15f]/20 text-[#c9f59a] ring-[#9bd15f]/40" : "bg-amber-300/15 text-amber-200 ring-amber-200/30"
-              }`}
-            >
-              {userRow?.twitchConnected ? "connected" : "demo mode"}
-            </span>
+      {/* --------------------------------- DONATIONS -------------------------------- */}
+      <section id="donations" className="mt-10 scroll-mt-24">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-donate to-donate-deep text-white">
+            <DonationAlertsMark size={22} />
+          </span>
+          <div>
+            <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Шаг 2 · Донаты</p>
+            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Донаты, которые видно в банке</h2>
           </div>
-          <p className="mt-4 text-[0.84rem] font-semibold leading-relaxed text-white/75">
-            Подпишись на <span className="font-mono text-[0.86em]">channel.chat.message</span> в EventSub и укажи колбэк:
-          </p>
-          <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2.5 ring-1 ring-white/15">
-            <Link2 size={15} className="shrink-0 text-[#c9b2ff]" />
-            <code className="min-w-0 flex-1 truncate font-mono text-[0.74rem] text-[#ece4ff]">{twitchUrl}</code>
-            <CopyButton text={twitchUrl} tone="onDark" />
-          </div>
-          <WebhookTester kind="twitch" endpoint="/api/integrations/twitch/event" />
+          <span
+            className={`ml-auto rounded-full px-3 py-1 text-[0.62rem] font-black uppercase tracking-wider ${
+              da.connected ? "bg-leaf/15 text-[#3f6b28]" : "bg-black/10 text-tea-800"
+            }`}
+          >
+            {da.connected ? "OAuth подключён" : "OAuth + вебхук"}
+          </span>
         </div>
-
-        <div className="relative overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#ff7a4d] via-donate to-[#c22e08] p-6 text-white shadow-soft">
-          <div className="pointer-events-none absolute -left-14 -bottom-14 h-48 w-48 rounded-full bg-yellow-200/20 blur-2xl" />
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25">
-              <DonationAlertsMark size={26} />
-            </span>
-            <div>
-              <h2 className="font-display text-lg font-black">DonationAlerts</h2>
-              <p className="text-[0.74rem] font-bold text-white/80">
-                Валюта {settings.daCurrency} · порог мутации {settings.mutateThreshold} ₽
-              </p>
-            </div>
-            <span
-              className={`ml-auto rounded-full px-3 py-1 text-[0.62rem] font-black uppercase tracking-wider ring-1 ${
-                userRow?.daConnected ? "bg-white/25 text-white ring-white/40" : "bg-black/20 text-orange-100 ring-white/25"
-              }`}
-            >
-              {userRow?.daConnected ? "connected" : "webhook ready"}
-            </span>
-          </div>
-          <p className="mt-4 text-[0.84rem] font-semibold leading-relaxed text-white/85">
-            В DonationAlerts реальные алеты приходят через OAuth + Centrifugo; для интеграций и ретрансляторов доступен
-            принимающий вебхук с дедупликацией по <span className="font-mono text-[0.86em]">id</span>:
-          </p>
-          <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2.5 ring-1 ring-white/15">
-            <Webhook size={15} className="shrink-0 text-[#ffd9c9]" />
-            <code className="min-w-0 flex-1 truncate font-mono text-[0.74rem] text-[#ffe9e1]">{daUrl}</code>
-            <CopyButton text={daUrl} tone="onDark" />
-          </div>
-          <WebhookTester kind="da" endpoint="/api/webhooks/donationalerts" />
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <DonationsCard
+            status={da}
+            app={da.app}
+            authed={Boolean(session)}
+            webhook={webhook}
+            webhookBase={base}
+          />
+          <ProviderAppCard app={da.app} authed={Boolean(session)} />
         </div>
-      </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="relative overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#ff7a4d] via-donate to-[#c22e08] p-5 text-white shadow-soft">
+            <div className="flex items-center gap-2.5">
+              <Webhook size={18} />
+              <h3 className="font-display text-base font-black">Официальный вебхук DonationAlerts</h3>
+            </div>
+            <p className="mt-2 text-[0.78rem] font-semibold leading-relaxed text-white/85">
+              Работает без OAuth и без ключей: вставьте адрес в DonationAlerts (или ретранслятор). Дедупликация по{" "}
+              <span className="font-mono">id</span>, секрет — в настройках канала ниже.
+            </p>
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2.5 ring-1 ring-white/15">
+              <Link2 size={14} className="shrink-0 text-[#ffd9c9]" />
+              <code className="min-w-0 flex-1 truncate font-mono text-[0.72rem] text-[#ffe9e1]">{daUrl}</code>
+              <CopyButton text={daUrl} tone="onDark" />
+            </div>
+            <WebhookTester kind="da" endpoint="/api/webhooks/donationalerts" />
+          </div>
 
-      {/* OBS overlays */}
+          <div className="relative overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#5b21b6] via-twitch-deep to-[#2a1065] p-5 text-white shadow-soft">
+            <div className="flex items-center gap-2.5">
+              <Radio size={18} />
+              <h3 className="font-display text-base font-black">EventSub-колбэк Twitch</h3>
+            </div>
+            <p className="mt-2 text-[0.78rem] font-semibold leading-relaxed text-white/80">
+              Для продакшн-развёртываний: подпишитесь на <span className="font-mono text-[0.86em]">channel.chat.message</span> и
+              укажите этот колбэк. Отвечает на challenge и превращает команды в эффекты.
+            </p>
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2.5 ring-1 ring-white/15">
+              <Link2 size={14} className="shrink-0 text-[#c9b2ff]" />
+              <code className="min-w-0 flex-1 truncate font-mono text-[0.72rem] text-[#ece4ff]">{twitchUrl}</code>
+              <CopyButton text={twitchUrl} tone="onDark" />
+            </div>
+            <WebhookTester kind="twitch" endpoint="/api/integrations/twitch/event" />
+          </div>
+        </div>
+      </section>
+
+      {/* ----------------------------------- OBS ----------------------------------- */}
       <section id="obs" className="mt-10 scroll-mt-24">
-        <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">OBS · Browser Source</p>
+        <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Шаг 3 · OBS · Browser Source</p>
         <h2 className="mt-2 font-display text-2xl font-black text-tea-950 sm:text-3xl">Оверлеи для эфира</h2>
         <p className="mt-2 max-w-2xl text-[0.9rem] font-semibold leading-relaxed text-tea-900/60">
-          Прозрачные виджеты для OBS: банка с грибом, полосы характеристик, чат-тикер и всплывающие алерты донатов. Ссылки
-          работают и в облаке, и в десктоп-приложении (локальный адрес).
+          Прозрачные виджеты для OBS: банка с грибом, полосы характеристик, чат-тикер и всплывающие алерты донатов. Готовые
+          пресеты, предпросмотр и копирование ссылки — ниже.
         </p>
         <div className="mt-6">
           <ObsSources />
         </div>
       </section>
 
-      {/* settings + payload docs */}
+      {/* ---------------------------- settings + payloads --------------------------- */}
       <div className="mt-10 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
         <section className="grib-card p-6 sm:p-8">
           <h2 className="flex items-center gap-2.5 font-display text-xl font-black text-tea-950">
@@ -251,7 +294,21 @@ export default async function IntegrationsPage({
             <pre className="mt-4 overflow-auto rounded-2xl bg-tea-950 p-4 font-mono text-[0.68rem] leading-relaxed text-[#d9c8ff]">{TWITCH_EXAMPLE}</pre>
             <p className="mt-3 text-[0.78rem] font-semibold leading-relaxed text-tea-900/60">
               Endpoint отвечает на <span className="font-mono">webhook_callback_verification</span> challenge и превращает
-              сообщения чата в команды движка. В проде добавь проверку подписи <span className="font-mono">Twitch-Eventsub-Message-Signature</span> с секретом.
+              сообщения чата в команды движка.
+            </p>
+          </div>
+          <div className="grib-card p-6 sm:p-7">
+            <h2 className="flex items-center gap-2.5 font-display text-lg font-black text-tea-950">
+              <span className="grid h-10 w-10 place-items-center rounded-2xl bg-leaf/15 text-[#3f6b28]">
+                <Webhook size={19} />
+              </span>
+              Универсальный вебхук донатов
+            </h2>
+            <pre className="mt-4 overflow-auto rounded-2xl bg-tea-950 p-4 font-mono text-[0.66rem] leading-relaxed text-[#ffe3d8]">{DEFAULT_EXAMPLE}</pre>
+            <p className="mt-3 text-[0.78rem] font-semibold leading-relaxed text-tea-900/60">
+              Подходит DonatePay, StreamElements и своим ботам. Поля-синонимы: <span className="font-mono">name/donor</span>,{" "}
+              <span className="font-mono">sum/value</span>, <span className="font-mono">comment/text</span>. Токен — в ссылке
+              из карточки «Донаты в эфире».
             </p>
           </div>
         </section>

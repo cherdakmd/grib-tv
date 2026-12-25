@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import Simulator from "@/components/Simulator";
+import SetupBanner from "@/components/SetupBanner";
 import Reveal from "@/components/Reveal";
 import EffectIcon from "@/components/EffectIcon";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
@@ -40,9 +41,9 @@ const AUDIENCE = [
     icon: <FlaskConical size={26} />,
     chip: "text-tea-700 bg-tea-500/12 ring-tea-500/25",
     title: "Стримеру",
-    text: "Полная CRUD-лаборатория: создавай грибы с сортом чая и характером, выводи любимый в эфир, редактируй каталог команд и эффектов.",
-    points: ["Грибы: создание / редактура / удаление", "Эффекты и дельты — тоже CRUD", "Весь эфир хранится в PostgreSQL"],
-    cta: { href: "/mushrooms/new", label: "Вырастить гриб" },
+    text: "Студия SCOBY: собери гриб из сосудов, оттенков, взглядов и аксессуаров, выведи его в эфир и настрой эффекты — всё в браузере или в приложении.",
+    points: ["Студия: 5 сосудов, узоры, аксессуары", "Сорт чая, характер, девиз на этикетке", "Живой предпросмотр и пресеты"],
+    cta: { href: "/mushrooms/new", label: "Открыть студию" },
   },
 ];
 
@@ -68,7 +69,7 @@ export default function HomePage() {
             <span className="whitespace-nowrap rounded-md bg-twitch/10 px-1.5 py-0.5 font-mono text-[0.92em] font-extrabold text-twitch-deep">
               !гладить
             </span>
-            , а донаты запускают мутации. Создавай грибы и настраивай эффекты в полной CRUD-лаборатории.
+            , а донаты запускают мутации. Собери гриб в студии SCOBY и настрой эффекты — или включи готовый мастер настройки.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
@@ -105,6 +106,8 @@ export default function HomePage() {
           </div>
         </Reveal>
       </section>
+
+      <SetupBanner />
 
       {/* ========================================================= SIMULATOR */}
       <Simulator />

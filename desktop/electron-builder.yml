@@ -24,27 +24,35 @@ extraResources:
 
 win:
   target:
-    - target: portable
-      arch: [x64]
     - target: nsis
       arch: [x64]
+    - target: portable
+      arch: [x64]
   icon: build/icon.png
-  # No code signing certificate is configured, and cross-building on Linux
-  # would otherwise require wine just to patch exe resources.
-  signAndEditExecutable: false
+  executableName: GribTV
+  # Сборка на Windows (CI) штатно вписывает иконку и версию в exe.
+  # При кросс-сборке с Linux скрипт dist:win передаёт
+  # --config.win.signAndEditExecutable=false, чтобы не требовать wine.
 
 # One-file Windows build (no installation needed). Works from Linux + wine:
 #   npm run dist:win
 portable:
-  artifactName: GribTV-${version}-win-${arch}-portable.${ext}
+  artifactName: GribTV-Portable-${version}-win-${arch}.${ext}
 
+# Installer for Windows 10/11: shortcuts, uninstaller, "run after finish".
+# Built on windows-latest in CI (and locally with npm run dist:win:nsis).
 nsis:
+  artifactName: GribTV-Setup-${version}-win-${arch}.${ext}
   oneClick: false
   perMachine: false
+  allowElevation: true
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
   shortcutName: Гриб.TV
+  uninstallDisplayName: Гриб.TV
 
 mac:
   target:

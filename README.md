@@ -30,10 +30,12 @@
 | Блок | Возможности |
 | --- | --- |
 | **Симулятор** | Анимированная банка с SCOBY (SVG), 4 характеристики, сахар/объём, 5 стадий эволюции, пассивное брожение в реальном времени |
-| **Twitch** | Настоящий чат канала через анонимный IRC-релей (без API-ключей) + EventSub-вебхук с проверкой challenge; команды `!чай !сахар !гладить !поговорить !спой !трясти !имя <ник> !help` |
-| **DonationAlerts** | OAuth 2.0 (`oauth-user-show`, `oauth-donation-index`, `oauth-donation-subscribe`), синхронизация алертов через API, вебхук с дедупликацией по `id`, пороги эффектов по сумме |
+| **Студия SCOBY** | Полноценный редактор гриба: имя и девиз, сорт чая и цвет настоя, форма сосуда (5), оттенок SCOBY (6), взгляд, аксессуар, узор, интенсивность пузырьков, пресеты и «рандом», живой предпросмотр, показатели и флаги эфира |
+| **Мастер настройки** | Поэтапный установщик на сайте `/setup`: аккаунт → гриб → Twitch → донаты → OBS. Прогресс сохраняется, шаги загораются по реальному состоянию |
+| **Twitch** | Чат через IRC-релей: анонимно или с OAuth-токеном (свой токен в один клик, авто-обновление). Своё приложение Twitch (Client ID/Secret) вводится в интерфейсе. EventSub-вебхук. Команды `!чай !сахар !гладить !поговорить !спой !трясти !имя <ник> !help` |
+| **Донаты** | DonationAlerts OAuth 2.0 (ключи в UI, refresh-токен), синхронизация алертов, вебхук с дедупликацией и секретом, **универсальный вебхук** `/api/webhooks/donations?token=…` для любого сервиса донатов, пороги эффектов по сумме |
 | **OBS** | Прозрачный браузерный источник `/overlay` с пресетами: банка, характеристики, чат-тикер, крупные алерты донатов |
-| **Десктоп** | Electron-приложение: встроенный Next.js-сервер, трей, предпросмотр оверлея поверх всех окон, копирование OBS-ссылки, первичная настройка БД, авто-создание схемы |
+| **Десктоп** | Electron-приложение: встроенный Next.js-сервер, мастер настройки при первом запуске, трей, предпросмотр оверлея поверх всех окон, копирование OBS-ссылки, встроенная БД, авто-создание схемы |
 | **Аккаунты** | Регистрация/вход (bcrypt + JWT в httpOnly-cookie), CRUD грибов, эффектов и журнала |
 
 ---
@@ -44,30 +46,30 @@
 
 | Платформа | Файл | Что это |
 | --- | --- | --- |
-| **Linux** | `GribTV-1.0.0-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
-| **Debian / Ubuntu / Mint** | `GribTV-1.0.0-linux-x64.deb` | `sudo apt install ./GribTV-1.0.0-linux-x64.deb` |
+| **Linux** | `GribTV-1.2.0-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
+| **Debian / Ubuntu / Mint** | `GribTV-1.2.0-linux-x64.deb` | `sudo apt install ./GribTV-1.2.0-linux-x64.deb` |
 | **Fedora / RHEL / openSUSE** | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен) |
-| Windows 10/11 | `GribTV-Portable-1.0.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
+| **Windows 10/11 (установщик)** | `GribTV-Setup-1.2.0-win-x64.exe` | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
+| **Windows 10/11 (portable)** | `GribTV-Portable-1.2.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
 | macOS | — | DMG собирается только на macOS: `npm run dist:mac` |
-| Windows (NSIS) | — | Установщик с ярлыками: `npm run dist:win:nsis` (надёжнее на Windows) |
 
 ### Установка на Linux
 
 ```bash
 # 1. AppImage — самый простой путь
-chmod +x GribTV-1.0.0-linux-x64.AppImage
-./GribTV-1.0.0-linux-x64.AppImage
+chmod +x GribTV-1.2.0-linux-x64.AppImage
+./GribTV-1.2.0-linux-x64.AppImage
 # если ругается на FUSE (Ubuntu 22.04+):
 sudo apt install libfuse2t64 || sudo apt install libfuse2
 # либо запуск без FUSE:
-./GribTV-1.0.0-linux-x64.AppImage --appimage-extract-and-run
+./GribTV-1.2.0-linux-x64.AppImage --appimage-extract-and-run
 
 # 2. Debian / Ubuntu / Mint
-sudo apt install ./GribTV-1.0.0-linux-x64.deb
+sudo apt install ./GribTV-1.2.0-linux-x64.deb
 grib-tv-desktop            # или «Гриб.TV» в меню приложений
 
 # 3. Fedora / RHEL / openSUSE
-sudo dnf install ./GribTV-1.0.0-linux-x64.rpm
+sudo dnf install ./GribTV-1.2.0-linux-x64.rpm
 ```
 
 Пакеты создают ярлык в меню приложений (категория AudioVideo) и иконку 🫧.
@@ -104,7 +106,7 @@ git tag v1.0.0 && git push origin v1.0.0
 ```bash
 npm run build && npm run desktop:prepare   # сервер внутрь приложения
 cd desktop && npm install
-npm run dist:win      # portable exe (Windows-сборка с Linux требует wine)
+npm run dist:win      # портативный exe (собирается и с Linux, без wine)
 npm run dist:linux    # AppImage + deb
 cd .. && npm run downloads:collect          # downloads/ + manifest.json для страницы /download
 ```
@@ -189,17 +191,19 @@ npm run dist:linux | dist:win | dist:mac
   создаются сами (см. `src/db/bootstrap.ts`) — никаких окон настройки;
 * по желанию — **внешняя PostgreSQL** через меню «База данных» (с кнопкой «Проверить подключение»), вернуться
   на встроенную можно в один клик;
+* при **первом запуске открывает мастер настройки** (`/setup`) — гриб, Twitch, донаты и OBS за пять шагов;
 * открывает пульт в окне, добавляет **иконку в трей**: «Открыть пульт», «Показать / скрыть OBS-оверлей»,
-  «Скопировать ссылку для OBS», «Интеграции и OBS», «Открыть в браузере», «Папка настроек», «Выход»;
+  «Скопировать ссылку для OBS», «Мастер настройки», «Интеграции и OBS», «Открыть в браузере», «Папка настроек», «Выход»;
 * умеет показывать оверлей **поверх всех окон** (прозрачное click-through окно) — удобно проверять алерты;
-* **меню с горячими клавишами**: `Ctrl+Shift+O` — оверлей, `Ctrl+Shift+C` — ссылка для OBS, `Ctrl+1…5` — разделы;
+* **меню с горячими клавишами**: `Ctrl+Shift+O` — оверлей, `Ctrl+Shift+C` — ссылка для OBS,
+  `Ctrl+1…6` — разделы (6 — мастер настройки), `F2` — мастер из меню «Справка»;
 * помнит **размер и позицию окна** между запусками;
 * если встроенный сервер неожиданно упал — предлагает перезапустить, открыть настройки или выйти;
 * поддерживает одну копию приложения (single instance) и корректно гасит сервер при выходе.
 
-Сборки: Windows — портативный exe (`dist:win`) и установщик NSIS (`dist:win:nsis`), Linux — AppImage, deb
-и rpm, macOS — DMG (см. `desktop/electron-builder.yml`). Готовые файлы публикуются на странице `/download`
-через `npm run downloads:collect`.
+Сборки: Windows — установщик NSIS (`dist:win:nsis`, он же по умолчанию в CI) и портативный exe (`dist:win`),
+Linux — AppImage, deb и rpm, macOS — DMG (см. `desktop/electron-builder.yml`). Готовые файлы публикуются
+на странице `/download` через `npm run downloads:collect`.
 Иконка приложения — `desktop/icon.png` (сборщик сам делает из неё `.ico` / `.icns`).
 Документация оболочки — [desktop/README.md](desktop/README.md).
 
@@ -207,28 +211,34 @@ npm run dist:linux | dist:win | dist:mac
 
 ## Интеграции
 
-### Twitch (без ключей)
+Ключи больше не нужно вписывать в `.env`: приложение само подсказывает шаги и хранит OAuth-приложения
+в базе. Открывайте **`/setup`** для пошагового мастера или **`/integrations`** для тонкой настройки.
 
-`POST /api/integrations/twitch/relay` `{ "action": "start", "channel": "имя_канала" }` — приложение подключается
-к `wss://irc-ws.chat.twitch.tv` под анонимным логином `justinfan…`, читает чат канала и передаёт **только команды**
-в движок эффектов (обычные сообщения не засоряют журнал). `action: "stop"` — отключение.
-`GET /api/integrations/twitch/relay` — статус, счётчики сообщений и применённых эффектов.
+### Twitch
 
-Дополнительно работает EventSub-колбэк `POST /api/integrations/twitch/event`:
-отвечает на `webhook_callback_verification` и принимает `channel.chat.message`.
+1. **Без ключей (по умолчанию).** IRC-релей подключается к `wss://irc-ws.chat.twitch.tv` под анонимным
+   логином `justinfan…`, читает чат канала и передаёт **только команды** в движок эффектов.
+2. **По токену.** Вставьте OAuth-токен с правами `chat:read chat:edit` в карточке Twitch — токен
+   проверяется через `id.twitch.tv/oauth2/validate`, релей работает от вашего имени (IRCv3 tags дают
+   корректные display-name), а статус показывает аккаунт.
+3. **Своё приложение (OAuth).** Создайте приложение в [консоли Twitch](https://dev.twitch.tv/console/apps),
+   укажите Redirect URI из карточки, вставьте Client ID и Secret прямо на странице — кнопка
+   «Подключить Twitch по OAuth» завершит поток, refresh-токен будет обновляться автоматически.
 
-### DonationAlerts
+Дополнительно работает EventSub-колбэк `POST /api/integrations/twitch/event`
+(отвечает на `webhook_callback_verification` и принимает `channel.chat.message`).
 
-1. Создайте приложение в кабинете DonationAlerts, redirect URI:
-   `http://localhost:3000/api/integrations/donationalerts/oauth/callback` (или адрес вашего деплоя).
-2. Задайте `DONATIONALERTS_CLIENT_ID` и `DONATIONALERTS_CLIENT_SECRET`.
-3. На странице `/integrations` нажмите «Подключить DonationAlerts» → «Синхронизировать донаты».
+### Донаты
 
-* `GET /api/integrations/donationalerts` — статус подключения;
-* `POST /api/integrations/donationalerts/sync` — забрать свежие алерты из `/api/v1/alerts/donations` и применить эффекты;
-* `DELETE /api/integrations/donationalerts/sync` — удалить токен;
-* `POST /api/webhooks/donationalerts` — вебхук (понимает официальный объект доната и Centrifugo-обёртку,
-  дедупликация по `id` → `da-<id>`).
+1. **DonationAlerts OAuth.** Создайте клиент в [кабинете приложений](https://www.donationalerts.com/application/clients),
+   Redirect URI — `http://localhost:3000/api/integrations/donationalerts/oauth/callback` (или адрес деплоя),
+   вставьте Client ID/Secret в карточку «Своё приложение». Дальше — «Подключить DonationAlerts» и
+   «Синхронизировать донаты»: токен хранится в базе и обновляется по `refresh_token`.
+2. **Официальный вебхук** `POST /api/webhooks/donationalerts` — понимает объект доната и Centrifugo-обёртку,
+   дедупликация по `id` → `da-<id>`. Если в настройках задан секрет, требуется заголовок `x-webhook-secret`.
+3. **Универсальный вебхук** `POST /api/webhooks/donations?token=…` — для DonatePay, StreamElements и своих
+   ботов: `{ "username": "Вася", "amount": 300, "currency": "RUB", "message": "На сахар!", "id": "order-42" }`.
+   Токен генерируется на `/integrations`, его можно перегенерировать; в интерфейсе есть тестовый донат.
 
 Пороги эффектов настраиваются в `/integrations`: `1 ₽` — поддержка, `100 ₽` — большая подача,
 порог «царской подачи» (по умолчанию 300 ₽) и порог мифической мутации (по умолчанию 1000 ₽).
@@ -243,7 +253,9 @@ npm run dist:linux | dist:win | dist:mac
 | `GRIB_DATA_DIR` | нет | папка встроенной базы (по умолчанию `./.grib-data`, в десктопе — `userData/database`) |
 | `AUTH_SECRET` | нет | секрет подписи JWT-сессий (по умолчанию встроенный dev-секрет) |
 | `APP_URL` | нет | внешний адрес приложения (для OAuth redirect) |
-| `DONATIONALERTS_CLIENT_ID` / `DONATIONALERTS_CLIENT_SECRET` | нет | OAuth-приложение DonationAlerts |
+| `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | нет | OAuth-приложение Twitch (резервный вариант — ключи можно ввести в UI) |
+| `TWITCH_REDIRECT_URI` | нет | переопределение redirect URI Twitch |
+| `DONATIONALERTS_CLIENT_ID` / `DONATIONALERTS_CLIENT_SECRET` | нет | OAuth-приложение DonationAlerts (или ввод в UI) |
 | `DONATIONALERTS_REDIRECT_URI` | нет | переопределение redirect URI |
 
 ---
@@ -261,13 +273,20 @@ npm run dist:linux | dist:win | dist:mac
 | `DELETE` | `/api/events/[id]` | Удаление записи журнала |
 | `POST` | `/api/auth/[action]` | `register` / `login` / `logout` |
 | `GET/PATCH` | `/api/integrations/settings` | Настройки канала, порогов, релея |
+| `GET/PUT/DELETE` | `/api/integrations/apps` | OAuth-приложения (Client ID/Secret) Twitch и DonationAlerts |
+| `GET` | `/api/integrations/setup` | Состояние мастера, подключения и токен универсального вебхука |
+| `PATCH` | `/api/integrations/setup` | Прогресс мастера, флаг OBS, перегенерация токена |
+| `GET/POST/DELETE` | `/api/integrations/twitch` | Статус + подключение по токену / обновление / отключение |
+| `GET` | `/api/integrations/twitch/oauth/start` | Начать OAuth-поток Twitch |
+| `GET` | `/api/integrations/twitch/oauth/callback` | Завершить OAuth-поток Twitch |
 | `GET/POST` | `/api/integrations/twitch/relay` | Статус / старт-стоп IRC-релея |
 | `POST` | `/api/integrations/twitch/event` | EventSub-колбэк |
 | `GET` | `/api/integrations/donationalerts` | Статус OAuth |
 | `GET` | `/api/integrations/donationalerts/oauth/start` | Начать OAuth-поток |
 | `GET` | `/api/integrations/donationalerts/oauth/callback` | Завершить OAuth-поток |
 | `POST/DELETE` | `/api/integrations/donationalerts/sync` | Синхронизация донатов / отключение |
-| `POST` | `/api/webhooks/donationalerts` | Вебхук донатов |
+| `POST` | `/api/webhooks/donationalerts` | Вебхук DonationAlerts (Centrifugo, секрет) |
+| `POST` | `/api/webhooks/donations` | Универсальный вебхук донатов по токену |
 | `GET` | `/api/download/[file]` | Отдача установщиков из `downloads/` (HTTP Range) |
 | `GET` | `/api/health` | Healthcheck + ленивый бут (сид, схема, авто-старт релея) |
 
@@ -278,17 +297,20 @@ npm run dist:linux | dist:win | dist:mac
 ```
 src/
   app/
-    (site)/            # пульт стримера: главная, грибы, эффекты, журнал, интеграции, вход
+    (site)/            # пульт: главная, /setup (мастер), грибы, студия, эффекты, журнал, интеграции, вход
     (overlay)/overlay  # прозрачный OBS-виджет
     api/               # REST: действия, CRUD, интеграции, вебхуки, auth
-  components/          # MushroomTank (SVG), Simulator, OverlayClient, ObsSources, …
+  components/          # MushroomTank (SVG), MushroomStudio (редактор), SetupWizard,
+                       # Simulator, OverlayClient, integrations/* (карточки Twitch и донатов)
   db/                  # схема Drizzle + bootstrap.ts (авто-создание таблиц)
-  lib/                 # game.ts (движок), server.ts (пайплайн влияния), twitch-relay.ts,
+  lib/                 # game.ts (движок + внешность), server.ts (пайплайн влияния), setup.ts,
+                       # integrations/apps.ts (ключи в UI), integrations/twitch.ts,
+                       # integrations/donations.ts (универсальный вебхук), twitch-relay.ts,
                        # donationalerts.ts, auth.ts, seed.ts
 desktop/               # Electron-оболочка + конфиг electron-builder
 docs/                  # ARCHITECTURE.md (как всё связано) + screenshots/
 scripts/               # prepare-desktop.mjs, smoke.mjs, collect-artifacts.mjs, publish-github.sh
-drizzle/               # сгенерированная миграция (справочно)
+drizzle/               # сгенерированные миграции (справочно)
 .github/               # CI, release-workflow (Linux/Windows/macOS), dependabot, шаблоны issue/PR
 ```
 

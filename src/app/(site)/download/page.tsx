@@ -19,7 +19,7 @@ const PLATFORMS: Array<{
     id: "windows",
     title: "Windows 10 / 11",
     icon: <Monitor size={22} />,
-    note: "Портативный exe — запускается сразу, без установки. Установщик NSIS (ярлыки, деинсталлятор) собирается на Windows командой dist:win:nsis.",
+    note: "Установщик GribTV-Setup-… (ярлыки, деинсталлятор, запуск после установки) и портативный GribTV-Portable-… без установки. Не подписаны: SmartScreen → «Подробнее» → «Выполнить в любом случае».",
     buildCmd: "cd desktop && npm run dist:win",
   },
   {
@@ -91,8 +91,9 @@ export default function DownloadPage() {
         шрифты и ассеты упакованы внутрь.
       </p>
       <p className="mt-2 max-w-2xl text-[0.86rem] font-semibold leading-relaxed text-tea-900/55">
-        Ничего готовить не нужно: база данных встроена в приложение. Установили, запустили — через несколько секунд
-        открывается пульт с демо-грибом. Внешнюю PostgreSQL можно подключить позже в меню «База данных».
+        Ничего готовить не нужно: база данных встроена в приложение. Установили, запустили — и при первом запуске
+        открывается пошаговый мастер: аккаунт → гриб → Twitch → донаты → OBS. Ключи Twitch и DonationAlerts вводятся
+        прямо в окне приложения. Внешнюю PostgreSQL можно подключить позже в меню «База данных».
       </p>
 
       <div className="mt-7">
@@ -111,7 +112,7 @@ export default function DownloadPage() {
             Соберите установщик для нужной платформы из исходников — это две команды:
           </p>
           <pre className="mt-3 overflow-x-auto rounded-2xl bg-tea-950 p-4 font-mono text-[0.72rem] leading-relaxed text-[#ffe9c2]">
-            {"npm install && npm run build\nnpm run desktop:prepare\ncd desktop && npm install\nnpm run dist:win    # .exe (NSIS)\nnpm run dist:linux  # AppImage + deb\nnpm run dist:mac    # DMG (только на macOS)"}
+            {"npm install && npm run build\nnpm run desktop:prepare\ncd desktop && npm install\nnpm run dist:win   # портативный .exe\nnpm run dist:win:nsis # установщик Setup\nnpm run dist:linux  # AppImage + deb\nnpm run dist:mac    # DMG (только на macOS)"}
           </pre>
           <p className="mt-3 text-[0.78rem] font-semibold text-tea-900/55">
             Готовые файлы появятся в <span className="font-mono">desktop/dist</span> и попадут на эту страницу после{" "}

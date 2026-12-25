@@ -37,7 +37,8 @@
 | --- | --- | --- |
 | Движок (изоморфный) | `src/lib/game.ts` | типы DTO, каталог эффектов по умолчанию, парсер команд чата, тик брожения, применение дельт, мутации, реплики, форматирование |
 | Пайплайн влияния | `src/lib/server.ts` | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()` |
-| Интеграции | `src/lib/twitch-relay.ts`, `src/lib/donationalerts.ts` | IRC-релей чата на `ws`, OAuth 2.0 и поллинг донатов |
+| Интеграции | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `twitch-relay.ts`, `donationalerts.ts` | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, IRC-релей, поллинг и вебхуки донатов |
+| Мастер настройки | `src/lib/setup.ts`, `/setup`, `SetupWizard.tsx` | пошаговый установщик: состояние шагов выводится из реальных данных, прогресс — в `app_settings` |
 | Доступ к данным | `src/db/schema.ts`, `src/db/index.ts`, `src/db/bootstrap.ts` | Drizzle-схема, пул `pg`, идемпотентный DDL для свежих/старых БД |
 | Аутентификация | `src/lib/auth.ts` | bcrypt-хеши, JWT (`jose`) в httpOnly-cookie, `getSession()` |
 | Начальные данные | `src/lib/seed.ts` | идемпотентный сид: демо-стример, 3 гриба, 10 эффектов, история эфира |
@@ -75,18 +76,25 @@
 | Таблица | Назначение | Ключевые поля |
 | --- | --- | --- |
 | `users` | стримеры и зрители | `email`, `username`, `password_hash`, `role`, `twitch_channel` |
-| `mushrooms` | культуры SCOBY | характеристики, `stage`, `mutation`, `liquid_color`, `is_active` |
+| `mushrooms` | культуры SCOBY | характеристики, `stage`, `mutation`, `liquid_color`, `is_active`; внешность: `jar_shape`, `scoby_tone`, `eye_style`, `accessory`, `pattern`, `fizz`, `tagline` |
 | `effects` | каталог воздействий (CRUD) | `code`, `source`, `min_amount`, `cooldown_seconds`, `deltas` (jsonb), `special` |
 | `influence_events` | журнал эфира | `source`, `actor_name`, `effect_code`, `deltas`, `reaction`, `created_at` |
 | `donations` | нормализованные донаты | `external_id` (уникальный), `amount`, `currency`, `status` |
-| `app_settings` | настройки стрима (одна строка) | канал, пороги сумм, валюта, флаги релея |
-| `integration_tokens` | OAuth-токены провайдеров | `provider` (уникальный), `access_token`, `expires_at`, `last_sync_at` |
+| `app_settings` | настройки стрима (одна строка) | канал, пороги сумм, валюта, флаги релея, прогресс мастера (`setup_step`, `setup_completed_at`, `setup_overlay_done`), токен универсального вебхука |
+| `provider_apps` | OAuth-приложения провайдеров | `provider` (уникальный), `client_id`, `client_secret`, `redirect_uri` |
+| `integration_tokens` | токены провайдеров | `provider` (уникальный), `access_token`, `refresh_token`, `expires_at`, `meta` (`login`, `mode`, `scopes`), `last_sync_at` |
 
 Особенности:
 
 - `effects.deltas` и `influence_events.deltas` — `jsonb`: движок читает произвольные ключи
   (`health`, `happiness`, `fermentation`, `growth`, `sugarGrams`, `volumeMl`).
 - `mushrooms.growth` — `double precision` (плавный рост), остальные характеристики — целые.
+- Внешность гриба хранится текстовыми ключами (`JAR_SHAPES`, `SCOBY_TONES`, `EYE_STYLES`,
+  `ACCESSORIES`, `PATTERNS` в `game.ts`) и нормализуется `normalizeLook()` на входе API — мусор
+  из запросов не попадает в базу, а рендер всегда получает валидный пресет.
+- `provider_apps.client_secret` хранится в локальной базе (десктоп) или в БД деплоя; наружу
+  отдаётся только маска и флаг `hasSecret`. Для серверных установок по-прежнему работают
+  переменные окружения — `getCredentials()` смешивает источники (БД приоритетнее).
 - Удаление гриба каскадно чистит его события; ссылки на пользователя/эффект — `set null`,
   чтобы журнал не терялся.
 
@@ -122,17 +130,39 @@
 
 ## Внешние интеграции
 
-**Twitch.** `connectTwitchRelay(channel)` открывает `wss://irc-ws.chat.twitch.tv:443` под
-анонимным `justinfan…`, отвечает на `PING`, разбирает `PRIVMSG` и передаёт **только команды**
-в `applyInfluence({ source: "twitch_chat" })`. Статус — в глобальном объекте процесса
-(`relayStatus()`), чтобы переживать горячую перезагрузку модулей. Дополнительно есть EventSub-колбэк
-для продакшн-развёртываний.
+**Приложения и токены.** Оба провайдера настраиваются без `.env`:
 
-**DonationAlerts.** OAuth 2.0 authorization code: `/api/integrations/donationalerts/oauth/start`
-ставит state-cookie и уводит на `donationalerts.com/oauth/authorize`; `callback` меняет код на
-токен и сохраняет в `integration_tokens`. `POST …/sync` забирает `/api/v1/alerts/donations?page=1`
-и применяет новые алерты (дедупликация по `da-<id>`). Вебхук `/api/webhooks/donationalerts`
-работает без OAuth и принимает как «плоский» объект доната, так и Centrifugo-обёртку.
+```
+/setup или /integrations
+   │  Client ID + Secret + Redirect URI
+   ▼
+PUT /api/integrations/apps ──► provider_apps (БД) ◄── env fallback (TWITCH_*, DONATIONALERTS_*)
+   │
+   ├─ Twitch: GET /api/integrations/twitch/oauth/start → authorize → callback → refresh_token
+   │          или POST /api/integrations/twitch { token } → validate → meta {login, mode:"manual"}
+   │
+   └─ DonationAlerts: /api/integrations/donationalerts/oauth/start → callback → refresh_token
+```
+
+`getCredentials(provider)` в `src/lib/integrations/apps.ts` — единственное место, где решается,
+откуда взять ключи: сначала строка в `provider_apps`, затем переменные окружения. Секреты никогда
+не уходят в браузер: DTO содержит `clientId`, маску секрета и `hasSecret`.
+
+**Twitch.** `connectTwitchRelay(channel)` берёт токен через `getTwitchAccessToken()`: если access
+token истекает в ближайшие 5 минут, он обновляется по `refresh_token` (Twitch ротирует refresh-токен
+на каждом обновлении). С токеном релей входит как `PASS oauth:…` / `NICK <login>` и читает IRCv3
+tags — в журнал попадает `display-name`. Без токена — анонимный `justinfan…`. Если Twitch отклоняет
+токен (`Login authentication failed`), релей откатывается к анонимному режиму и пишет причину в
+`lastError`. В движок по-прежнему попадают **только команды** (`parseChat`), обычный чат не засоряет журнал.
+
+**Донаты.**
+- `syncDonationAlerts()` берёт валидный токен (`getDaAccessToken` → refresh при необходимости),
+  тянет `/api/v1/alerts/donations?page=1` и применяет новые алерты (дедупликация `da-<id>`).
+- `/api/webhooks/donationalerts` принимает официальный объект и Centrifugo-обёртку; если в настройках
+  задан `da_webhook_secret`, обязателен `x-webhook-secret` / `?secret=`.
+- `/api/webhooks/donations?token=…` — универсальный путь: `normalizeGenericDonation()` понимает
+  `name/donor/username`, `amount/sum/value`, `comment/text`, `id/external_id`; токен — случайные
+  18 байт (`grib_…`), сравнение constant-time, перегенерация — на `/integrations`.
 
 ## Десктоп-приложение
 
@@ -147,6 +177,8 @@ Electron main ──► spawn(electron, ["runtime/server.js"], ELECTRON_RUN_AS_N
 ```
 
 - Порт выбирается свободный (по умолчанию 3789), `HOSTNAME=127.0.0.1` — наружу не слушаем.
+- При первом запуске (`config.setupWizardShown !== true`) главное окно открывает `/setup`;
+  мастер доступен из трея, меню (`Ctrl+6`, `F2`) и с главной страницы сайта.
 - Конфиг — `userData/config.json` (строка подключения, порт, размеры окна).
 - Если встроенный сервер упал — диалог «Перезапустить / Настройки / Выход».
 - Сборка: `next build` (`output: "standalone"`) → `desktop:prepare` копирует рантайм в
@@ -166,15 +198,18 @@ Turbopack выносит `serverExternalPackages` (`pg`, `ws`, `bcryptjs`) в с
 - `npm run verify` — typegen, `tsc --noEmit`, ESLint, `next build`.
 - `npm run smoke` — поднимает собранный сервер (standalone) на свободном порту и проверяет:
   `/api/health`, страницы `/`, `/download`, `/mushrooms`, `/effects`, `/history`, `/integrations`,
-  `/login`, `/overlay`, бандл `/api/mushrooms/active`, применение команды чата и прозрачность
-  оверлея. Работает без браузера — только `fetch`, поэтому годится для CI.
+  `/setup`, `/login`, `/overlay`, бандл `/api/mushrooms/active`, OAuth-приложения и статус Twitch,
+  вход демо-аккаунтом, шаги мастера с токеном вебхука, сохранение внешности гриба, универсальный
+  вебхук (401 без токена → 200 с токеном), команду чата и прозрачность оверлея. Работает без
+  браузера — только `fetch`, поэтому годится для CI.
 - Автотестов бизнес-логики пока нет: движок (`src/lib/game.ts`) чистый и изоморфный —
   это первое место, куда стоит добавить unit-тесты (`node --test` или vitest).
 
 ## Куда развивать дальше
 
 - Баллы канала Twitch (PubSub/Helix) как бесплатный ресурс зрителя.
-- DonationAlerts WebSocket (Centrifugo) вместо поллинга; обновление токена по `refresh_token`.
+- DonationAlerts WebSocket (Centrifugo) вместо поллинга (refresh-токен уже реализован).
 - Хранение агрегатов (топ донатеров, история стадий) отдельными таблицами.
+- Шифрование `provider_apps.client_secret` ключом из `AUTH_SECRET` (сейчас — доверенная БД).
 - Автотесты движка и e2e на Playwright для пульта и оверлея.
 - Подпись сборок (Windows — сертификат, macOS — нотаризация) в release-workflow.
