@@ -20,5 +20,12 @@
     "electron": "^33.4.0",
     "electron-builder": "^25.1.8"
   },
-  "homepage": "https://grib.tv"
+  "homepage": "https://grib.tv",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cherdakmd/grib-tv.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cherdakmd/grib-tv/issues"
+  }
 }

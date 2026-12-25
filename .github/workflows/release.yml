@@ -22,13 +22,13 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            build: npx electron-builder --linux AppImage deb rpm --x64
+            build: npx electron-builder --linux AppImage deb rpm --x64 --publish never
           - os: windows-latest
             platform: windows
-            build: npx electron-builder --win nsis portable --x64
+            build: npx electron-builder --win nsis portable --x64 --publish never
           - os: macos-latest
             platform: macos
-            build: npx electron-builder --mac dmg --x64 --arm64
+            build: npx electron-builder --mac dmg --x64 --arm64 --publish never
 
     steps:
       - uses: actions/checkout@v4
