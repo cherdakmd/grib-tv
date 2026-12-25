@@ -461,6 +461,12 @@ export default function SetupWizard({ initial, base }: { initial: SetupSnapshot;
                 <p className="mt-1.5 text-[0.7rem] font-semibold text-tea-900/50">
                   Канал можно слушать анонимно — токен нужен только для подключения от вашего имени и повышенных лимитов.
                 </p>
+                <p className="mt-2 rounded-lg bg-amber-400/10 px-2.5 py-2 text-[0.7rem] font-bold leading-relaxed text-[#8a6208]">
+                  OAuth в Twitch требует <span className="font-mono">https://</span>, а для ПК — строго{" "}
+                  <span className="font-mono">http://localhost</span>. Адрес с{" "}
+                  <span className="font-mono">127.0.0.1</span> консоль отклонит. Скопируйте Redirect URI из карточки
+                  «Своё приложение Twitch» ниже; если redirect не проходит — подключитесь по токену, он работает без него.
+                </p>
               </div>
 
               <TwitchCard

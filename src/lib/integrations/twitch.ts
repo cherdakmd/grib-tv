@@ -234,7 +234,7 @@ export async function connectTwitchWithToken(rawToken: string): Promise<{ ok: bo
   const check = await validateTwitchToken(token);
   if (!check.ok) return { ok: false, error: check.error };
 
-  const missing = TWITCH_SCOPES.filter((s) => !(check.scopes ?? []).includes(s) && s !== "moderator:read:chatters" && s !== "user:read:chat");
+  const missing = TWITCH_SCOPES.filter((s) => !(check.scopes ?? []).includes(s));
   if (missing.length) {
     return {
       ok: false,

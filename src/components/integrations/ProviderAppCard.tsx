@@ -79,6 +79,13 @@ export default function ProviderAppCard({
   };
 
   const configured = Boolean(clientId && (clientSecret || app.hasSecret));
+  const currentOrigin = (() => {
+    try {
+      return new URL(redirectUri || app.redirectUri).origin;
+    } catch {
+      return "http://localhost:3789";
+    }
+  })();
 
   return (
     <div className={cn("rounded-2xl border bg-white/75 p-4", app.configured ? "border-leaf/30" : "border-tea-700/12")}>
@@ -129,6 +136,15 @@ export default function ProviderAppCard({
           <CopyButton text={redirectUri || app.redirectUri}>Redirect URI</CopyButton>
         </div>
       </div>
+
+      {app.provider === "twitch" && !/^https:\/\/|^http:\/\/localhost(?::\d+)?\//.test(redirectUri || app.redirectUri) && (
+        <p className="mt-2 rounded-lg bg-amber-400/10 px-2.5 py-2 text-[0.7rem] font-bold leading-relaxed text-[#8a6208]">
+          Twitch принимает только <span className="font-mono">https://</span>, а для локального ПК — строго{" "}
+          <span className="font-mono">http://localhost</span>. Адрес со <span className="font-mono">127.0.0.1</span> консоль
+          отклонит: откройте пульт по <span className="font-mono">{currentOrigin}</span> (в приложении это уже так) и
+          скопируйте адрес заново.
+        </p>
+      )}
 
       {!compact && (
         <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.68rem] font-semibold text-tea-900/45">

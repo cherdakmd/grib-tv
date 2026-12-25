@@ -241,6 +241,14 @@ async function switchToEmbedded() {
   }
 }
 
+// Chromium may resolve `localhost` to ::1 while the server listens on 127.0.0.1.
+// Pin the name to IPv4 so the localhost origin always reaches the embedded server.
+try {
+  app.commandLine.appendSwitch("host-resolver-rules", "MAP localhost 127.0.0.1");
+} catch {
+  /* older Electron builds ignore unknown switches */
+}
+
 async function startServer(dbUrl) {
   const dir = resolveServerDir();
   if (!dir) {
@@ -249,7 +257,10 @@ async function startServer(dbUrl) {
 
   const wanted = Number(readConfig().port) || DEFAULT_PORT;
   serverPort = await freePort(wanted);
-  serverOrigin = `http://127.0.0.1:${serverPort}`;
+  // Always talk to the embedded server as `localhost`, never 127.0.0.1:
+  // Twitch OAuth only accepts HTTPS or exactly `http://localhost` as a redirect,
+  // so the origin (and the redirect URI we show) must be localhost.
+  serverOrigin = `http://localhost:${serverPort}`;
   serverLog = [];
 
   serverProcess = spawn(process.execPath, [path.join(dir, "server.js")], {

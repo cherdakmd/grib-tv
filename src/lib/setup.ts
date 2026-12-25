@@ -5,6 +5,7 @@ import { ensureSeed } from "./seed";
 import { getSettingsRow } from "./server";
 import { twitchStatus, type TwitchStatus } from "./integrations/twitch";
 import { daStatus, type DaStatus } from "./donationalerts";
+import { normalizeOrigin } from "./integrations/apps";
 import { getDonationWebhookToken } from "./integrations/donations";
 import { relayStatus, type RelayStatus } from "./twitch-relay";
 import type { SessionUser } from "./auth";
@@ -52,7 +53,7 @@ export type SetupSnapshot = {
 };
 
 export function resolveOrigin(origin?: string): string {
-  return (origin ?? process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  return normalizeOrigin(origin ?? process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 
 export async function getSetupStatus(session: SessionUser | null, origin?: string): Promise<SetupStatus> {

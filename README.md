@@ -45,12 +45,12 @@
 
 | Платформа | Файл | Что это |
 | --- | --- | --- |
-| **Linux** | `GribTV-1.2.0-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
-| **Debian / Ubuntu / Mint** | `GribTV-1.2.0-linux-x64.deb` | `sudo apt install ./GribTV-1.2.0-linux-x64.deb` |
+| **Linux** | `GribTV-1.2.1-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
+| **Debian / Ubuntu / Mint** | `GribTV-1.2.1-linux-x64.deb` | `sudo apt install ./GribTV-1.2.1-linux-x64.deb` |
 | **Fedora / RHEL / openSUSE** | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен) |
 | **Windows 10/11 (установщик)** | `GribTV-Setup-1.2.0-win-x64.exe` | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
 | **Windows 10/11 (portable)** | `GribTV-Portable-1.2.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
-| **macOS (Intel / Apple Silicon)** | `GribTV-1.2.0-macos-x64.dmg` / `GribTV-1.2.0-macos-arm64.dmg` | Сборка без нотаризации: правый клик по приложению → «Открыть» |
+| **macOS (Intel / Apple Silicon)** | `GribTV-1.2.1-macos-x64.dmg` / `GribTV-1.2.1-macos-arm64.dmg` | Сборка без нотаризации: правый клик по приложению → «Открыть» |
 
 ### Установка на Windows 10/11
 
@@ -68,23 +68,23 @@
 
 ```bash
 # 1. AppImage — самый простой путь
-chmod +x GribTV-1.2.0-linux-x64.AppImage
-./GribTV-1.2.0-linux-x64.AppImage
+chmod +x GribTV-1.2.1-linux-x64.AppImage
+./GribTV-1.2.1-linux-x64.AppImage
 # если ругается на FUSE (Ubuntu 22.04+):
 sudo apt install libfuse2t64 || sudo apt install libfuse2
 # либо запуск без FUSE:
-./GribTV-1.2.0-linux-x64.AppImage --appimage-extract-and-run
+./GribTV-1.2.1-linux-x64.AppImage --appimage-extract-and-run
 
 # 2. Debian / Ubuntu / Mint
-sudo apt install ./GribTV-1.2.0-linux-x64.deb
+sudo apt install ./GribTV-1.2.1-linux-x64.deb
 grib-tv-desktop            # или «Гриб.TV» в меню приложений
 
 # 3. Fedora / RHEL / openSUSE
-sudo dnf install ./GribTV-1.2.0-linux-x64.rpm
+sudo dnf install ./GribTV-1.2.1-linux-x64.rpm
 ```
 
 Пакеты создают ярлык в меню приложений (категория AudioVideo) и иконку 🫧.
-Приложение поднимает локальный сервер на `http://127.0.0.1:3789`, живёт в системном трее
+Приложение поднимает локальный сервер на `http://localhost:3789`, живёт в системном трее
 и работает без интернета — шрифты и ассеты упакованы внутрь.
 
 Если в системе не запускается GUI-приложение (минимальный сервер без X11/Wayland), сервер
@@ -111,7 +111,7 @@ git tag v1.0.0 && git push origin v1.0.0
   сборка AppImage + deb + rpm, NSIS + portable, DMG и прикрепление файлов к GitHub Release.
 
 Ссылка на скачивание: `https://github.com/cherdakmd/grib-tv/releases/latest`.
-Текущий релиз — **v1.2.0** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
+Текущий релиз — **v1.2.1** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
 
 Как пересобрать и опубликовать:
 
@@ -258,8 +258,12 @@ Linux — AppImage, deb и rpm, macOS — DMG (см. `desktop/electron-builder.y
    проверяется через `id.twitch.tv/oauth2/validate`, релей работает от вашего имени (IRCv3 tags дают
    корректные display-name), а статус показывает аккаунт.
 3. **Своё приложение (OAuth).** Создайте приложение в [консоли Twitch](https://dev.twitch.tv/console/apps),
-   укажите Redirect URI из карточки, вставьте Client ID и Secret прямо на странице — кнопка
+   скопируйте Redirect URI из карточки, вставьте Client ID и Secret прямо на странице — кнопка
    «Подключить Twitch по OAuth» завершит поток, refresh-токен будет обновляться автоматически.
+   Twitch принимает только `https://` (для деплоя) или строго `http://localhost` (для ПК) — адрес с
+   `127.0.0.1` консоль отклоняет с ошибкой «URL-адреса должны использовать протокол HTTPS». Поэтому
+   десктоп-приложение и пульт открываются на `http://localhost:3789`, а интерфейс всегда показывает
+   redirect с `localhost`.
 
 Дополнительно работает EventSub-колбэк `POST /api/integrations/twitch/event`
 (отвечает на `webhook_callback_verification` и принимает `channel.chat.message`).

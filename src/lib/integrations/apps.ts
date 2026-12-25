@@ -42,11 +42,13 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
     envClientId: "TWITCH_CLIENT_ID",
     envClientSecret: "TWITCH_CLIENT_SECRET",
     envRedirect: "TWITCH_REDIRECT_URI",
-    scopes: ["chat:read", "chat:edit", "user:read:chat", "moderator:read:chatters"],
+    // IRC-релею достаточно этих двух прав; лишние скоупы только пугают при согласии.
+    scopes: ["chat:read", "chat:edit"],
     hints: [
       "Откройте консоль разработчика и нажмите «Register Your Application».",
-      "OAuth Redirect URL — адрес ниже, скопируйте его целиком.",
-      "Category: Website integration / Chat Bot. Сохраните Client ID и New Secret.",
+      "OAuth Redirect URL — адрес ниже. Twitch принимает только HTTPS, а для локального ПК — строго http://localhost (адрес 127.0.0.1 консоль отклоняет).",
+      "Category — любая (Application Integration / Chat Bot), тип клиента — «Конфиденциально». Нажмите «Добавить», затем «Создать».",
+      "Скопируйте Client ID и New Secret сюда. Альтернатива без redirect — кнопка «Вставить токен» в карточке чата.",
     ],
   },
   donationalerts: {
@@ -73,6 +75,16 @@ export function isProviderId(value: unknown): value is ProviderId {
   return value === "twitch" || value === "donationalerts";
 }
 
+// Twitch (and some other providers) reject loopback redirects on 127.0.0.1:
+// the console only allows HTTPS or exactly `http://localhost`. The desktop app
+// therefore talks to the same server as `localhost`, and any origin we build or
+// display goes through this normalizer so the registered URI always matches.
+const LOOPBACK = /^(https?:\/\/)(127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/]|$)/i;
+
+export function normalizeOrigin(value: string): string {
+  return String(value ?? "").trim().replace(LOOPBACK, (_m, proto: string) => `${proto}localhost`);
+}
+
 /** Absolute origin of the current request (proxy-aware). */
 export function requestOrigin(req: Request): string {
   const h = req.headers;
@@ -80,13 +92,13 @@ export function requestOrigin(req: Request): string {
   const proto =
     h.get("x-forwarded-proto") ??
     (host && (host.startsWith("localhost") || host.startsWith("127.") || host.startsWith("[::1]")) ? "http" : "https");
-  if (host) return `${proto}://${host}`;
-  return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  if (host) return normalizeOrigin(`${proto}://${host}`);
+  return normalizeOrigin(process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 
 /** Public origin used for redirects when no request is at hand. */
 export function appOrigin(origin?: string): string {
-  return (origin ?? process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  return normalizeOrigin(origin ?? process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 
 export function defaultRedirectUri(provider: ProviderId, origin?: string): string {
@@ -126,7 +138,7 @@ export async function getCredentials(provider: ProviderId, origin?: string): Pro
 
   const clientId = dbId || envId;
   const clientSecret = dbSecret || envSecret;
-  const redirectUri = dbRedirect || envRedirect || defaultRedirectUri(provider, origin);
+  const redirectUri = normalizeOrigin(dbRedirect || envRedirect || defaultRedirectUri(provider, origin));
 
   let source: Credentials["source"] = "none";
   if (dbId && dbSecret) source = "db";

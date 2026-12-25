@@ -176,7 +176,9 @@ Electron main ──► spawn(electron, ["runtime/server.js"], ELECTRON_RUN_AS_N
       └─ preload.cjs ── window.gribDesktop (версия, info, copyObsUrl, openOverlayPreview…)
 ```
 
-- Порт выбирается свободный (по умолчанию 3789), `HOSTNAME=127.0.0.1` — наружу не слушаем.
+- Порт выбирается свободный (по умолчанию 3789), `HOSTNAME=127.0.0.1` — наружу не слушаем, но окно
+  и все ссылки используют `http://localhost:<порт>`: Twitch OAuth принимает HTTP-redirect только для
+  `localhost`, а `127.0.0.1` консоль отклоняет. Chromium пинится к IPv4 через `host-resolver-rules`.
 - При первом запуске (`config.setupWizardShown !== true`) главное окно открывает `/setup`;
   мастер доступен из трея, меню (`Ctrl+6`, `F2`) и с главной страницы сайта.
 - Конфиг — `userData/config.json` (строка подключения, порт, размеры окна).
