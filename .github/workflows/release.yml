@@ -16,6 +16,9 @@ jobs:
   build:
     name: Сборка — ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
+    # macOS arm64-раннеры периодически не выделяются («capacity constraints»).
+    # Не блокируем релиз Windows/Linux из-за очереди: DMG досоздаётся повтором.
+    continue-on-error: ${{ matrix.platform == 'macos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,9 +29,9 @@ jobs:
           - os: windows-latest
             platform: windows
             build: npx electron-builder --win nsis portable --x64 --publish never
-          # macos-latest сейчас указывает на macOS 26 (arm64) и часто стоит в
-          # очереди без раннера — берём стабильный macos-15 (arm64).
-          - os: macos-15
+          # Intel-раннер: arm64-образы (macos-latest/macos-15) стоят в очереди
+          # без раннера. electron-builder кросс-собирает x64+arm64 DMG и здесь.
+          - os: macos-15-intel
             platform: macos
             build: npx electron-builder --mac dmg --x64 --arm64 --publish never
 
