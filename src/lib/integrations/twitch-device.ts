@@ -8,7 +8,7 @@ import { persistTwitchToken, TWITCH_SCOPES } from "./twitch";
 // twitch.tv/activate. No redirect URI, no localhost/https gymnastics: this is
 // the flow Twitch designed for devices and desktop apps.
 //
-// Requirements on the Twitch side: an app of client type **Public** — only its
+// Requirements on the Twitch side: any client type (Public or Confidential) — its
 // Client ID is needed, the secret is not used here.
 //
 // The device_code never leaves the server: the browser only receives a session
@@ -105,7 +105,7 @@ export async function startTwitchDeviceFlow(): Promise<DeviceStartResult> {
   if (!res.ok || !json.device_code || !json.user_code) {
     const raw = json.message ?? json.error_description ?? json.error ?? `HTTP ${res.status}`;
     const hint = /public|client type/i.test(raw)
-      ? " Смените Client Type приложения на «Public» в консоли Twitch — подключение по коду работает только с публичным клиентом."
+      ? " Проверьте Client ID и права приложения в консоли Twitch. Если тип клиента «Confidential» — это допустимо для кода; секрет в этом потоке не нужен."
       : "";
     return { ok: false, error: `Twitch не выдал код: ${raw}.${hint}` };
   }
@@ -233,4 +233,4 @@ export async function pollTwitchDeviceFlow(id: string): Promise<DevicePollResult
 }
 
 export const DEVICE_FLOW_HELP =
-  "Подключение по коду не использует redirect URI: приложение показывает код, вы вводите его на twitch.tv/activate. В консоли Twitch приложение должно быть типа Public — из ключей нужен только Client ID.";
+  "Подключение по коду не использует redirect URI: приложение показывает код, вы вводите его на twitch.tv/activate. Подходит приложение любого типа (Public или Confidential) — из ключей нужен только Client ID.";

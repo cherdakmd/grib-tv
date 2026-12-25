@@ -409,6 +409,15 @@ try {
   });
   check("POST /api/backup без подтверждения → 400", restoreBad.status === 400, `HTTP ${restoreBad.status}`);
 
+  // 4k. донаты: статус интеграции и живая автосинхронизация
+  const daRes = await fetch(`${base}/api/integrations/donationalerts`);
+  const daBody = await daRes.json().catch(() => ({}));
+  check(
+    "GET /api/integrations/donationalerts → статус + автосинхронизация",
+    daRes.status === 200 && typeof daBody?.autoSync?.enabled === "boolean" && daBody?.donationalerts?.connected === false,
+    `autoSync.enabled=${daBody?.autoSync?.enabled}`,
+  );
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

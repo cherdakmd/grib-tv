@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { effects, mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { listGoals } from "@/lib/goals";
+import { ensureDonationPoller } from "@/lib/donation-poller";
 import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { ensureSeed } from "@/lib/seed";
 import {
@@ -29,6 +30,8 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   await ensureSeed();
+  // Живые донаты: пока пульт или оверлей опрашивает бандл, тикер уже работает.
+  ensureDonationPoller();
 
   if (id === "active") {
     const m = await getActiveMushroomRow();

@@ -16,6 +16,7 @@ import BackupCard from "@/components/BackupCard";
 import { CopyButton } from "@/components/controls";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { daStatus } from "@/lib/donationalerts";
+import { donationPollerState, ensureDonationPoller } from "@/lib/donation-poller";
 import { twitchStatus } from "@/lib/integrations/twitch";
 import { getDonationWebhookToken } from "@/lib/integrations/donations";
 import { normalizeOrigin } from "@/lib/integrations/apps";
@@ -64,6 +65,7 @@ export default async function IntegrationsPage({
   searchParams: Promise<{ da?: string; tw?: string }>;
 }) {
   await ensureSeed();
+  ensureDonationPoller();
   const session = await getSession();
   const { getSettingsRow } = await import("@/lib/server");
   const settings = await getSettingsRow();
@@ -75,6 +77,7 @@ export default async function IntegrationsPage({
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
   const base = normalizeOrigin(`${proto}://${host}`);
 
+  const daAuto = donationPollerState();
   const [twitch, da, setup, webhookToken] = await Promise.all([
     twitchStatus(base),
     daStatus(base),
@@ -194,6 +197,7 @@ export default async function IntegrationsPage({
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <DonationsCard
             status={da}
+            auto={daAuto}
             app={da.app}
             authed={Boolean(session)}
             webhook={webhook}

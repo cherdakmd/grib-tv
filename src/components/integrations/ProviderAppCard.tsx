@@ -188,7 +188,7 @@ export default function ProviderAppCard({
               />
               {app.provider === "twitch" && (
                 <p className="mt-1 text-[0.66rem] font-semibold leading-snug text-tea-900/50">
-                  Для подключения по коду секрет не нужен: создайте приложение с Client Type <b>Public</b>, сохраните
+                  Для подключения по коду секрет не нужен: подойдёт приложение любого типа (<b>Public</b> и <b>Confidential</b>), сохраните
                   только Client ID и нажмите «Подключить по коду». Secret понадобится лишь для OAuth с redirect URI.
                 </p>
               )}

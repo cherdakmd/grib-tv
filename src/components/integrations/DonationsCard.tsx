@@ -8,10 +8,14 @@ import { CopyButton } from "@/components/controls";
 import WebhookTester from "@/components/WebhookTester";
 import { DonationAlertsMark } from "@/components/BrandIcons";
 import type { DaStatus } from "@/lib/donationalerts";
+import type { DonationPollerState } from "@/lib/donation-poller";
 import type { ProviderAppView } from "@/lib/integrations/apps";
+
+const AUTO_OFF: DonationPollerState = { enabled: false, lastRun: null, lastApplied: 0, lastError: null };
 
 export default function DonationsCard({
   status: initialStatus,
+  auto = AUTO_OFF,
   app,
   authed,
   webhook: initialWebhook,
@@ -19,6 +23,7 @@ export default function DonationsCard({
   nextPath = "/integrations",
 }: {
   status: DaStatus;
+  auto?: DonationPollerState;
   app: ProviderAppView;
   authed: boolean;
   webhook: { url: string; token: string } | null;
@@ -173,6 +178,22 @@ export default function DonationsCard({
       {status.connected && (
         <p className="mt-2 flex items-center gap-1.5 text-[0.72rem] font-bold text-leaf">
           <Check size={14} /> Доступ к API донатов подтверждён. Токен обновляется автоматически.
+        </p>
+      )}
+
+      {status.connected && auto.enabled && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.72rem] font-semibold text-tea-900/60">
+          <RefreshCw size={12} className={auto.lastError ? "text-berry" : "text-tea-600"} />
+          {auto.lastError ? (
+            <span className="text-berry">Автосинхронизация: {auto.lastError}</span>
+          ) : auto.lastRun ? (
+            <>
+              Автосинхронизация включена — опрос каждые 30 секунд, последний {timeAgo(auto.lastRun)}
+              {auto.lastApplied > 0 ? ` (+${auto.lastApplied} донатов)` : ""}.
+            </>
+          ) : (
+            <>Автосинхронизация включена — опрос каждые 30 секунд, ждём первый ответ DonationAlerts.</>
+          )}
         </p>
       )}
 
