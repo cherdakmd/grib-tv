@@ -328,3 +328,55 @@ export async function syncDonationAlerts(): Promise<SyncResult> {
 
   return { ok: true, fetched: donations.length, applied, duplicates, skipped };
 }
+
+// ---------------------------------------------------------------------------
+// peekDonationAlerts — «а видит ли вообще API мои донаты?».
+// Ничего не применяет: только последняя страница алертов для диагностики.
+// ---------------------------------------------------------------------------
+export type DaPeek = {
+  ok: boolean;
+  error?: string;
+  count: number;
+  newest: { amount: number; currency: string; username: string | null; createdAt: string | null } | null;
+};
+
+export async function peekDonationAlerts(): Promise<DaPeek> {
+  const auth = await getDaAccessToken();
+  if (!auth) {
+    return { ok: false, error: "DonationAlerts не подключён — авторизуйтесь через OAuth.", count: 0, newest: null };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/alerts/donations?page=1`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (res.status === 401) {
+      return { ok: false, error: "Токен DonationAlerts истёк — переподключите интеграцию.", count: 0, newest: null };
+    }
+    if (!res.ok) {
+      return { ok: false, error: `DonationAlerts API ответил HTTP ${res.status}`, count: 0, newest: null };
+    }
+    const json = (await res.json()) as { data?: DaDonation[] } | DaDonation[];
+    const list = Array.isArray(json) ? json : (json.data ?? []);
+    const first = list[0];
+    return {
+      ok: true,
+      count: list.length,
+      newest: first
+        ? {
+            amount: Number(first.amount ?? 0),
+            currency: String(first.currency ?? "RUB"),
+            username: first.username ?? first.name ?? null,
+            createdAt: first.created_at ?? null,
+          }
+        : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Нет связи с donationalerts.com",
+      count: 0,
+      newest: null,
+    };
+  }
+}

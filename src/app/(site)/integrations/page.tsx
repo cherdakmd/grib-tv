@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, DatabaseBackup, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Webhook } from "lucide-react";
+import { ArrowLeft, DatabaseBackup, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Stethoscope, Webhook } from "lucide-react";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { toSettingsDTO } from "@/lib/server";
@@ -13,10 +13,12 @@ import TwitchCard from "@/components/integrations/TwitchCard";
 import DonationsCard from "@/components/integrations/DonationsCard";
 import ChannelRewardsCard from "@/components/integrations/ChannelRewardsCard";
 import BackupCard from "@/components/BackupCard";
+import ConnectionDoctor from "@/components/ConnectionDoctor";
 import { CopyButton } from "@/components/controls";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { daStatus } from "@/lib/donationalerts";
 import { donationPollerState, ensureDonationPoller } from "@/lib/donation-poller";
+import { ensureRewardPoller } from "@/lib/reward-poller";
 import { twitchStatus } from "@/lib/integrations/twitch";
 import { getDonationWebhookToken } from "@/lib/integrations/donations";
 import { normalizeOrigin } from "@/lib/integrations/apps";
@@ -66,6 +68,7 @@ export default async function IntegrationsPage({
 }) {
   await ensureSeed();
   ensureDonationPoller();
+  ensureRewardPoller();
   const session = await getSession();
   const { getSettingsRow } = await import("@/lib/server");
   const settings = await getSettingsRow();
@@ -239,6 +242,22 @@ export default async function IntegrationsPage({
             </div>
             <WebhookTester kind="twitch" endpoint="/api/integrations/twitch/event" />
           </div>
+        </div>
+      </section>
+
+      {/* -------------------------------- DOCTOR ---------------------------------- */}
+      <section id="doctor" className="mt-10 scroll-mt-24">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-leaf/80 to-tea-600 text-white">
+            <Stethoscope size={19} />
+          </span>
+          <div>
+            <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Диагностика</p>
+            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Дошло ли до гриба?</h2>
+          </div>
+        </div>
+        <div className="mt-4">
+          <ConnectionDoctor authed={Boolean(session)} />
         </div>
       </section>
 

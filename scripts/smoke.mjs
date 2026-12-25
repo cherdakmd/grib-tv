@@ -418,6 +418,21 @@ try {
     `autoSync.enabled=${daBody?.autoSync?.enabled}`,
   );
 
+  // 4l. диагностика подключений: под сессией отдаёт полный отчёт
+  const diagNoAuth = await fetch(`${base}/api/diagnostics`);
+  check("GET /api/diagnostics без сессии → 401", diagNoAuth.status === 401, `HTTP ${diagNoAuth.status}`);
+
+  const diagRes = await fetch(`${base}/api/diagnostics`, { headers: { cookie } });
+  const diag = await diagRes.json().catch(() => ({}));
+  check(
+    "GET /api/diagnostics → отчёт по цепочке",
+    diagRes.status === 200 &&
+      Array.isArray(diag?.checks) &&
+      diag.checks.length >= 8 &&
+      diag.checks.every((c) => ["ok", "warn", "fail"].includes(c.level)),
+    `${diag?.checks?.length ?? 0} проверок, ok=${diag?.ok}`,
+  );
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

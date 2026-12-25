@@ -4,6 +4,7 @@ import { effects, mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { listGoals } from "@/lib/goals";
 import { ensureDonationPoller } from "@/lib/donation-poller";
+import { ensureRewardPoller } from "@/lib/reward-poller";
 import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { ensureSeed } from "@/lib/seed";
 import {
@@ -32,6 +33,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   await ensureSeed();
   // Живые донаты: пока пульт или оверлей опрашивает бандл, тикер уже работает.
   ensureDonationPoller();
+  ensureRewardPoller();
 
   if (id === "active") {
     const m = await getActiveMushroomRow();
