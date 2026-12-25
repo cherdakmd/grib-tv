@@ -46,7 +46,7 @@
 | --- | --- | --- |
 | **Linux** | `GribTV-1.0.0-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
 | **Debian / Ubuntu / Mint** | `GribTV-1.0.0-linux-x64.deb` | `sudo apt install ./GribTV-1.0.0-linux-x64.deb` |
-| **Fedora / RHEL / openSUSE** | `GribTV-1.0.0-linux-x64.rpm` | `sudo dnf install ./GribTV-1.0.0-linux-x64.rpm` |
+| **Fedora / RHEL / openSUSE** | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен) |
 | Windows 10/11 | `GribTV-Portable-1.0.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
 | macOS | — | DMG собирается только на macOS: `npm run dist:mac` |
 | Windows (NSIS) | — | Установщик с ярлыками: `npm run dist:win:nsis` (надёжнее на Windows) |
