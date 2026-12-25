@@ -50,8 +50,20 @@ const AUDIENCE = [
   },
 ];
 
+// Цель донатов и топ живут в БД, поэтому страница рендерится на запрос,
+// а не на этапе build (в CI базы может не быть вовсе).
+export const dynamic = "force-dynamic";
+
+async function loadStats() {
+  try {
+    return await donationStats(await getSettingsRow());
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const stats = await donationStats(await getSettingsRow()).catch(() => null);
+  const stats = await loadStats();
   return (
     <>
       {/* ============================================================= HERO */}
