@@ -156,7 +156,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS "effects_code_uq" ON "effects" USING btree ("c
 CREATE UNIQUE INDEX IF NOT EXISTS "integration_tokens_provider_uq" ON "integration_tokens" USING btree ("provider");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "users_email_uq" ON "users" USING btree ("email");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "users_username_uq" ON "users" USING btree ("username");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "provider_apps_provider_uq" ON "provider_apps" USING btree ("provider");`;
+CREATE UNIQUE INDEX IF NOT EXISTS "provider_apps_provider_uq" ON "provider_apps" USING btree ("provider");
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "channel_rewards" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"effect_code" text NOT NULL,
+	"twitch_reward_id" text DEFAULT '' NOT NULL,
+	"title" text NOT NULL,
+	"cost" integer DEFAULT 100 NOT NULL,
+	"enabled" boolean DEFAULT true NOT NULL,
+	"managed" boolean DEFAULT true NOT NULL,
+	"last_synced_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "channel_rewards_effect_uq" ON "channel_rewards" USING btree ("effect_code");`;
 
 const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,
@@ -172,6 +187,17 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "accessory" text DEFAULT 'none' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "pattern" text DEFAULT 'plain' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "fizz" integer DEFAULT 5 NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "toxicity" integer DEFAULT 0 NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "last_care_at" timestamp with time zone DEFAULT now() NOT NULL;`,
+  `ALTER TABLE "effects" ADD COLUMN IF NOT EXISTS "global_cooldown_seconds" integer DEFAULT 0 NOT NULL;`,
+  `ALTER TABLE "influence_events" ADD COLUMN IF NOT EXISTS "external_id" text;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "influence_events_external_uq" ON "influence_events" USING btree ("external_id");`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "chat_rate_limit" integer DEFAULT 6 NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_amount" integer DEFAULT 0 NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_title" text DEFAULT '' NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_started_at" timestamp with time zone DEFAULT now() NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "channel_rewards_enabled" boolean DEFAULT false NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "channel_rewards_last_sync_at" timestamp with time zone;`,
 ];
 
 let bootstrapped: Promise<void> | null = null;

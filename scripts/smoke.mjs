@@ -185,6 +185,53 @@ try {
     action?.event?.effectCode ?? `HTTP ${actionRes.status}`,
   );
 
+  // 4a. токсичность, настроение и статистика донатов в бандле
+  check(
+    "бандл → токсичность, настроение и цель донатов",
+    typeof bundle?.mushroom?.toxicity === "number" &&
+      typeof bundle?.mushroom?.mood === "string" &&
+      typeof bundle?.stats?.goal?.target === "number" &&
+      Array.isArray(bundle?.stats?.topDonors),
+    `toxicity=${bundle?.mushroom?.toxicity}, mood=${bundle?.mushroom?.mood}`,
+  );
+
+  // 4a2. забота снимает токсичность (!помыть) и отдаёт динамический !help
+  const washRes = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!помыть" }),
+  });
+  const wash = await washRes.json().catch(() => ({}));
+  check(
+    "POST !помыть → deltas.toxicity < 0",
+    washRes.status === 200 && Number(wash?.event?.deltas?.toxicity) < 0,
+    wash?.event?.effectCode ?? `HTTP ${washRes.status}`,
+  );
+
+  const washAgain = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!помыть" }),
+  });
+  const washAgainBody = await washAgain.json().catch(() => ({}));
+  check(
+    "повторный !помыть → 429 с retryAfter",
+    washAgain.status === 429 && washAgainBody?.error === "cooldown" && Number(washAgainBody?.retryAfter) > 0,
+    `HTTP ${washAgain.status} retryAfter=${washAgainBody?.retryAfter}`,
+  );
+
+  const cdRes = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!кд" }),
+  });
+  const cd = await cdRes.json().catch(() => ({}));
+  check(
+    "POST !кд → список кулдаунов",
+    cdRes.status === 200 && cd?.command === "cooldowns" && String(cd?.reaction ?? "").toLowerCase().includes("кулдаун"),
+    `HTTP ${cdRes.status}`,
+  );
+
   // 4b. OAuth-приложения и статус Twitch (credentials можно задать прямо в UI)
   const appsRes = await fetch(`${base}/api/integrations/apps`);
   const apps = await appsRes.json().catch(() => ({}));
@@ -255,6 +302,35 @@ try {
       "POST /api/webhooks/donations?token=… → донат",
       donationRes.status === 200 && Boolean(donation?.event?.effectCode),
       donation?.event?.effectCode ?? `HTTP ${donationRes.status}`,
+    );
+  }
+
+  // 4f. награды за баллы канала: статус + пресеты (без Twitch — понятная ошибка)
+  const rewardsRes = await fetch(`${base}/api/channel-rewards`);
+  const rewards = await rewardsRes.json().catch(() => ({}));
+  check(
+    "GET /api/channel-rewards → статус и пресеты",
+    rewardsRes.status === 200 && Array.isArray(rewards?.rewards) && (rewards?.presets?.length ?? 0) >= 4 && rewards?.connected === false,
+    `canManage=${rewards?.canManage}, presets=${rewards?.presets?.length ?? 0}`,
+  );
+
+  // 4g. цель донатов: сохранение в настройках и прогресс в статистике
+  if (cookie) {
+    const goalRes = await fetch(`${base}/api/integrations/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ donationGoalAmount: 1000, donationGoalTitle: "smoke goal", chatRateLimit: 12 }),
+    });
+    const goalBody = await goalRes.json().catch(() => ({}));
+    const freshRes = await fetch(`${base}/api/mushrooms/active`);
+    const fresh = await freshRes.json().catch(() => ({}));
+    check(
+      "PATCH settings → цель донатов и антиспам",
+      goalRes.status === 200 &&
+        goalBody?.settings?.donationGoalAmount === 1000 &&
+        goalBody?.settings?.chatRateLimit === 12 &&
+        fresh?.stats?.goal?.target === 1000,
+      `target=${fresh?.stats?.goal?.target}`,
     );
   }
 

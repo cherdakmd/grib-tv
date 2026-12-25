@@ -11,6 +11,7 @@ import ObsSources from "@/components/ObsSources";
 import ProviderAppCard from "@/components/integrations/ProviderAppCard";
 import TwitchCard from "@/components/integrations/TwitchCard";
 import DonationsCard from "@/components/integrations/DonationsCard";
+import ChannelRewardsCard from "@/components/integrations/ChannelRewardsCard";
 import { CopyButton } from "@/components/controls";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { daStatus } from "@/lib/donationalerts";
@@ -165,6 +166,9 @@ export default async function IntegrationsPage({
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <TwitchCard status={twitch} relay={relay} app={twitch.app} authed={Boolean(session)} />
           <ProviderAppCard app={twitch.app} authed={Boolean(session)} />
+        </div>
+        <div className="mt-4" id="rewards">
+          <ChannelRewardsCard authed={Boolean(session)} />
         </div>
       </section>
 

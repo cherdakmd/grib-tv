@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { ensureSeed } from "@/lib/seed";
 import {
+  donationStats,
   apiError,
   getActiveMushroomRow,
   getSettingsRow,
@@ -37,11 +38,13 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       db.select().from(effects).orderBy(effects.sortOrder),
       getSettingsRow(),
     ]);
+    const stats = await donationStats(settings);
     return json({
       mushroom: toMushroomDTO(m),
       events: eventRows.map(toEventDTO),
       effects: effectRows.map(toEffectDTO),
       settings: toSettingsDTO(settings),
+      stats,
     });
   }
 

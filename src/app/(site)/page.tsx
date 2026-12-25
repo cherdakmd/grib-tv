@@ -11,11 +11,14 @@ import {
   Users,
 } from "lucide-react";
 import Simulator from "@/components/Simulator";
+import DonationGoalCard from "@/components/DonationGoalCard";
 import SetupBanner from "@/components/SetupBanner";
 import Reveal from "@/components/Reveal";
 import EffectIcon from "@/components/EffectIcon";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { DEFAULT_EFFECTS, formatAmount } from "@/lib/game";
+import { getSettingsRow } from "@/lib/server";
+import { donationStats } from "@/lib/donations-stats";
 
 const AUDIENCE = [
   {
@@ -24,7 +27,7 @@ const AUDIENCE = [
     chip: "text-twitch bg-twitch/12 ring-twitch/25",
     title: "Зрителям Twitch",
     text: "Пиши команды в чат или жми кнопки в пульте: гриб отвечает репликами, меняет настроение и растёт. Кулдауны не дают заспамить банку.",
-    points: ["!чай · !сахар · !гладить", "!поговорить · !спой · !трясти", "Мгновенная реакция и пузырьки"],
+    points: ["!чай · !сахар · !гладить", "!помыть · !помириться · !кд", "Мгновенная реакция и пузырьки"],
     cta: { href: "#sim", label: "Поиграть в пульте" },
   },
   {
@@ -33,7 +36,7 @@ const AUDIENCE = [
     chip: "text-donate-deep bg-donate/10 ring-donate/25",
     title: "Донатерам DonationAlerts",
     text: "Сумма доната выбирает эффект: от тёплой поддержки до мифической мутации с сменой окраски. Команда !имя в сообщении переименует гриб.",
-    points: ["от 1 ₽ — донат-поддержка", "100 / 300 ₽ — подачи для SCOBY", "от 1000 ₽ — мифическая мутация"],
+    points: ["от 1 ₽ — донат-поддержка", "100 / 300 / 500 ₽ — подачи и пир-комбо", "от 700 ₽ — реанимация, от 1000 ₽ — мутация"],
     cta: { href: "#sim", label: "Отправить донат" },
   },
   {
@@ -47,7 +50,8 @@ const AUDIENCE = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const stats = await donationStats(await getSettingsRow()).catch(() => null);
   return (
     <>
       {/* ============================================================= HERO */}
@@ -90,7 +94,7 @@ export default function HomePage() {
 
           <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { icon: <Sparkles size={16} />, value: "10", label: "эффектов влияния" },
+              { icon: <Sparkles size={16} />, value: "15", label: "эффектов влияния" },
               { icon: <ChartNoAxesColumnIncreasing size={16} />, value: "5", label: "стадий эволюции" },
               { icon: <Radio size={16} />, value: "4 c", label: "опрос эфира" },
               { icon: <Database size={16} />, value: "SQL", label: "хранение событий" },
@@ -111,6 +115,25 @@ export default function HomePage() {
 
       {/* ========================================================= SIMULATOR */}
       <Simulator />
+
+      {/* ================================================= DONATION GOAL / TOPS */}
+      {stats && (
+        <section id="goal" className="mx-auto mt-10 max-w-7xl scroll-mt-24 px-4 sm:px-6">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+            <DonationGoalCard stats={stats} />
+            <div className="grib-card flex flex-col justify-center gap-2 p-5">
+              <p className="font-display text-[1.02rem] font-black text-tea-950">Как гриб становится токсичным</p>
+              <p className="text-[0.8rem] font-semibold leading-relaxed text-tea-900/70">
+                Если гриб не кормить и не гладить больше 3 часов, закваска киснет: растёт токсичность, падает настроение,
+                а реплики становятся язвительными. Спасают{" "}
+                <span className="font-mono font-extrabold text-tea-950">!помыть</span>,{" "}
+                <span className="font-mono font-extrabold text-tea-950">!помириться</span> и донат-реанимация от 700 ₽.
+                Следите за шкалой токсичности в пульте — она всегда на виду.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ====================================================== HOW IT WORKS */}
       <section className="mx-auto mt-24 max-w-7xl px-4 sm:px-6">

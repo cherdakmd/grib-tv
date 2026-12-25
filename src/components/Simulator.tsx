@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, Loader2, SendHorizontal, User, Wand2 } from "lucide-react";
 import {
   cn,
+  codeForCommand,
   COMMAND_HINTS,
   formatAmount,
   type BundleDTO,
@@ -11,6 +12,8 @@ import {
   type EventDTO,
 } from "@/lib/game";
 import EventFeed from "./EventFeed";
+import DonationGoalCard from "./DonationGoalCard";
+import ToxicityMeter from "./ToxicityMeter";
 import EffectIcon from "./EffectIcon";
 import TankStage, { type Floater } from "./TankStage";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
@@ -204,7 +207,12 @@ export default function Simulator() {
     const text = chat.trim();
     if (!text) return;
     setChat("");
-    void send({ source: "twitch_chat", actorName: nick.trim() || "Зритель Twitch", message: text });
+    const code = codeForCommand(text);
+    const effect = code ? data?.effects.find((e) => e.code === code) : undefined;
+    void send(
+      { source: "twitch_chat", actorName: nick.trim() || "Зритель Twitch", message: text },
+      effect ? { cooldownCode: effect.code, cooldownSeconds: effect.cooldownSeconds } : undefined,
+    );
   };
 
   const onDonate = (preset?: number) => {
@@ -266,6 +274,11 @@ export default function Simulator() {
 
         {/* Control deck */}
         <div className="grib-card overflow-hidden">
+          {data && (
+            <div className="border-b border-tea-700/10 bg-cream-100/60 px-4 py-3">
+              <ToxicityMeter value={data.mushroom.toxicity} mood={data.mushroom.mood} />
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-1 border-b border-tea-700/10 bg-cream-100/80 p-1.5">
             {tabs.map((t) => (
               <button
@@ -320,16 +333,27 @@ export default function Simulator() {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {COMMAND_HINTS.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setChat(h === "!имя" ? "!имя " : `${h} `)}
-                      className="rounded-full border border-twitch/25 bg-twitch/[0.07] px-2.5 py-1 font-mono text-[0.68rem] font-extrabold text-twitch-deep transition hover:-translate-y-0.5 hover:bg-twitch hover:text-white"
-                    >
-                      {h}
-                    </button>
-                  ))}
+                  {COMMAND_HINTS.map((h) => {
+                    const code = codeForCommand(h);
+                    const cd = code ? cooldowns[code] ?? 0 : 0;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setChat(h === "!имя" ? "!имя " : `${h} `)}
+                        className={cn(
+                          "rounded-full border px-2.5 py-1 font-mono text-[0.68rem] font-extrabold transition hover:-translate-y-0.5",
+                          cd > 0
+                            ? "border-tea-700/20 bg-tea-950/[0.06] text-tea-800/45"
+                            : "border-twitch/25 bg-twitch/[0.07] text-twitch-deep hover:bg-twitch hover:text-white",
+                        )}
+                        title={cd > 0 ? `Кулдаун: ещё ${cd} с` : h}
+                      >
+                        {h}
+                        {cd > 0 && <span className="ml-1 tabular-nums text-[0.6rem]">·{cd}с</span>}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <form onSubmit={onChatSubmit} className="flex items-center gap-2">
@@ -356,6 +380,7 @@ export default function Simulator() {
             {/* ----------------------------- DONATE ----------------------------- */}
             {tab === "donate" && (
               <div className="flex flex-col gap-3.5">
+                {data?.stats && <DonationGoalCard stats={data.stats} compact className="!p-3.5" />}
                 <div className="flex items-start gap-2.5 rounded-xl bg-donate/[0.08] px-3 py-2.5 ring-1 ring-donate/15">
                   <DonationAlertsMark size={20} className="mt-0.5 shrink-0" />
                   <p className="text-[0.72rem] font-bold leading-snug text-donate-deep">

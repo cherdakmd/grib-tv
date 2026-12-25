@@ -42,8 +42,9 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
     envClientId: "TWITCH_CLIENT_ID",
     envClientSecret: "TWITCH_CLIENT_SECRET",
     envRedirect: "TWITCH_REDIRECT_URI",
-    // IRC-релею достаточно этих двух прав; лишние скоупы только пугают при согласии.
-    scopes: ["chat:read", "chat:edit"],
+    // IRC-релею достаточно первых двух прав; третье нужно только для
+    // автосоздания наград за баллы канала (Channel Points).
+    scopes: ["chat:read", "chat:edit", "channel:manage:redemptions"],
     hints: [
       "Откройте консоль разработчика и нажмите «Register Your Application».",
       "OAuth Redirect URL — адрес ниже. Twitch принимает только HTTPS, а для локального ПК — строго http://localhost (адрес 127.0.0.1 консоль отклоняет).",

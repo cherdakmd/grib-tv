@@ -14,6 +14,7 @@ type State = {
   source: string;
   minAmount: number;
   cooldownSeconds: number;
+  globalCooldownSeconds: number;
   sortOrder: number;
   special: string;
   enabled: boolean;
@@ -22,6 +23,7 @@ type State = {
   dFermentation: number;
   dGrowth: number;
   dSugar: number;
+  dToxicity: number;
 };
 
 function fromEffect(e?: EffectDTO | null): State {
@@ -33,6 +35,7 @@ function fromEffect(e?: EffectDTO | null): State {
     source: e?.source ?? "free",
     minAmount: e?.minAmount ?? 0,
     cooldownSeconds: e?.cooldownSeconds ?? 3,
+    globalCooldownSeconds: e?.globalCooldownSeconds ?? 0,
     sortOrder: e?.sortOrder ?? 100,
     special: e?.special ?? "",
     enabled: e?.enabled ?? true,
@@ -41,6 +44,7 @@ function fromEffect(e?: EffectDTO | null): State {
     dFermentation: e?.deltas?.fermentation ?? 0,
     dGrowth: e?.deltas?.growth ?? 0,
     dSugar: e?.deltas?.sugarGrams ?? 0,
+    dToxicity: e?.deltas?.toxicity ?? 0,
   };
 }
 
@@ -87,6 +91,7 @@ export default function EffectForm({ initial, effectId }: { initial?: EffectDTO 
       source: form.source,
       minAmount: Number(form.minAmount) || 0,
       cooldownSeconds: Number(form.cooldownSeconds) || 0,
+      globalCooldownSeconds: Number(form.globalCooldownSeconds) || 0,
       sortOrder: Number(form.sortOrder) || 0,
       special: form.special || null,
       enabled: form.enabled,
@@ -96,6 +101,7 @@ export default function EffectForm({ initial, effectId }: { initial?: EffectDTO 
         fermentation: Number(form.dFermentation) || 0,
         growth: Number(form.dGrowth) || 0,
         sugarGrams: Number(form.dSugar) || 0,
+        toxicity: Number(form.dToxicity) || 0,
       },
     };
     try {
@@ -203,6 +209,12 @@ export default function EffectForm({ initial, effectId }: { initial?: EffectDTO 
           <input id="e-cd" type="number" min={0} max={3600} className="field-input" value={form.cooldownSeconds} onChange={(e) => set("cooldownSeconds", Number(e.target.value))} />
         </div>
         <div>
+          <label className="field-label" htmlFor="e-gcd">
+            Общий кулдаун (канал), сек
+          </label>
+          <input id="e-gcd" type="number" min={0} max={3600} className="field-input" value={form.globalCooldownSeconds} onChange={(e) => set("globalCooldownSeconds", Number(e.target.value))} />
+        </div>
+        <div>
           <label className="field-label" htmlFor="e-sort">
             Порядок
           </label>
@@ -230,12 +242,13 @@ export default function EffectForm({ initial, effectId }: { initial?: EffectDTO 
 
       <div>
         <span className="field-label">Изменения характеристик (дельты)</span>
-        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-tea-700/10 bg-cream-50/70 p-4 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-tea-700/10 bg-cream-50/70 p-4 sm:grid-cols-3 lg:grid-cols-6">
           <DeltaNumber label="Здоровье" value={form.dHealth} onChange={(v) => set("dHealth", v)} tone="text-[#3f6b28]" />
           <DeltaNumber label="Рост" value={form.dGrowth} onChange={(v) => set("dGrowth", v)} tone="text-tea-700" />
           <DeltaNumber label="Настроение" value={form.dHappiness} onChange={(v) => set("dHappiness", v)} tone="text-[#b06f0c]" />
           <DeltaNumber label="Брожение" value={form.dFermentation} onChange={(v) => set("dFermentation", v)} tone="text-twitch-deep" />
           <DeltaNumber label="Сахар, г" value={form.dSugar} onChange={(v) => set("dSugar", v)} tone="text-[#b5476a]" />
+          <DeltaNumber label="Токсичность" value={form.dToxicity} onChange={(v) => set("dToxicity", v)} tone="text-[#6f8f3a]" />
         </div>
         <p className="mt-1.5 text-[0.7rem] font-semibold text-tea-800/55">Отрицательные значения уменьшают показатель. Итоговые значения аккуратно ограничиваются движком (0–100).</p>
       </div>

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export function sanitizeDeltas(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (raw && typeof raw === "object") {
-    for (const key of ["health", "happiness", "fermentation", "growth", "sugarGrams", "volumeMl"]) {
+    for (const key of ["health", "happiness", "fermentation", "growth", "sugarGrams", "volumeMl", "toxicity"]) {
       const v = Number((raw as Record<string, unknown>)[key]);
       if (Number.isFinite(v)) out[key] = Math.round(v);
     }
@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       source: str(body.source, "free") === "donation" ? "donation" : "free",
       minAmount: intClamp(body.minAmount, 0, 10_000_000, 0),
       cooldownSeconds: intClamp(body.cooldownSeconds, 0, 3600, 3),
+      globalCooldownSeconds: intClamp(body.globalCooldownSeconds, 0, 3600, 0),
       sortOrder: intClamp(body.sortOrder, 0, 10000, 100),
       deltas: sanitizeDeltas(body.deltas),
       special: body.special ? str(body.special).slice(0, 24) : null,

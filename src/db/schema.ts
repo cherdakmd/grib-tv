@@ -49,6 +49,10 @@ export const mushrooms = pgTable("mushrooms", {
   growth: doublePrecision("growth").notNull().default(38),
   happiness: integer("happiness").notNull().default(72),
   fermentation: integer("fermentation").notNull().default(46),
+  // Neglect makes the culture sour: 0 — свежий и довольный, 100 — токсичная
+  // закваска, которая ругается на зрителей. Растёт без ухода, снимается
+  // командами !помыть / !помириться и лечебными донатами.
+  toxicity: integer("toxicity").notNull().default(0),
   // Evolution / appearance state.
   stage: text("stage").notNull().default("young"), // baby | young | mature | elder | mythic
   mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette
@@ -64,6 +68,9 @@ export const mushrooms = pgTable("mushrooms", {
   fizz: integer("fizz").notNull().default(5), // 1..10 — bubble intensity
   notes: text("notes"),
   lastTickAt: timestamp("last_tick_at", { withTimezone: true }).notNull().defaultNow(),
+  // Last time a viewer actually cared for the mushroom (any free care command
+  // or donation). Powers the "заброшенный гриб" toxicity ramp and the UI badge.
+  lastCareAt: timestamp("last_care_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -84,6 +91,8 @@ export const effects = pgTable(
     source: text("source").notNull().default("free"), // free (twitch/web) | donation (DonationAlerts)
     minAmount: integer("min_amount").notNull().default(0), // donation threshold in RUB
     cooldownSeconds: integer("cooldown_seconds").notNull().default(3),
+    // Extra cooldown shared by ALL viewers (0 — без общего лимита).
+    globalCooldownSeconds: integer("global_cooldown_seconds").notNull().default(0),
     sortOrder: integer("sort_order").notNull().default(0),
     // Stat deltas applied to a mushroom: { health, happiness, fermentation,
     // growth, sugarGrams, volumeMl }.
@@ -118,8 +127,11 @@ export const influenceEvents = pgTable(
     currency: text("currency").notNull().default("RUB"),
     deltas: jsonb("deltas").$type<Record<string, number>>().notNull().default({}),
     reaction: text("reaction"), // mushroom's in-character reaction line
+    // Dedupe key for non-money sources (channel points redemptions, EventSub).
+    externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
+  (t) => [uniqueIndex("influence_events_external_uq").on(t.externalId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -161,6 +173,15 @@ export const appSettings = pgTable("app_settings", {
   setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
   setupOverlayDone: boolean("setup_overlay_done").notNull().default(false),
   donationWebhookToken: text("donation_webhook_token").notNull().default(""),
+  // Chat anti-spam: how many commands one viewer may send per minute (0 — выкл).
+  chatRateLimit: integer("chat_rate_limit").notNull().default(6),
+  // Donation goal / top donors period.
+  donationGoalAmount: integer("donation_goal_amount").notNull().default(0),
+  donationGoalTitle: text("donation_goal_title").notNull().default(""),
+  donationGoalStartedAt: timestamp("donation_goal_started_at", { withTimezone: true }).notNull().defaultNow(),
+  // Channel Points rewards provisioning.
+  channelRewardsEnabled: boolean("channel_rewards_enabled").notNull().default(false),
+  channelRewardsLastSyncAt: timestamp("channel_rewards_last_sync_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -211,6 +232,28 @@ export const integrationTokens = pgTable(
   (t) => [uniqueIndex("integration_tokens_provider_uq").on(t.provider)],
 );
 
+// ---------------------------------------------------------------------------
+// ChannelRewards — custom Channel Points rewards created via Helix. One row per
+// engine effect; `twitchRewardId` links it back to Twitch so redemptions can be
+// polled, applied to the mushroom and marked as FULFILLED.
+// ---------------------------------------------------------------------------
+export const channelRewards = pgTable(
+  "channel_rewards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    effectCode: text("effect_code").notNull(),
+    twitchRewardId: text("twitch_reward_id").notNull().default(""),
+    title: text("title").notNull(),
+    cost: integer("cost").notNull().default(100),
+    enabled: boolean("enabled").notNull().default(true),
+    managed: boolean("managed").notNull().default(true), // создана приложением
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("channel_rewards_effect_uq").on(t.effectCode)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type MushroomRow = typeof mushrooms.$inferSelect;
 export type EffectRow = typeof effects.$inferSelect;
@@ -218,3 +261,4 @@ export type InfluenceEventRow = typeof influenceEvents.$inferSelect;
 export type DonationRow = typeof donations.$inferSelect;
 export type AppSettingsRow = typeof appSettings.$inferSelect;
 export type ProviderAppRow = typeof providerApps.$inferSelect;
+export type ChannelRewardRow = typeof channelRewards.$inferSelect;

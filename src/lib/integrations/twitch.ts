@@ -35,6 +35,8 @@ type TwitchMeta = {
 
 export type TwitchTokenInfo = {
   accessToken: string;
+  userId: string | null;
+  clientId: string | null;
   login: string | null;
   displayName: string | null;
   mode: "oauth" | "manual" | null;
@@ -244,7 +246,7 @@ export async function connectTwitchWithToken(rawToken: string): Promise<{ ok: bo
   if (missing.length) {
     return {
       ok: false,
-      error: `В токене нет права ${missing.join(", ")}. Выпустите токен с правом chat:read (например, twitch token -u -s "chat:read chat:edit").`,
+      error: `В токене нет права ${missing.join(", ")}. Выпустите токен с правом chat:read (например, twitch token -u -s "chat:read chat:edit"), а для наград за баллы добавьте channel:manage:redemptions.`,
     };
   }
 
@@ -272,7 +274,14 @@ export async function refreshTwitchToken(): Promise<{ ok: boolean; error?: strin
 
   const accessToken = result.data.access_token as string;
   const check = await validateTwitchToken(accessToken);
-  const meta: TwitchMeta = { ...(row.meta as TwitchMeta | null), login: check.login, scopes: check.scopes, mode: "oauth" };
+  const meta: TwitchMeta = {
+    ...(row.meta as TwitchMeta | null),
+    login: check.login,
+    userId: check.userId ?? (row.meta as TwitchMeta | null)?.userId,
+    clientId: check.clientId ?? (row.meta as TwitchMeta | null)?.clientId,
+    scopes: check.scopes,
+    mode: "oauth",
+  };
   const expiresAt =
     typeof result.data.expires_in === "number" ? new Date(Date.now() + result.data.expires_in * 1000) : null;
 
@@ -295,6 +304,8 @@ function rowToInfo(row: NonNullable<Awaited<ReturnType<typeof readTokenRow>>>): 
   const meta = (row.meta ?? {}) as TwitchMeta;
   return {
     accessToken: row.accessToken,
+    userId: meta.userId ?? null,
+    clientId: meta.clientId ?? null,
     login: meta.login ?? null,
     displayName: meta.displayName ?? meta.login ?? null,
     mode: meta.mode ?? "oauth",

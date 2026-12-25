@@ -12,6 +12,38 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Mood & neglect — the mushroom gets sour when nobody looks after it.
+// ---------------------------------------------------------------------------
+export type Mood = "happy" | "calm" | "sad" | "toxic";
+
+export const TOXIC_AT = 60;
+
+export const MOOD_META: Record<Mood, { label: string; emoji: string; hint: string; tone: string }> = {
+  happy: { label: "Довольный", emoji: "💚", hint: "Гриб сыт, счастлив и пузырится от восторга.", tone: "#3f9e57" },
+  calm: { label: "Спокойный", emoji: "🫧", hint: "Бродит размеренно, ждёт внимания зрителей.", tone: "#b07a3a" },
+  sad: { label: "Грустный", emoji: "😔", hint: "Гриб заброшен: мало чая, сахара и поглаживаний.", tone: "#8a6fa8" },
+  toxic: { label: "Токсичный", emoji: "🤢", hint: "Закваска прокисла: гриб ругается и плесневеет. Нужен !помыть и забота.", tone: "#6f8f3a" },
+};
+
+export function moodOf(m: { toxicity?: number | null; happiness?: number | null; health?: number | null }): Mood {
+  const toxicity = Number(m.toxicity ?? 0);
+  const happiness = Number(m.happiness ?? 50);
+  const health = Number(m.health ?? 50);
+  if (toxicity >= TOXIC_AT) return "toxic";
+  if (happiness >= 70 && health >= 55 && toxicity < 30) return "happy";
+  if (happiness < 35 || health < 35) return "sad";
+  return "calm";
+}
+
+/** Hours since the last real act of care (commands, pettings, donations). */
+export function neglectHours(lastCareAt: string | Date | null | undefined, now = Date.now()): number {
+  if (!lastCareAt) return 999;
+  const ts = new Date(lastCareAt).getTime();
+  if (!Number.isFinite(ts)) return 999;
+  return Math.max(0, (now - ts) / 3_600_000);
+}
+
+// ---------------------------------------------------------------------------
 // DTOs (plain serializable shapes sent over the API / into client components)
 // ---------------------------------------------------------------------------
 export type MushroomDTO = {
@@ -27,6 +59,9 @@ export type MushroomDTO = {
   growth: number;
   happiness: number;
   fermentation: number;
+  toxicity: number;
+  mood: Mood;
+  neglected: boolean;
   stage: string;
   mutation: number;
   isActive: boolean;
@@ -38,6 +73,7 @@ export type MushroomDTO = {
   accessory: string;
   pattern: string;
   fizz: number;
+  lastCareAt: string;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -52,6 +88,7 @@ export type EffectDTO = {
   source: string;
   minAmount: number;
   cooldownSeconds: number;
+  globalCooldownSeconds: number;
   sortOrder: number;
   deltas: Record<string, number>;
   special: string | null;
@@ -77,6 +114,11 @@ export type EventDTO = {
 
 export type SettingsDTO = {
   twitchChannel: string;
+  chatRateLimit: number;
+  donationGoalAmount: number;
+  donationGoalTitle: string;
+  donationGoalStartedAt: string;
+  channelRewardsEnabled: boolean;
   twitchBotEnabled: boolean;
   twitchRelayEnabled: boolean;
   daCurrency: string;
@@ -88,11 +130,25 @@ export type SettingsDTO = {
   setupOverlayDone: boolean;
 };
 
+export type DonationGoalDTO = {
+  title: string;
+  target: number;
+  raised: number;
+  donations: number;
+  percent: number;
+  startedAt: string;
+};
+
+export type TopDonorDTO = { name: string; total: number; count: number; currency: string };
+
+export type DonationStatsDTO = { goal: DonationGoalDTO; topDonors: TopDonorDTO[] };
+
 export type BundleDTO = {
   mushroom: MushroomDTO;
   events: EventDTO[];
   effects: EffectDTO[];
   settings: SettingsDTO;
+  stats: DonationStatsDTO;
 };
 
 // ---------------------------------------------------------------------------
@@ -267,6 +323,7 @@ export type EffectDef = {
   source: "free" | "donation";
   minAmount: number;
   cooldownSeconds: number;
+  globalCooldownSeconds?: number;
   sortOrder: number;
   deltas: Record<string, number>;
   special?: string | null;
@@ -340,6 +397,28 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     deltas: { happiness: 3, fermentation: 8, health: -2 },
   },
   {
+    code: "wash",
+    label: "Промыть гриб",
+    description: "Свежая вода смывает налёт и токсичную закваску — самый быстрый способ успокоить прокисший SCOBY.",
+    icon: "Droplets",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 45,
+    sortOrder: 35,
+    deltas: { toxicity: -26, health: 4, happiness: 3, fermentation: -6 },
+  },
+  {
+    code: "soothe",
+    label: "Помириться с грибом",
+    description: "Извинения и добрые слова: снижают токсичность и возвращают настроение.",
+    icon: "Sprout",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 30,
+    sortOrder: 36,
+    deltas: { toxicity: -14, happiness: 10, health: 1 },
+  },
+  {
     code: "donation_boost",
     label: "Донат-поддержка",
     description: "Донат от 1 ₽: гриб чувствует любовь зрителя.",
@@ -349,6 +428,17 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     cooldownSeconds: 0,
     sortOrder: 110,
     deltas: { happiness: 7, fermentation: 5, health: 2, sugarGrams: 8 },
+  },
+  {
+    code: "toxin",
+    label: "Подкислить гриб (пранк)",
+    description: "Оплаченный пранк: гриб киснет, злится и начинает язвить. Смывается командой !помыть.",
+    icon: "Skull",
+    source: "donation",
+    minAmount: 50,
+    cooldownSeconds: 0,
+    sortOrder: 115,
+    deltas: { toxicity: 20, happiness: -6, fermentation: 6 },
   },
   {
     code: "big_feed",
@@ -373,6 +463,30 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     deltas: { sugarGrams: 45, health: 11, happiness: 14, fermentation: 16, growth: 5, volumeMl: 120 },
   },
   {
+    code: "feast_combo",
+    label: "Пир-комбо",
+    description: "Донат от 500 ₽: гриб получает большую подачу и сразу три случайных бесплатных эффекта.",
+    icon: "PartyPopper",
+    source: "donation",
+    minAmount: 500,
+    cooldownSeconds: 0,
+    sortOrder: 135,
+    deltas: { sugarGrams: 50, health: 10, happiness: 16, fermentation: 14, growth: 6, volumeMl: 140, toxicity: -6 },
+    special: "combo",
+  },
+  {
+    code: "restore",
+    label: "Реанимация SCOBY",
+    description: "Донат от 700 ₽: полная чистка — токсичность обнуляется, здоровье и настроение восстанавливаются.",
+    icon: "HeartPulse",
+    source: "donation",
+    minAmount: 700,
+    cooldownSeconds: 0,
+    sortOrder: 136,
+    deltas: { toxicity: -100, health: 22, happiness: 20, growth: 4, fermentation: -10 },
+    special: "cleanse",
+  },
+  {
     code: "mythic_mutate",
     label: "Мифическая мутация",
     description: "Донат от 1000 ₽: SCOBY мутирует в новую окраску и стадию.",
@@ -388,10 +502,16 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
 
 export const FREE_ACTION_CODES = DEFAULT_EFFECTS.filter((e) => e.source === "free").map((e) => e.code);
 
-export function effectForAmount(amount: number, thresholds?: { mutate: number; superFeed: number }): string {
+export function effectForAmount(
+  amount: number,
+  thresholds?: { mutate: number; superFeed: number },
+  opts?: { toxic?: boolean },
+): string {
   const mutate = thresholds?.mutate ?? 1000;
   const superFeed = thresholds?.superFeed ?? 300;
   if (amount >= mutate) return "mythic_mutate";
+  if (opts?.toxic && amount >= 700) return "restore";
+  if (amount >= 500) return "feast_combo";
   if (amount >= superFeed) return "super_feed";
   if (amount >= 100) return "big_feed";
   return "donation_boost";
@@ -404,6 +524,7 @@ export type ParsedCommand =
   | { kind: "effect"; code: string }
   | { kind: "rename"; name: string }
   | { kind: "help" }
+  | { kind: "cooldowns" }
   | { kind: "chat" };
 
 const EFFECT_ALIASES: Array<{ code: string; aliases: string[] }> = [
@@ -412,13 +533,45 @@ const EFFECT_ALIASES: Array<{ code: string; aliases: string[] }> = [
   { code: "pet", aliases: ["!гладить", "!pet", "!погладить", "!обнять", "гладить"] },
   { code: "talk", aliases: ["!разговор", "!talk", "!поговорить", "!привет", "привет"] },
   { code: "sing", aliases: ["!петь", "!sing", "!песня", "спой"] },
+  { code: "wash", aliases: ["!помыть", "!wash", "!промыть", "!чистить", "!помой"] },
+  { code: "soothe", aliases: ["!помириться", "!soothe", "!извинись", "!прости"] },
   { code: "shake", aliases: ["!трясти", "!shake", "!встряска", "тряси"] },
 ];
 
-export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!имя"];
+/** Which effect code a chat command maps to, if any (client-side hint helper). */
+export function codeForCommand(text: string): string | null {
+  const first = text.trim().toLowerCase().split(/\s+/)[0] ?? "";
+  if (!first) return null;
+  for (const entry of EFFECT_ALIASES) {
+    if (entry.aliases.some((a) => a === first)) return entry.code;
+  }
+  return null;
+}
+
+/** Human-readable aliases for the dynamic !help command. */
+export const COMMAND_ALIASES: Record<string, string[]> = Object.fromEntries(
+  EFFECT_ALIASES.map((e) => [e.code, e.aliases.filter((a) => a.startsWith("!"))]),
+);
+
+/** Codes that count as "care" — they refresh lastCareAt and calm toxicity. */
+export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
+
+export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!помириться", "!кд", "!имя"];
 
 export const HELP_TEXT =
-  "Команды гриба: !чай — подлить чая, !сахар — добавить сахар, !гладить — погладить, !поговорить — поболтать, !спой — спеть, !трясти — потрясти банку, !имя <новое имя> — переименовать. Донат через DonationAlerts усиливает эффект!";
+  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность), !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
+
+/**
+ * Dynamic !help built from the effect catalog: every command that actually
+ * exists, with its cooldown, plus the care/toxicity hint.
+ */
+export function buildHelpText(effects: Array<{ code: string; label: string; cooldownSeconds: number; enabled: boolean }>): string {
+  const lines = effects
+    .filter((e) => e.enabled && COMMAND_ALIASES[e.code]?.length)
+    .map((e) => `${COMMAND_ALIASES[e.code][0]} — ${e.label.toLowerCase()}${e.cooldownSeconds > 0 ? ` (кд ${e.cooldownSeconds}с)` : ""}`);
+  lines.push("!имя <ник> — переименовать", "!кд — проверить кулдауны");
+  return `Команды гриба: ${lines.join(", ")}. Гриб злится, если его не мыть: !помыть и !помириться снимают токсичность.`;
+}
 
 export function parseChat(rawMessage: string | null | undefined): ParsedCommand {
   if (!rawMessage) return { kind: "chat" };
@@ -433,6 +586,7 @@ export function parseChat(rawMessage: string | null | undefined): ParsedCommand 
   if (bareRename) return { kind: "rename", name: bareRename[1].trim() };
 
   if (/^!(?:help|команды|помощь|commands)$/.test(text)) return { kind: "help" };
+  if (/^!(?:кд|cd|cooldowns|кулдауны)$/.test(text)) return { kind: "cooldowns" };
 
   for (const entry of EFFECT_ALIASES) {
     for (const alias of entry.aliases) {
@@ -461,6 +615,8 @@ export type VitalsTarget = {
   stage: string;
   mutation: number;
   liquidColor: string;
+  toxicity?: number;
+  lastCareAt?: string | Date | null;
 };
 
 /** Advance the autonomous culture by dtSeconds of real time. Mutates target. */
@@ -479,8 +635,25 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
     m.growth = clamp(m.growth + 0.011 * dt, 0, 100);
   }
 
-  // Mood slowly drifts toward a content 64.
-  m.happiness = clamp(m.happiness + (64 - m.happiness) * Math.min(1, 0.008 * dt), 0, 100);
+  // --- Neglect → toxicity ---------------------------------------------------
+  const hours = dt / 3600;
+  const neglected = neglectHours(m.lastCareAt ?? null);
+  let toxicity = clamp(Number(m.toxicity ?? 0), 0, 100);
+  const starving = m.sugarGrams <= 0 || m.fermentation >= 100;
+
+  if (neglected > 3) {
+    // The longer nobody cares, the faster the culture turns sour.
+    toxicity += Math.min(0.9, ((neglected - 3) / 24) * 0.9) * hours;
+  }
+  if (starving) toxicity += 0.5 * hours;
+  if (m.health > 55 && m.happiness > 60 && m.sugarGrams > 5 && m.fermentation < 90) {
+    toxicity -= 0.4 * hours;
+  }
+  toxicity = clamp(toxicity, 0, 100);
+
+  // Mood slowly drifts toward a content 64 — or toward a grumpy 28 when sour.
+  const moodTarget = toxicity >= TOXIC_AT ? 28 : 64;
+  m.happiness = clamp(m.happiness + (moodTarget - m.happiness) * Math.min(1, 0.008 * dt), 0, 100);
 
   if (m.fermentation >= 100) {
     m.health = clamp(m.health - 0.045 * dt, 0, 100); // over-fermented
@@ -489,7 +662,12 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   } else {
     m.health = clamp(m.health + 0.006 * dt, 0, 100);
   }
+  // Mold eats the culture while it stays toxic.
+  if (toxicity > TOXIC_AT) {
+    m.health = clamp(m.health - ((toxicity - TOXIC_AT) / 40) * 0.18 * hours, 0, 100);
+  }
 
+  m.toxicity = Math.round(toxicity);
   m.health = Math.round(m.health);
   m.growth = Math.round(m.growth * 10) / 10;
   m.happiness = Math.round(m.happiness);
@@ -521,6 +699,9 @@ export function applyDeltas(m: VitalsTarget, deltas: Record<string, number> | nu
         break;
       case "volumeMl":
         m.volumeMl = clamp(Math.round(m.volumeMl + d), 100, 5000);
+        break;
+      case "toxicity":
+        m.toxicity = clamp(Math.round(Number(m.toxicity ?? 0) + d), 0, 100);
         break;
       default:
         break;
@@ -585,13 +766,76 @@ const REACTIONS: Record<string, string[]> = {
     "МУ-ТА-ЦИ-Я!!! Моя форма меняется, я ощущаю ВЕЧНОСТЬ!",
     "Новый цвет, новое я! Легенда о Чайном Грибе становится реальностью!",
   ],
+  wash: [
+    "Фух… свежая вода. Налёт смыт, жить стало легче!",
+    "Буль-буль-чисто! Мои колонии снова дышат.",
+    "Промыли? Спасибо, я уже не такой кислый.",
+  ],
+  soothe: [
+    "Ладно, мир. Я больше не бурчу… почти.",
+    "Извинения приняты. Настроение плавно поднимается.",
+    "Мне приятно. Даже плесень как-то приосанилась.",
+  ],
+  toxin: [
+    "ФУ! ЧТО ЭТО БЫЛО?! Я прокисаю и я этому не рад!",
+    "Ммм, кислинка… так, стоп, это был пранк?!",
+  ],
+  feast_combo: [
+    "КОМБО! Чай, сахар и три эффекта подряд — гриб в экстазе!",
+    "Пир-комбо! Мои пузырьки отбивают ритм!",
+  ],
+  restore: [
+    "РЕАНИМАЦИЯ! Токсичность смыта, я снова бодрый гриб!",
+    "Второе рождение SCOBY: плесень ушла, пузырьки вернулись!",
+  ],
   rename: ["Мне дали новое имя… Оно мне идёт! Теперь я — {name}."],
   help: [HELP_TEXT],
   chat: ["Буль! (гриб довольно пузырится в ответ)"],
 };
 
-export function reactionFor(code: string, ctx?: { name?: string }): string {
-  const pool = REACTIONS[code] ?? REACTIONS.chat;
+// Nobody cares — the culture sours and starts talking back. Humour, not abuse.
+const TOXIC_REACTIONS: Record<string, string[]> = {
+  chat: [
+    "Буль… отвали, я бродю.",
+    "Опять ты? Я тут вообще-то кисну.",
+    "Мои споры токсичнее твоих шуток.",
+    "Напиши !помыть. Или не пиши вообще.",
+  ],
+  pet: [
+    "Не трогай меня, я заплесневел, а не растаял.",
+    "Убери руки от банки, зритель.",
+    "Поглаживаниями токсичность не смыть. Проверено.",
+  ],
+  talk: [
+    "Твои разговоры — как чай без сахара. Бесполезно.",
+    "Поговори с моей плесенью, ей тоже скучно.",
+    "Я всё понимаю. Просто не хочу.",
+  ],
+  feed_tea: [
+    "Чай? Поздно, я уже прокис.",
+    "Даже не старайся, я обиделся на весь чат.",
+  ],
+  add_sugar: [
+    "Сахаром меня не купишь… ладно, давай.",
+    "Сладкое? Ну хоть что-то.",
+  ],
+  sing: [
+    "Твоё пение сделало меня ещё токсичнее.",
+    "Фальшиво. Даже гриб это слышит.",
+  ],
+  shake: [
+    "ТРЯСИ ЕЩЁ, МНЕ ТАК ЛЕГЧЕ.",
+    "Ты меня уже достал, зритель.",
+  ],
+  help: ["Сам ищи команды. Или сначала !помыть меня."],
+};
+
+// These effects always keep their own voice, even when the mushroom is sour.
+const OWN_VOICE_CODES = new Set(["wash", "soothe", "restore", "feast_combo", "toxin", "rename", "help", "cooldowns"]);
+
+export function reactionFor(code: string, ctx?: { name?: string; mood?: Mood }): string {
+  const toxic = ctx?.mood === "toxic" && !OWN_VOICE_CODES.has(code);
+  const pool = (toxic ? TOXIC_REACTIONS[code] ?? TOXIC_REACTIONS.chat : REACTIONS[code]) ?? REACTIONS.chat;
   const line = pool[Math.floor(Math.random() * pool.length)];
   return ctx?.name ? line.replace("{name}", ctx.name) : line;
 }

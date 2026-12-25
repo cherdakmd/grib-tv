@@ -29,6 +29,14 @@ export async function PATCH(req: Request) {
   if (body.daCurrency !== undefined) patch.daCurrency = str(body.daCurrency, current.daCurrency).slice(0, 8) || current.daCurrency;
   if (body.mutateThreshold !== undefined) patch.mutateThreshold = intClamp(body.mutateThreshold, 1, 10_000_000, current.mutateThreshold);
   if (body.superFeedThreshold !== undefined) patch.superFeedThreshold = intClamp(body.superFeedThreshold, 1, 10_000_000, current.superFeedThreshold);
+  if (body.chatRateLimit !== undefined) patch.chatRateLimit = intClamp(body.chatRateLimit, 0, 120, current.chatRateLimit);
+  if (body.donationGoalAmount !== undefined) patch.donationGoalAmount = intClamp(body.donationGoalAmount, 0, 100_000_000, current.donationGoalAmount);
+  if (body.donationGoalTitle !== undefined) patch.donationGoalTitle = str(body.donationGoalTitle, current.donationGoalTitle).slice(0, 120);
+  if (body.donationGoalStartedAt !== undefined) {
+    const started = new Date(str(body.donationGoalStartedAt));
+    if (Number.isFinite(started.getTime())) patch.donationGoalStartedAt = started;
+  }
+  if (body.channelRewardsEnabled !== undefined) patch.channelRewardsEnabled = Boolean(body.channelRewardsEnabled);
   if (body.daWebhookSecret !== undefined) {
     const secret = str(body.daWebhookSecret);
     if (secret.trim()) patch.daWebhookSecret = secret.trim().slice(0, 120);

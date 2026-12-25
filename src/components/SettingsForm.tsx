@@ -11,6 +11,9 @@ export type SettingsFormInitial = {
   daCurrency: string;
   mutateThreshold: number;
   superFeedThreshold: number;
+  chatRateLimit: number;
+  donationGoalAmount: number;
+  donationGoalTitle: string;
   hasSecret: boolean;
 };
 
@@ -22,6 +25,9 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
   const [daCurrency, setDaCurrency] = useState(initial.daCurrency);
   const [mutateThreshold, setMutateThreshold] = useState(initial.mutateThreshold);
   const [superFeedThreshold, setSuperFeedThreshold] = useState(initial.superFeedThreshold);
+  const [chatRateLimit, setChatRateLimit] = useState(initial.chatRateLimit ?? 6);
+  const [donationGoalAmount, setDonationGoalAmount] = useState(initial.donationGoalAmount ?? 0);
+  const [donationGoalTitle, setDonationGoalTitle] = useState(initial.donationGoalTitle ?? "");
   const [secret, setSecret] = useState("");
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -43,6 +49,9 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
           daCurrency,
           mutateThreshold: Number(mutateThreshold),
           superFeedThreshold: Number(superFeedThreshold),
+          chatRateLimit: Number(chatRateLimit),
+          donationGoalAmount: Number(donationGoalAmount),
+          donationGoalTitle,
           ...(secret.trim() ? { daWebhookSecret: secret.trim() } : {}),
         }),
       });
@@ -93,6 +102,48 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
             Порог мифической мутации, ₽
           </label>
           <input id="set-mutate" type="number" min={1} className="field-input" value={mutateThreshold} onChange={(e) => setMutateThreshold(Number(e.target.value))} />
+        </div>
+        <div>
+          <label className="field-label" htmlFor="set-ratelimit">
+            Антиспам: команд в минуту с одного зрителя
+          </label>
+          <input
+            id="set-ratelimit"
+            type="number"
+            min={0}
+            max={120}
+            className="field-input"
+            value={chatRateLimit}
+            onChange={(e) => setChatRateLimit(Number(e.target.value))}
+          />
+          <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">0 — без лимита. Действует вместе с кулдаунами команд.</p>
+        </div>
+        <div>
+          <label className="field-label" htmlFor="set-goal-amount">
+            Цель донатов за эфир, {daCurrency === "RUB" ? "₽" : daCurrency}
+          </label>
+          <input
+            id="set-goal-amount"
+            type="number"
+            min={0}
+            className="field-input"
+            value={donationGoalAmount}
+            onChange={(e) => setDonationGoalAmount(Number(e.target.value))}
+          />
+          <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">0 — цель скрыта. Прогресс и топ донатеров считаются автоматически.</p>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="field-label" htmlFor="set-goal-title">
+            Название цели
+          </label>
+          <input
+            id="set-goal-title"
+            className="field-input"
+            maxLength={120}
+            placeholder="Например: Новый SCOBY к пятнице"
+            value={donationGoalTitle}
+            onChange={(e) => setDonationGoalTitle(e.target.value)}
+          />
         </div>
         <div className="sm:col-span-2">
           <label className="field-label" htmlFor="set-secret">

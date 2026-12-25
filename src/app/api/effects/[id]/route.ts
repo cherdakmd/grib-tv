@@ -35,6 +35,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (body.source !== undefined) patch.source = str(body.source) === "donation" ? "donation" : "free";
   if (body.minAmount !== undefined) patch.minAmount = intClamp(body.minAmount, 0, 10_000_000, existing.minAmount);
   if (body.cooldownSeconds !== undefined) patch.cooldownSeconds = intClamp(body.cooldownSeconds, 0, 3600, existing.cooldownSeconds);
+  if (body.globalCooldownSeconds !== undefined) patch.globalCooldownSeconds = intClamp(body.globalCooldownSeconds, 0, 3600, existing.globalCooldownSeconds);
   if (body.sortOrder !== undefined) patch.sortOrder = intClamp(body.sortOrder, 0, 10000, existing.sortOrder);
   if (body.special !== undefined) patch.special = body.special ? str(body.special).slice(0, 24) : null;
   if (body.enabled !== undefined) patch.enabled = Boolean(body.enabled);
