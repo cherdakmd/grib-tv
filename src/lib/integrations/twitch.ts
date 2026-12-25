@@ -139,8 +139,10 @@ export async function validateTwitchToken(token: string): Promise<{
       expiresIn: json.expires_in,
       clientId: json.client_id,
     };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Сеть недоступна" };
+  } catch {
+    // fetch throws a bare "fetch failed" when the machine is offline or a
+    // proxy blocks id.twitch.tv — translate it into something actionable.
+    return { ok: false, error: "Нет связи с Twitch (id.twitch.tv). Проверьте интернет или VPN и повторите." };
   }
 }
 
@@ -234,11 +236,15 @@ export async function connectTwitchWithToken(rawToken: string): Promise<{ ok: bo
   const check = await validateTwitchToken(token);
   if (!check.ok) return { ok: false, error: check.error };
 
-  const missing = TWITCH_SCOPES.filter((s) => !(check.scopes ?? []).includes(s));
+  // The relay only reads chat, so `chat:read` is enough. `chat:edit` is asked
+  // for in the OAuth flow (future bot replies) but is not required from a
+  // pasted token — read-only tokens from Twitch CLI work as well.
+  const required = ["chat:read"];
+  const missing = required.filter((s) => !(check.scopes ?? []).includes(s));
   if (missing.length) {
     return {
       ok: false,
-      error: `В токене нет прав ${missing.join(", ")}. Выпустите токен с правами chat:read chat:edit.`,
+      error: `В токене нет права ${missing.join(", ")}. Выпустите токен с правом chat:read (например, twitch token -u -s "chat:read chat:edit").`,
     };
   }
 
@@ -344,7 +350,7 @@ export async function twitchStatus(origin?: string): Promise<TwitchStatus> {
     app,
     webhookUrlHint: "/api/integrations/twitch/event",
     manualHelp:
-      "Можно без своего приложения: вставьте OAuth-токен с правами chat:read и chat:edit (например, из Twitch CLI: twitch token -u -s chat:read chat:edit).",
+      "Можно без своего приложения: вставьте OAuth-токен с правом chat:read (например, из Twitch CLI: twitch token -u -s \"chat:read chat:edit\"). Приложение только читает чат, поэтому chat:edit не обязательно.",
   };
 }
 

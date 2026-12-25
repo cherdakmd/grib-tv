@@ -45,12 +45,12 @@
 
 | Платформа | Файл | Что это |
 | --- | --- | --- |
-| **Linux** | `GribTV-1.2.1-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
-| **Debian / Ubuntu / Mint** | `GribTV-1.2.1-linux-x64.deb` | `sudo apt install ./GribTV-1.2.1-linux-x64.deb` |
+| **Linux** | `GribTV-1.2.2-linux-x64.AppImage` | Портативный образ: `chmod +x` и запуск, ничего не устанавливается |
+| **Debian / Ubuntu / Mint** | `GribTV-1.2.2-linux-x64.deb` | `sudo apt install ./GribTV-1.2.2-linux-x64.deb` |
 | **Fedora / RHEL / openSUSE** | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен) |
 | **Windows 10/11 (установщик)** | `GribTV-Setup-1.2.0-win-x64.exe` | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
 | **Windows 10/11 (portable)** | `GribTV-Portable-1.2.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
-| **macOS (Intel / Apple Silicon)** | `GribTV-1.2.1-macos-x64.dmg` / `GribTV-1.2.1-macos-arm64.dmg` | Сборка без нотаризации: правый клик по приложению → «Открыть» |
+| **macOS (Intel / Apple Silicon)** | `GribTV-1.2.2-macos-x64.dmg` / `GribTV-1.2.2-macos-arm64.dmg` | Сборка без нотаризации: правый клик по приложению → «Открыть» |
 
 ### Установка на Windows 10/11
 
@@ -68,19 +68,19 @@
 
 ```bash
 # 1. AppImage — самый простой путь
-chmod +x GribTV-1.2.1-linux-x64.AppImage
-./GribTV-1.2.1-linux-x64.AppImage
+chmod +x GribTV-1.2.2-linux-x64.AppImage
+./GribTV-1.2.2-linux-x64.AppImage
 # если ругается на FUSE (Ubuntu 22.04+):
 sudo apt install libfuse2t64 || sudo apt install libfuse2
 # либо запуск без FUSE:
-./GribTV-1.2.1-linux-x64.AppImage --appimage-extract-and-run
+./GribTV-1.2.2-linux-x64.AppImage --appimage-extract-and-run
 
 # 2. Debian / Ubuntu / Mint
-sudo apt install ./GribTV-1.2.1-linux-x64.deb
+sudo apt install ./GribTV-1.2.2-linux-x64.deb
 grib-tv-desktop            # или «Гриб.TV» в меню приложений
 
 # 3. Fedora / RHEL / openSUSE
-sudo dnf install ./GribTV-1.2.1-linux-x64.rpm
+sudo dnf install ./GribTV-1.2.2-linux-x64.rpm
 ```
 
 Пакеты создают ярлык в меню приложений (категория AudioVideo) и иконку 🫧.
@@ -111,7 +111,7 @@ git tag v1.0.0 && git push origin v1.0.0
   сборка AppImage + deb + rpm, NSIS + portable, DMG и прикрепление файлов к GitHub Release.
 
 Ссылка на скачивание: `https://github.com/cherdakmd/grib-tv/releases/latest`.
-Текущий релиз — **v1.2.1** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
+Текущий релиз — **v1.2.2** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
 
 Как пересобрать и опубликовать:
 
@@ -254,9 +254,11 @@ Linux — AppImage, deb и rpm, macOS — DMG (см. `desktop/electron-builder.y
 
 1. **Без ключей (по умолчанию).** IRC-релей подключается к `wss://irc-ws.chat.twitch.tv` под анонимным
    логином `justinfan…`, читает чат канала и передаёт **только команды** в движок эффектов.
-2. **По токену.** Вставьте OAuth-токен с правами `chat:read chat:edit` в карточке Twitch — токен
-   проверяется через `id.twitch.tv/oauth2/validate`, релей работает от вашего имени (IRCv3 tags дают
-   корректные display-name), а статус показывает аккаунт.
+2. **По токену (без приложения и redirect).** Вставьте user-токен с правом `chat:read` (например,
+   `twitch token -u -s "chat:read chat:edit"`) в карточке Twitch — токен проверяется через
+   `id.twitch.tv/oauth2/validate`, релей **сразу** переподключается от вашего имени (IRCv3 tags дают
+   корректные display-name), статус показывает аккаунт. Read-only токены подходят: приложение только
+   читает чат.
 3. **Своё приложение (OAuth).** Создайте приложение в [консоли Twitch](https://dev.twitch.tv/console/apps),
    скопируйте Redirect URI из карточки, вставьте Client ID и Secret прямо на странице — кнопка
    «Подключить Twitch по OAuth» завершит поток, refresh-токен будет обновляться автоматически.

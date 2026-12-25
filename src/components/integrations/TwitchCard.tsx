@@ -128,7 +128,8 @@ export default function TwitchCard({
       setToken("");
       setManualOpen(false);
       if (j.twitch) setStatus(j.twitch as TwitchStatus);
-      setMessage({ tone: "ok", text: `Токен принят: аккаунт ${j.login ?? "подключён"}. Релей будет работать от вашего имени.` });
+      if (j.relay) setRelay(j.relay as RelayView);
+      setMessage({ tone: "ok", text: `Токен принят: аккаунт ${j.login ?? "подключён"}. Релей сразу переключён на ваш аккаунт.` });
       router.refresh();
     } catch (err) {
       setMessage({ tone: "err", text: err instanceof Error ? err.message : "Не удалось подключить токен" });
@@ -306,7 +307,7 @@ export default function TwitchCard({
       {manualOpen && authed && (
         <form onSubmit={connectToken} className="mt-3 rounded-xl border border-dashed border-tea-700/20 bg-cream-50/70 p-3">
           <label className="field-label !text-[0.66rem]" htmlFor="tw-token">
-            OAuth-токен Twitch с правами chat:read chat:edit
+            OAuth-токен Twitch с правом chat:read
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -329,8 +330,9 @@ export default function TwitchCard({
             </button>
           </div>
           <p className="mt-1.5 text-[0.68rem] font-semibold leading-relaxed text-tea-900/50">
-            Токен проверяется через id.twitch.tv/oauth2/validate и хранится в локальной базе. Подойдёт токен, выпущенный в
-            любой консоли Twitch с правами чата.
+            Токен проверяется через id.twitch.tv/oauth2/validate и хранится в локальной базе. Подойдёт любой user-токен с
+            правом chat:read (chat:edit не обязателен — приложение только читает чат). После проверки релей сразу
+            переподключается от вашего имени.
           </p>
         </form>
       )}

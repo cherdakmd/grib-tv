@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { exchangeTwitchCode } from "@/lib/integrations/twitch";
 import { requestOrigin } from "@/lib/integrations/apps";
+import { connectTwitchRelay, relayStatus } from "@/lib/twitch-relay";
 
 export const dynamic = "force-dynamic";
 
@@ -36,5 +37,12 @@ export async function GET(req: Request) {
 
   const result = await exchangeTwitchCode(code, origin);
   if (!result.ok) return redirectWith(origin, next, "tw", "error");
+
+  // Apply the new token to a relay that is already running.
+  const relay = relayStatus();
+  if (relay.channel && (relay.status === "connected" || relay.status === "connecting")) {
+    await connectTwitchRelay(relay.channel);
+  }
+
   return redirectWith(origin, next, "tw", "connected");
 }

@@ -2,7 +2,7 @@ import { getSession } from "@/lib/auth";
 import { apiError, json, readBody, str } from "@/lib/server";
 import { requestOrigin } from "@/lib/integrations/apps";
 import { connectTwitchWithToken, disconnectTwitch, getTwitchAccessToken, refreshTwitchToken, twitchStatus } from "@/lib/integrations/twitch";
-import { disconnectTwitchRelay, relayStatus } from "@/lib/twitch-relay";
+import { connectTwitchRelay, disconnectTwitchRelay, relayStatus } from "@/lib/twitch-relay";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,20 @@ export async function POST(req: Request) {
 
   const result = await connectTwitchWithToken(token);
   if (!result.ok) return apiError(400, result.error ?? "Twitch отклонил токен.");
-  return json({ ok: true, login: result.login, twitch: await twitchStatus(requestOrigin(req)) });
+
+  // The relay might already be reading chat anonymously — reconnect it right
+  // away so the pasted token takes effect without stopping/starting manually.
+  const relay = relayStatus();
+  if (relay.channel && (relay.status === "connected" || relay.status === "connecting")) {
+    await connectTwitchRelay(relay.channel);
+  }
+
+  return json({
+    ok: true,
+    login: result.login,
+    relay: relayStatus(),
+    twitch: await twitchStatus(requestOrigin(req)),
+  });
 }
 
 // DELETE — forget the token and stop the authenticated chat relay.
