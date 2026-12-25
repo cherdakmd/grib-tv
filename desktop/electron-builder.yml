@@ -1,5 +1,8 @@
 appId: tv.grib.simulator
-productName: Гриб.TV
+# productName только ASCII: rpmbuild и часть пакетеров падают на кириллическом
+# пути установки (/opt/Гриб.TV). Русское имя живёт в интерфейсе приложения,
+# shortcutName и метаданных пакетов — там UTF-8 безопасен.
+productName: GribTV
 artifactName: GribTV-${version}-${os}-${arch}.${ext}
 copyright: © Гриб.TV
 
