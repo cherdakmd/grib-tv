@@ -47,11 +47,33 @@ rmSync(join(target, "downloads"), { recursive: true, force: true });
 // "Failed to load external module pg-…". Rewrite them to relative links that
 // point at the runtime's own node_modules.
 // ---------------------------------------------------------------------------
-let fixedLinks = 0;
+// Embedded PostgreSQL (PGlite) loads its .wasm/.data files from disk at
+// runtime; ship the whole package so nothing is lost to output tracing.
+const pgliteSrc = join(root, "node_modules", "@electric-sql", "pglite");
+if (existsSync(pgliteSrc)) {
+  const pgliteDst = join(target, "node_modules", "@electric-sql", "pglite");
+  rmSync(pgliteDst, { recursive: true, force: true });
+  mkdirSync(dirname(pgliteDst), { recursive: true });
+  cpSync(pgliteSrc, pgliteDst, { recursive: true, dereference: true });
+}
+
+// Collect synthetic links, including scoped ones (.next/node_modules/@scope/pkg-<hash>).
+const syntheticLinks = [];
 const syntheticDir = join(target, ".next", "node_modules");
 if (existsSync(syntheticDir)) {
   for (const name of readdirSync(syntheticDir)) {
-    const linkPath = join(syntheticDir, name);
+    const full = join(syntheticDir, name);
+    if (name.startsWith("@") && lstatSync(full).isDirectory()) {
+      for (const inner of readdirSync(full)) syntheticLinks.push({ linkPath: join(full, inner), scope: name, name: inner });
+    } else {
+      syntheticLinks.push({ linkPath: full, scope: null, name });
+    }
+  }
+}
+
+let fixedLinks = 0;
+{
+  for (const { linkPath, scope, name } of syntheticLinks) {
     const stat = lstatSync(linkPath);
     if (!stat.isSymbolicLink()) continue;
 
@@ -62,12 +84,14 @@ if (existsSync(syntheticDir)) {
       /* dangling link — derive the package name from the synthetic name */
     }
 
-    const pkgName = realTarget ? basename(realTarget) : name.replace(/-[0-9a-f]{6,}$/i, "");
+    const bare = name.replace(/-[0-9a-f]{6,}$/i, "");
+    const pkgName = scope ? `${scope}/${bare}` : realTarget ? basename(realTarget) : bare;
     const localPkg = join(target, "node_modules", pkgName);
+    const up = scope ? ["..", "..", ".."] : ["..", ".."];
 
     if (existsSync(localPkg)) {
       rmSync(linkPath, { force: true });
-      symlinkSync(join("..", "..", "node_modules", pkgName), linkPath, "dir");
+      symlinkSync(join(...up, "node_modules", pkgName), linkPath, "dir");
       fixedLinks += 1;
     } else if (realTarget && existsSync(realTarget)) {
       // Package was not copied into the runtime node_modules — dereference it.

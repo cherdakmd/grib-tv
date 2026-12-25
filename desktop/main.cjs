@@ -169,6 +169,75 @@ async function waitForHealth(port, totalMs) {
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// Database selection
+//   embedded (default) — PGlite inside the app, data in userData/database
+//   external           — PostgreSQL connection string chosen by the user
+// ---------------------------------------------------------------------------
+function dataDir() {
+  return path.join(app.getPath("userData"), "database");
+}
+
+function currentDbMode() {
+  if (process.env.DATABASE_URL) return "external";
+  const cfg = readConfig();
+  if (cfg.dbMode === "external" && cfg.dbUrl) return "external";
+  if (cfg.dbMode === undefined && cfg.dbUrl) return "external"; // legacy configs (<1.1)
+  return "embedded";
+}
+
+/** Connection string passed to the server: "" means embedded PGlite. */
+function resolveDbUrl() {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  return currentDbMode() === "external" ? readConfig().dbUrl : "";
+}
+
+// Small splash while the embedded database initializes on first launch.
+let splashWindow = null;
+function showSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) return;
+  splashWindow = new BrowserWindow({
+    width: 420,
+    height: 260,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    backgroundColor: "#241206",
+    icon: iconPath() || undefined,
+    show: true,
+  });
+  const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;background:radial-gradient(400px 260px at 30% 0%,rgba(201,133,47,.35),transparent 60%),#241206;color:#fdf3e0;font-family:Segoe UI,system-ui,sans-serif;text-align:center">
+  <div><div style="font-size:46px">🫧</div><div style="font-size:20px;font-weight:800;margin-top:8px">Гриб.TV</div>
+  <div style="font-size:13px;color:#e7cfa8;margin-top:10px">Запускаю встроенный сервер и базу данных…</div>
+  <div style="font-size:11px;color:#cbb392;margin-top:6px;opacity:.8">Первый запуск может занять до 20 секунд</div></div></body></html>`;
+  splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+}
+function closeSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
+  splashWindow = null;
+}
+
+async function switchToEmbedded() {
+  writeConfig({ dbMode: "embedded" });
+  await stopServer();
+  showSplash();
+  try {
+    await startServer(resolveDbUrl());
+    restartAttempts = 0;
+    if (setupWindow && !setupWindow.isDestroyed()) setupWindow.close();
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+    else mainWindow.loadURL(serverOrigin);
+    if (!tray) buildTray();
+    buildAppMenu();
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
+  } finally {
+    closeSplash();
+  }
+}
+
 async function startServer(dbUrl) {
   const dir = resolveServerDir();
   if (!dir) {
@@ -188,7 +257,8 @@ async function startServer(dbUrl) {
       NODE_ENV: "production",
       PORT: String(serverPort),
       HOSTNAME: "127.0.0.1",
-      DATABASE_URL: dbUrl,
+      DATABASE_URL: dbUrl || "",
+      GRIB_DATA_DIR: dataDir(),
       APP_URL: serverOrigin,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -209,25 +279,46 @@ async function startServer(dbUrl) {
     handleServerCrash(code);
   });
 
-  const ok = await waitForHealth(serverPort, 45000);
-  if (!ok) throw new Error("Сервер не ответил на /api/health. Проверьте строку подключения к PostgreSQL.");
+  const ok = await waitForHealth(serverPort, 90000);
+  if (!ok) {
+    throw new Error(
+      dbUrl
+        ? "Сервер не ответил на /api/health. Проверьте строку подключения к PostgreSQL."
+        : "Встроенный сервер не запустился. Попробуйте перезапустить приложение.",
+    );
+  }
   return serverPort;
 }
 
+/** Stops the embedded server and resolves once the process has exited
+ *  (important for the embedded DB: its data folder must be released). */
 function stopServer() {
-  intentionalStop = true;
-  if (serverProcess && serverProcess.exitCode === null) {
-    try {
-      serverProcess.kill("SIGTERM");
-      setTimeout(() => {
-        if (serverProcess && serverProcess.exitCode === null) serverProcess.kill("SIGKILL");
-        intentionalStop = false;
-      }, 2000);
-    } catch {
-      intentionalStop = false;
-    }
-  }
+  const proc = serverProcess;
   serverProcess = null;
+  if (!proc || proc.exitCode !== null) return Promise.resolve();
+  intentionalStop = true;
+  return new Promise((resolve) => {
+    const done = () => {
+      intentionalStop = false;
+      resolve();
+    };
+    proc.once("exit", done);
+    try {
+      proc.kill("SIGTERM");
+    } catch {
+      done();
+      return;
+    }
+    setTimeout(() => {
+      if (proc.exitCode === null) {
+        try {
+          proc.kill("SIGKILL");
+        } catch {
+          /* ignore */
+        }
+      }
+    }, 3000);
+  });
 }
 
 async function handleServerCrash(code) {
@@ -235,7 +326,7 @@ async function handleServerCrash(code) {
   if (restartAttempts > 3) {
     dialog.showErrorBox(
       "Гриб.TV",
-      `Встроенный сервер несколько раз подряд завершился с кодом ${code}.\n\nОткройте настройки и проверьте подключение к PostgreSQL.`,
+      `Встроенный сервер несколько раз подряд завершился с кодом ${code}.\n\nЗапустите приложение с переменной GRIB_DEBUG=1, чтобы увидеть подробный лог.`,
     );
     return;
   }
@@ -251,9 +342,8 @@ async function handleServerCrash(code) {
   });
 
   if (response === 0) {
-    const cfg = readConfig();
     try {
-      await startServer(process.env.DATABASE_URL || cfg.dbUrl);
+      await startServer(resolveDbUrl());
       restartAttempts = 0;
       if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
       else mainWindow.loadURL(serverOrigin);
@@ -364,7 +454,7 @@ function createSetupWindow(message = "") {
     height: 700,
     resizable: false,
     backgroundColor: "#241206",
-    title: "Гриб.TV — первый запуск",
+    title: "Гриб.TV — база данных",
     icon: iconPath() || undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -404,7 +494,7 @@ function buildTray() {
       { type: "separator" },
       { label: "Интеграции и OBS", click: () => openInApp("/integrations") },
       { label: "Открыть в браузере", click: () => shell.openExternal(serverOrigin) },
-      { label: "Папка настроек", click: () => shell.openPath(app.getPath("userData")) },
+      { label: "Папка с данными", click: () => shell.openPath(app.getPath("userData")) },
       { type: "separator" },
       {
         label: "Выход",
@@ -461,6 +551,29 @@ function buildAppMenu() {
       ],
     },
     {
+      label: "База данных",
+      submenu: [
+        {
+          label: "Встроенная база (рекомендуется)",
+          type: "radio",
+          checked: currentDbMode() === "embedded",
+          click: async () => {
+            if (currentDbMode() === "embedded") return;
+            const res = await switchToEmbedded();
+            if (!res.ok) dialog.showErrorBox("Гриб.TV", res.error || "Не удалось переключиться на встроенную базу");
+          },
+        },
+        {
+          label: "Внешняя PostgreSQL…",
+          type: "radio",
+          checked: currentDbMode() === "external",
+          click: () => createSetupWindow(""),
+        },
+        { type: "separator" },
+        { label: "Открыть папку с данными", click: () => shell.openPath(dataDir()) },
+      ],
+    },
+    {
       label: "Вид",
       submenu: [
         { role: "reload" },
@@ -486,6 +599,7 @@ function buildAppMenu() {
               detail:
                 `Пульт стримера: ${serverOrigin}\n` +
                 `OBS-оверлей: ${obsUrl()}\n` +
+                `База: ${currentDbMode() === "embedded" ? `встроенная (${dataDir()})` : "внешняя PostgreSQL"}\n` +
                 `Настройки: ${configPath()}`,
             });
           },
@@ -500,14 +614,12 @@ function buildAppMenu() {
 // App lifecycle
 // ---------------------------------------------------------------------------
 async function boot() {
-  const config = readConfig();
-  const dbUrl = process.env.DATABASE_URL || config.dbUrl;
-  if (!dbUrl) {
-    createSetupWindow("");
-    return;
-  }
+  // No setup step: by default the app runs on its embedded database, so the
+  // streamer just installs it and launches it.
+  buildAppMenu();
+  showSplash();
   try {
-    await startServer(dbUrl);
+    await startServer(resolveDbUrl());
     restartAttempts = 0;
     createMainWindow();
     buildAppMenu();
@@ -515,7 +627,16 @@ async function boot() {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[boot] failed:", message);
-    createSetupWindow(`${message}${serverLog.length ? `\n\n${serverLog.slice(-8).join("")}` : ""}`);
+    const tail = serverLog.length ? `\n\n${serverLog.slice(-8).join("")}` : "";
+    if (currentDbMode() === "external") {
+      // External DB unreachable → offer to fix the string or go back to embedded.
+      createSetupWindow(`${message}${tail}`);
+    } else {
+      dialog.showErrorBox("Гриб.TV", `Не удалось запустить встроенный сервер.\n\n${message}${tail}`);
+      createSetupWindow(`${message}${tail}`);
+    }
+  } finally {
+    closeSplash();
   }
 }
 
@@ -574,6 +695,7 @@ ipcMain.handle("app:open-route", (_e, route) => {
   return true;
 });
 ipcMain.handle("app:test-config", (_e, payload) => testDatabase(payload?.dbUrl));
+ipcMain.handle("app:use-embedded", () => switchToEmbedded());
 ipcMain.handle("app:save-config", async (_e, payload) => {
   const dbUrl = String(payload?.dbUrl || "").trim();
   if (!dbUrl) return { ok: false, error: "Укажите строку подключения к PostgreSQL." };
@@ -581,8 +703,8 @@ ipcMain.handle("app:save-config", async (_e, payload) => {
   const test = await testDatabase(dbUrl);
   if (!test.ok) return { ok: false, error: test.error || "Не удалось подключиться к базе." };
 
-  writeConfig({ dbUrl });
-  stopServer();
+  writeConfig({ dbUrl, dbMode: "external" });
+  await stopServer();
   try {
     await startServer(dbUrl);
     restartAttempts = 0;

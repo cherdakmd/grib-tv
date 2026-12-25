@@ -29,3 +29,6 @@ downloads/manifest.json
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# встроенная база (PGlite) в режиме разработки
+.grib-data/

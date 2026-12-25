@@ -19,6 +19,7 @@
     "desktop:start": "npm --prefix desktop start"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/bcryptjs": "^2.4.6",
     "@types/ws": "^8.18.2",
     "bcryptjs": "^3.0.3",
@@ -49,5 +50,6 @@
     "type": "git",
     "url": "https://github.com/cherdakmd/grib-tv.git"
   },
-  "homepage": "https://github.com/cherdakmd/grib-tv"
+  "homepage": "https://github.com/cherdakmd/grib-tv",
+  "version": "1.1.0"
 }

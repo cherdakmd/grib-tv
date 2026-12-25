@@ -50,5 +50,10 @@ jobs:
       - name: Подготовить runtime десктоп-приложения
         run: npm run desktop:prepare
 
-      - name: Дымовой тест встроенного сервера (страницы, API, оверлей)
+      - name: Дымовой тест встроенного сервера (внешняя PostgreSQL)
         run: npm run smoke
+
+      - name: Дымовой тест со встроенной базой PGlite (как в десктоп-приложении)
+        run: npm run smoke
+        env:
+          SMOKE_EMBEDDED: "1"

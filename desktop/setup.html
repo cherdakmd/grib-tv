@@ -2,7 +2,7 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
-    <title>Гриб.TV — первый запуск</title>
+    <title>Гриб.TV — база данных</title>
     <style>
       * { box-sizing: border-box; }
       body {
@@ -69,20 +69,29 @@
     </style>
   </head>
   <body>
-    <h1>🫧 Гриб.TV — первый запуск</h1>
+    <h1>🫧 Гриб.TV — база данных</h1>
     <p class="sub">
-      Приложение поднимает собственный сервер и хранит все данные в PostgreSQL. Укажите строку подключения —
-      локальную базу или облачную (Neon, Supabase, Railway). Таблицы и демо-гриб создадутся автоматически.
+      По умолчанию Гриб.TV хранит данные во <b>встроенной базе</b> — ничего устанавливать не нужно.
+      Внешняя PostgreSQL пригодится, если вы хотите делить данные с веб-версией или облаком
+      (Neon, Supabase, Railway). Таблицы и демо-гриб создадутся автоматически в любом режиме.
     </p>
+
+    <div class="card embedded">
+      <label>Рекомендуется</label>
+      <p class="hint" style="margin:0 0 4px">Встроенная база работает сразу после установки, данные лежат в папке приложения.</p>
+      <div class="row">
+        <button id="embedded" class="primary" type="button">Использовать встроенную базу</button>
+      </div>
+    </div>
 
     <div id="msg" class="msg">{{MESSAGE}}</div>
 
     <div class="card">
-      <label for="db">Строка подключения к PostgreSQL</label>
+      <label for="db">Или внешняя PostgreSQL — строка подключения</label>
       <input id="db" type="text" spellcheck="false" value="{{DEFAULT_DB}}" placeholder="postgresql://user:pass@host:5432/db" />
       <div class="row">
         <button id="test" class="ghost" type="button">Проверить подключение</button>
-        <button id="save" class="primary" type="button">Сохранить и запустить</button>
+        <button id="save" class="ghost" type="button">Подключить внешнюю</button>
       </div>
       <p class="hint">
         Локально: <code>postgresql://postgres:postgres@127.0.0.1:5432/app_db</code><br />
@@ -141,7 +150,23 @@
           show("Ошибка запуска: " + (e && e.message ? e.message : e), "err");
         } finally {
           btnSave.disabled = false;
-          btnSave.textContent = "Сохранить и запустить";
+          btnSave.textContent = "Подключить внешнюю";
+        }
+      });
+
+
+      const btnEmbedded = document.getElementById("embedded");
+      btnEmbedded.addEventListener("click", async () => {
+        btnEmbedded.disabled = true;
+        btnEmbedded.textContent = "Запускаю встроенную базу…";
+        try {
+          const res = await window.gribDesktop.useEmbedded();
+          if (res && res.ok === false) show(res.error || "Не удалось запустить встроенную базу.", "err");
+        } catch (e) {
+          show("Ошибка: " + (e && e.message ? e.message : e), "err");
+        } finally {
+          btnEmbedded.disabled = false;
+          btnEmbedded.textContent = "Использовать встроенную базу";
         }
       });
 

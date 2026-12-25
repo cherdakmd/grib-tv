@@ -9,7 +9,7 @@
 | --- | --- |
 | `main.cjs` | главный процесс: конфиг, запуск встроенного сервера, окно, трей, оверлей поверх окон, IPC |
 | `preload.cjs` | безопасный мост `window.gribDesktop` для веб-интерфейса и окна настройки |
-| `setup.html` | первый запуск: ввод строки подключения к PostgreSQL |
+| `setup.html` | окно «База данных»: встроенная база или внешняя PostgreSQL (показывается только по запросу или при ошибке внешней базы) |
 | `electron-builder.yml` | сборка установщиков (Windows NSIS, macOS DMG, Linux AppImage/deb) |
 | `icon.png`, `build/icon.png` | иконка приложения (из неё сборщик делает `.ico`/`.icns`) |
 | `runtime/` | копия Next.js standalone-сервера (создаётся `npm run desktop:prepare`) |
@@ -27,7 +27,8 @@ npm install               # electron + electron-builder
 npm start                 # запуск приложения
 ```
 
-Быстрый старт без окна настройки — задайте строку подключения переменной окружения:
+По умолчанию приложение стартует на **встроенной базе** (PGlite) — PostgreSQL не нужен. Чтобы принудительно
+использовать внешнюю базу, задайте переменную окружения:
 
 ```bash
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db npm start
@@ -35,10 +36,12 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db npm start
 
 ## Как это работает
 
-1. `main.cjs` читает `userData/config.json` (или `DATABASE_URL`) — строку подключения к PostgreSQL.
-2. Находит свободный порт (по умолчанию `3789`) и запускает `runtime/server.js` через Electron в режиме Node
-   (`ELECTRON_RUN_AS_NODE=1`), передавая `PORT`, `HOSTNAME=127.0.0.1`, `DATABASE_URL`, `APP_URL`.
-3. Ждёт `GET /api/health` (до 45 секунд). Этот же запрос лениво создаёт таблицы и демо-данные, поэтому
+1. `main.cjs` выбирает базу: внешняя, если задан `DATABASE_URL` или выбрана в меню «База данных»
+   (`config.json` → `dbMode: "external"`), иначе — **встроенная PGlite** в `userData/database`.
+2. Показывает заставку, находит свободный порт (по умолчанию `3789`) и запускает `runtime/server.js` через
+   Electron в режиме Node (`ELECTRON_RUN_AS_NODE=1`), передавая `PORT`, `HOSTNAME=127.0.0.1`, `DATABASE_URL`
+   (пусто для встроенной базы), `GRIB_DATA_DIR`, `APP_URL`.
+3. Ждёт `GET /api/health` (до 90 секунд). Этот же запрос лениво создаёт таблицы и демо-данные, поэтому
    свежая база поднимается сама.
 4. Открывает пульт `http://127.0.0.1:3789`, добавляет иконку в трей.
 5. При выходе аккуратно гасит дочерний сервер.

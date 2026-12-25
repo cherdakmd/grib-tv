@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   // desktop app (Electron) so a streamer can install Гриб.TV on their PC.
   output: "standalone",
   // Keep native / socket libraries outside the bundler.
-  serverExternalPackages: ["ws", "pg", "bcryptjs"],
+  serverExternalPackages: ["ws", "pg", "bcryptjs", "@electric-sql/pglite"],
   // Installers served from /downloads must never be traced into the standalone
   // bundle (they are distributed via the web page, not shipped inside the app).
   outputFileTracingExcludes: {

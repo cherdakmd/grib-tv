@@ -34,11 +34,13 @@ function readDotEnv() {
 }
 
 const dotenv = readDotEnv();
-const DATABASE_URL = process.env.DATABASE_URL || dotenv.DATABASE_URL;
-if (!DATABASE_URL) {
-  console.error("✗ Не задан DATABASE_URL (ни в окружении, ни в .env).");
-  process.exit(1);
-}
+// SMOKE_EMBEDDED=1 (или отсутствие DATABASE_URL) — проверяем встроенную базу
+// PGlite во временной папке: ровно так стартует десктоп-приложение.
+const EMBEDDED = process.env.SMOKE_EMBEDDED === "1" || !(process.env.DATABASE_URL || dotenv.DATABASE_URL);
+const DATABASE_URL = EMBEDDED ? "" : process.env.DATABASE_URL || dotenv.DATABASE_URL;
+const { mkdtempSync } = await import("node:fs");
+const { tmpdir } = await import("node:os");
+const GRIB_DATA_DIR = EMBEDDED ? mkdtempSync(join(tmpdir(), "grib-smoke-")) : "";
 
 // ---------------------------------------------------------------------------
 // server location
@@ -108,6 +110,7 @@ const base = `http://127.0.0.1:${port}`;
 const logLines = [];
 
 console.log(`▶ Дымовой тест: ${serverDir.replace(root + "/", "")} на ${base}`);
+console.log(`  база: ${EMBEDDED ? `встроенная PGlite (${GRIB_DATA_DIR})` : "внешняя PostgreSQL"}`);
 
 const child = spawn(process.execPath, [join(serverDir, "server.js")], {
   cwd: serverDir,
@@ -117,6 +120,7 @@ const child = spawn(process.execPath, [join(serverDir, "server.js")], {
     PORT: String(port),
     HOSTNAME: "127.0.0.1",
     DATABASE_URL,
+    ...(EMBEDDED ? { GRIB_DATA_DIR } : {}),
     APP_URL: base,
   },
   stdio: ["ignore", "pipe", "pipe"],
