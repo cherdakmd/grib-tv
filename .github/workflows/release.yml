@@ -43,6 +43,11 @@ jobs:
 
       - name: Собрать веб-часть (standalone)
         run: npm run build
+        env:
+          # Страницы force-dynamic и при сборке в БД не ходят, но плейсхолдеры
+          # страхуют от импортов, которым env нужен уже на этапе build.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db
+          AUTH_SECRET: release-build-placeholder
 
       - name: Подготовить runtime для десктопа
         run: npm run desktop:prepare
