@@ -171,7 +171,20 @@ CREATE TABLE IF NOT EXISTS "channel_rewards" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "channel_rewards_effect_uq" ON "channel_rewards" USING btree ("effect_code");`;
+CREATE UNIQUE INDEX IF NOT EXISTS "channel_rewards_effect_uq" ON "channel_rewards" USING btree ("effect_code");
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "stream_goals" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"title" text NOT NULL,
+	"metric" text DEFAULT 'commands' NOT NULL,
+	"target" integer DEFAULT 100 NOT NULL,
+	"reward_text" text DEFAULT '' NOT NULL,
+	"status" text DEFAULT 'active' NOT NULL,
+	"started_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"completed_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);`;
 
 const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,

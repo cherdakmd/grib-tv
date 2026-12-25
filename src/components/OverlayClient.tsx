@@ -10,6 +10,7 @@ import {
   type EventDTO,
 } from "@/lib/game";
 import MushroomTank from "./MushroomTank";
+import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 
@@ -29,6 +30,7 @@ export type OverlayConfig = {
   name: boolean;
   badge: boolean;
   alerts: boolean;
+  goals: boolean;
   pos: "bl" | "bc" | "br";
   scale: number;
 };
@@ -218,6 +220,18 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               <Sparkles size={30} className="hidden shrink-0 text-[#ffd166] sm:block" />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ====================== STREAM GOAL ====================== */}
+      {config.goals && data?.goals?.find((g) => g.status === "active") && (
+        <div
+          className={cn(
+            "absolute top-8 w-[min(86vw,420px)]",
+            config.pos === "br" ? "left-8" : "right-8",
+          )}
+        >
+          <GoalBar goal={data.goals.find((g) => g.status === "active")!} onDark className="backdrop-blur-sm" />
         </div>
       )}
 

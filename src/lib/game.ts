@@ -143,12 +143,47 @@ export type TopDonorDTO = { name: string; total: number; count: number; currency
 
 export type DonationStatsDTO = { goal: DonationGoalDTO; topDonors: TopDonorDTO[] };
 
+// ---------------------------------------------------------------------------
+// Stream goals — эфирные цели, которые видно и в пульте, и в оверлее.
+// ---------------------------------------------------------------------------
+export type GoalMetric = "donations_sum" | "donations_count" | "commands" | "effects" | "mutations" | "actors";
+
+export const GOAL_METRICS: Record<GoalMetric, { label: string; unit: string; hint: string }> = {
+  donations_sum: { label: "Сумма донатов", unit: "₽", hint: "Сколько денег зрители задонатили с начала цели." },
+  donations_count: { label: "Количество донатов", unit: "шт", hint: "Сколько донатов пришло с начала цели." },
+  commands: { label: "Команды чата", unit: "шт", hint: "Команды Twitch-чата (кроме переписки и !help)." },
+  effects: { label: "Эффекты и действия", unit: "шт", hint: "Любые влияния: кнопки, команды, награды, донаты." },
+  mutations: { label: "Мутации гриба", unit: "шт", hint: "Сколько раз гриб мутировал." },
+  actors: { label: "Уникальные зрители", unit: "чел", hint: "Сколько разных зрителей повлияли на гриб." },
+};
+
+export type GoalDTO = {
+  id: string;
+  title: string;
+  metric: GoalMetric;
+  target: number;
+  rewardText: string;
+  status: "active" | "done" | "archived";
+  startedAt: string;
+  completedAt: string | null;
+  value: number;
+  percent: number;
+};
+
+export const GOAL_PRESETS: Array<{ title: string; metric: GoalMetric; target: number; rewardText: string }> = [
+  { title: "Собрать 5000 ₽ на новый SCOBY", metric: "donations_sum", target: 5000, rewardText: "Стример пьёт комбучу на камеру" },
+  { title: "100 команд в чат", metric: "commands", target: 100, rewardText: "Гриб получает двойную порцию чая" },
+  { title: "5 мутаций за эфир", metric: "mutations", target: 5, rewardText: "Новый узор на банке" },
+  { title: "10 активных зрителей", metric: "actors", target: 10, rewardText: "Чат придумывает грибу имя" },
+];
+
 export type BundleDTO = {
   mushroom: MushroomDTO;
   events: EventDTO[];
   effects: EffectDTO[];
   settings: SettingsDTO;
   stats: DonationStatsDTO;
+  goals: GoalDTO[];
 };
 
 // ---------------------------------------------------------------------------

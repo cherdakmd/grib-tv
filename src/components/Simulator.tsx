@@ -13,6 +13,7 @@ import {
 } from "@/lib/game";
 import EventFeed from "./EventFeed";
 import DonationGoalCard from "./DonationGoalCard";
+import GoalBar from "./GoalBar";
 import ToxicityMeter from "./ToxicityMeter";
 import EffectIcon from "./EffectIcon";
 import TankStage, { type Floater } from "./TankStage";
@@ -275,8 +276,11 @@ export default function Simulator() {
         {/* Control deck */}
         <div className="grib-card overflow-hidden">
           {data && (
-            <div className="border-b border-tea-700/10 bg-cream-100/60 px-4 py-3">
+            <div className="flex flex-col gap-2 border-b border-tea-700/10 bg-cream-100/60 px-4 py-3">
               <ToxicityMeter value={data.mushroom.toxicity} mood={data.mushroom.mood} />
+              {data.goals?.find((g) => g.status === "active") && (
+                <GoalBar goal={data.goals.find((g) => g.status === "active")!} compact />
+              )}
             </div>
           )}
           <div className="grid grid-cols-3 gap-1 border-b border-tea-700/10 bg-cream-100/80 p-1.5">

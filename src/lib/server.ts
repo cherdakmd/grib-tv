@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { ensureSeed } from "./seed";
 import { donationStats } from "./donations-stats";
+import { refreshGoals } from "./goals";
 import {
   CARE_CODES,
   COMMAND_ALIASES,
@@ -72,7 +73,7 @@ export function num(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export { donationStats };
+export { donationStats, refreshGoals };
 
 // ===========================================================================
 // DTO mappers
@@ -571,6 +572,9 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       externalId: input.externalId ?? null,
     })
     .returning();
+
+  // Цели эфира пересчитываются из журнала — счётчики не разъезжаются.
+  void refreshGoals();
 
   // --- Persist the normalized donation ------------------------------------
   let donationId: string | null = null;

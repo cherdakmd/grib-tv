@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Webhook } from "lucide-react";
+import { ArrowLeft, DatabaseBackup, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Webhook } from "lucide-react";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { toSettingsDTO } from "@/lib/server";
@@ -12,6 +12,7 @@ import ProviderAppCard from "@/components/integrations/ProviderAppCard";
 import TwitchCard from "@/components/integrations/TwitchCard";
 import DonationsCard from "@/components/integrations/DonationsCard";
 import ChannelRewardsCard from "@/components/integrations/ChannelRewardsCard";
+import BackupCard from "@/components/BackupCard";
 import { CopyButton } from "@/components/controls";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { daStatus } from "@/lib/donationalerts";
@@ -238,6 +239,21 @@ export default async function IntegrationsPage({
       </section>
 
       {/* ----------------------------------- OBS ----------------------------------- */}
+      <section id="backup" className="mt-10 scroll-mt-24">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-tea-700 to-tea-500 text-white">
+            <DatabaseBackup size={19} />
+          </span>
+          <div>
+            <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Данные</p>
+            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Резервная копия базы</h2>
+          </div>
+        </div>
+        <div className="mt-4">
+          <BackupCard authed={Boolean(session)} />
+        </div>
+      </section>
+
       <section id="obs" className="mt-10 scroll-mt-24">
         <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Шаг 3 · OBS · Browser Source</p>
         <h2 className="mt-2 font-display text-2xl font-black text-tea-950 sm:text-3xl">Оверлеи для эфира</h2>

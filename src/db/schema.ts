@@ -254,6 +254,24 @@ export const channelRewards = pgTable(
   (t) => [uniqueIndex("channel_rewards_effect_uq").on(t.effectCode)],
 );
 
+// ---------------------------------------------------------------------------
+// StreamGoals — эфирные цели: «500 ₽ донатов», «100 команд», «5 мутаций».
+// Прогресс не хранится счётчиком, а считается по журналу событий/донатов,
+// поэтому его нельзя «потерять» при перезапуске и он всегда честный.
+// ---------------------------------------------------------------------------
+export const streamGoals = pgTable("stream_goals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  metric: text("metric").notNull().default("commands"), // donations_sum | donations_count | commands | effects | mutations | actors
+  target: integer("target").notNull().default(100),
+  rewardText: text("reward_text").notNull().default(""),
+  status: text("status").notNull().default("active"), // active | done | archived
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type MushroomRow = typeof mushrooms.$inferSelect;
 export type EffectRow = typeof effects.$inferSelect;
@@ -262,3 +280,4 @@ export type DonationRow = typeof donations.$inferSelect;
 export type AppSettingsRow = typeof appSettings.$inferSelect;
 export type ProviderAppRow = typeof providerApps.$inferSelect;
 export type ChannelRewardRow = typeof channelRewards.$inferSelect;
+export type StreamGoalRow = typeof streamGoals.$inferSelect;

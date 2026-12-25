@@ -5,6 +5,7 @@ import {
   effects,
   influenceEvents,
   mushrooms,
+  streamGoals,
   users,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -90,6 +91,19 @@ async function runSeed(): Promise<void> {
   }
 
   // --- Mushrooms -----------------------------------------------------------
+  // Демо-цель эфира: прогресс считается из уже засеянных донатов и команд.
+  const existingGoals = await db.select().from(streamGoals).limit(1);
+  if (existingGoals.length === 0) {
+    await db.insert(streamGoals).values({
+      title: "Собрать 5000 ₽ на новый SCOBY",
+      metric: "donations_sum",
+      target: 5000,
+      rewardText: "Стример пьёт комбучу на камеру",
+      status: "active",
+      startedAt: new Date(Date.now() - 3 * 24 * HOUR),
+    });
+  }
+
   const existingMushrooms = await db.select().from(mushrooms).limit(1);
   if (existingMushrooms.length === 0) {
     const [babula] = await db

@@ -38,6 +38,9 @@
 | Движок (изоморфный) | `src/lib/game.ts` | типы DTO, каталог эффектов, настроение и токсичность, парсер команд чата, тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование |
 | Twitch по коду | `src/lib/integrations/twitch-device.ts` | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея |
 | Награды за баллы | `src/lib/twitch-rewards.ts` | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations` |
+| Цели эфира | `src/lib/goals.ts` | метрики и прогресс из журнала, авто-закрытие с системным событием |
+| Статистика эфира | `src/lib/stats.ts` | агрегаты за период: донаты, команды, зрители, мутации, настроение |
+| Резервные копии | `src/lib/backup.ts` | экспорт без секретов и полное восстановление с подтверждением |
 | Статистика донатов | `src/lib/donations-stats.ts` | цель эфира и топ донатеров из таблицы `donations` (без кэша, по текущей валюте) |
 | Пайплайн влияния | `src/lib/server.ts` | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()` |
 | Интеграции | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `twitch-relay.ts`, `donationalerts.ts` | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, IRC-релей, поллинг и вебхуки донатов |

@@ -366,6 +366,49 @@ try {
     );
   }
 
+  // 4h. эфирные цели: демо-цель с прогрессом и метриками
+  const goalsRes = await fetch(`${base}/api/goals`);
+  const goals = await goalsRes.json().catch(() => ({}));
+  check(
+    "GET /api/goals → цель с прогрессом",
+    goalsRes.status === 200 &&
+      (goals?.goals?.length ?? 0) >= 1 &&
+      typeof goals.goals[0].percent === "number" &&
+      typeof goals.goals[0].target === "number",
+    goals?.goals?.[0]?.title ?? `HTTP ${goalsRes.status}`,
+  );
+
+  // 4i. статистика эфира: агрегаты по журналу и донатам
+  const statsRes = await fetch(`${base}/api/stats?days=7`);
+  const statsBody = await statsRes.json().catch(() => ({}));
+  check(
+    "GET /api/stats → 7 дней агрегатов",
+    statsRes.status === 200 &&
+      statsBody?.daily?.length === 7 &&
+      typeof statsBody?.totals?.commands === "number" &&
+      Array.isArray(statsBody?.topActors),
+    `commands=${statsBody?.totals?.commands}`,
+  );
+
+  // 4j. резервная копия: только по сессии, экспорт и защита восстановления
+  const backupNoAuth = await fetch(`${base}/api/backup`);
+  check("GET /api/backup без сессии → 401", backupNoAuth.status === 401, `HTTP ${backupNoAuth.status}`);
+
+  const backupRes = await fetch(`${base}/api/backup`, { headers: { cookie } });
+  const backupText = await backupRes.text();
+  check(
+    "GET /api/backup → JSON-копия базы",
+    backupRes.status === 200 && backupText.includes('"app": "grib-tv"') && backupText.includes('"mushrooms"'),
+    `HTTP ${backupRes.status}, ${backupText.length} байт`,
+  );
+
+  const restoreBad = await fetch(`${base}/api/backup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ confirm: "нет", data: {} }),
+  });
+  check("POST /api/backup без подтверждения → 400", restoreBad.status === 400, `HTTP ${restoreBad.status}`);
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

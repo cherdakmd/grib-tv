@@ -26,7 +26,7 @@ function num(v: string | string[] | undefined, fallback: number, min: number, ma
 /**
  * OBS Browser Source widget.
  * Transparency is on by default; panels are toggled via query params:
- *   /overlay?jar=1&name=1&badge=1&stats=1&chat=0&alerts=1&pos=br&scale=100
+ *   /overlay?jar=1&name=1&badge=1&stats=1&chat=0&alerts=1&goals=1&pos=br&scale=100
  */
 export default async function OverlayPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
@@ -41,6 +41,7 @@ export default async function OverlayPage({ searchParams }: { searchParams: Prom
     stats: flag(sp.stats, false),
     chat: flag(sp.chat, false),
     alerts: flag(sp.alerts, true),
+    goals: flag(sp.goals, false),
     pos,
     scale: num(sp.scale, 100, 40, 260),
   };
