@@ -34,17 +34,17 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "4.1.17",
-    "@types/node": "22.19.15",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "26.6.12",
     "@types/pg": "8.18.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "drizzle-kit": "0.31.10",
-    "eslint": "9.39.4",
-    "eslint-config-next": "16.4.6",
-    "postcss": "8.5.23",
-    "tailwindcss": "4.1.17",
-    "typescript": "5.9.3"
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.17.0",
+    "eslint-config-next": "16.5.3",
+    "postcss": "8.5.35",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2"
   },
   "repository": {
     "type": "git",
