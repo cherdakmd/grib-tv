@@ -6,9 +6,6 @@
 [![Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org)
 [![Electron](https://img.shields.io/badge/Electron-33-47848f.svg)](desktop/)
 
-> Замените `cherdakmd/grib-tv` в ссылках бейджей на свой репозиторий после публикации на GitHub
-> (или запустите `./scripts/publish-github.sh <owner> <repo>` — он подскажет).
-
 Полноценная интеграция для стримера: зрители **Twitch** влияют на живой чайный гриб (SCOBY) командами чата,
 донатеры **DonationAlerts** — щедрыми эффектами и мутациями, а в OBS выводится прозрачный оверлей.
 Пульт стримера ставится на ПК как **десктоп-приложение** (Electron) со встроенным сервером.
@@ -42,7 +39,9 @@
 
 ## Скачать готовое приложение
 
-Собранные сборки лежат в `downloads/` и показываются на странице **`/download`** (с размерами и sha256):
+Готовые сборки прикреплены к [GitHub Releases](https://github.com/cherdakmd/grib-tv/releases/latest).
+Если положить файлы в `downloads/` и выполнить `npm run downloads:collect`, они появятся и на странице
+**`/download`** — с размерами и sha256:
 
 | Платформа | Файл | Что это |
 | --- | --- | --- |
@@ -51,7 +50,19 @@
 | **Fedora / RHEL / openSUSE** | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен) |
 | **Windows 10/11 (установщик)** | `GribTV-Setup-1.2.0-win-x64.exe` | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
 | **Windows 10/11 (portable)** | `GribTV-Portable-1.2.0-win-x64.exe` | Портативный exe: скачал → запустил, установка не нужна |
-| macOS | — | DMG собирается только на macOS: `npm run dist:mac` |
+| **macOS (Intel / Apple Silicon)** | `GribTV-1.2.0-macos-x64.dmg` / `GribTV-1.2.0-macos-arm64.dmg` | Сборка без нотаризации: правый клик по приложению → «Открыть» |
+
+### Установка на Windows 10/11
+
+1. Скачайте `GribTV-Setup-1.2.0-win-x64.exe` со страницы [релизов](https://github.com/cherdakmd/grib-tv/releases/latest).
+2. Запустите файл. Сборка не подписана, поэтому SmartScreen покажет предупреждение:
+   «Подробнее» → «Выполнить в любом случае».
+3. Установщик создаст ярлыки в меню «Пуск» и на рабочем столе, затем запустит приложение.
+   При первом запуске открывается **мастер настройки**: аккаунт → гриб → Twitch → донаты → OBS.
+   PostgreSQL не нужен — база встроена, демо-гриб создаётся сам.
+
+Портативный вариант без установки — `GribTV-Portable-1.2.0-win-x64.exe`: скачал → запустил.
+Настройки и база живут в папке пользователя (`%APPDATA%\GribTV`), их можно перенести вместе с exe.
 
 ### Установка на Linux
 
@@ -99,7 +110,8 @@ git tag v1.0.0 && git push origin v1.0.0
 * `.github/workflows/release.yml` — матрица `ubuntu-latest` / `windows-latest` / `macos-latest`,
   сборка AppImage + deb + rpm, NSIS + portable, DMG и прикрепление файлов к GitHub Release.
 
-Ссылка на скачивание из релиза: `https://github.com/<owner>/<repo>/releases/latest`.
+Ссылка на скачивание: `https://github.com/cherdakmd/grib-tv/releases/latest`.
+Текущий релиз — **v1.2.0** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
 
 Как пересобрать и опубликовать:
 
@@ -116,11 +128,17 @@ cd .. && npm run downloads:collect          # downloads/ + manifest.json для 
 ## Быстрый старт (веб-режим)
 
 ```bash
-git clone https://github.com/<owner>/<repo>.git && cd <repo>
-cp .env.example .env          # укажите DATABASE_URL
+git clone https://github.com/cherdakmd/grib-tv.git && cd grib-tv
 npm ci
+npm run build
+npm start                     # http://localhost:3000
+
+# для разработки вместо build/start:
 npm run dev                   # http://localhost:3000
 ```
+
+Без `DATABASE_URL` приложение поднимает **встроенную PGlite** в `./.grib-data` — PostgreSQL ставить
+не нужно. Хотите внешнюю базу: скопируйте `.env.example` в `.env` и укажите `DATABASE_URL`.
 
 Демо-аккаунт: **demo@grib.lab / demo1234** (или ник `demo`). Таблицы и демо-данные создаются сами при
 первом запросе; `npm run db:push` нужен только при изменении схемы.
@@ -133,6 +151,24 @@ npm run start        # запуск собранного приложения
 npm run verify       # typegen + типы + линтер + сборка (то же, что CI)
 npm run smoke        # дымовой тест собранного сервера: страницы, API, оверлей
 ```
+
+### Собрать десктоп-приложение самому
+
+```bash
+npm ci
+npm run build                 # Next.js standalone
+npm run desktop:prepare       # сервер внутрь десктоп-оболочки
+cd desktop && npm ci
+
+npm run dist:win:nsis         # Windows: установщик (запускать на Windows)
+# → desktop/dist/GribTV-Setup-1.2.0-win-x64.exe
+npm run dist:win              # портативный exe (собирается и на Linux)
+npm run dist:linux            # AppImage + deb
+npm run dist:mac              # DMG (только на macOS)
+```
+
+Запустить без сборки установщика: `cd .. && npm run desktop:install && npm run desktop:start`
+(после `build` и `desktop:prepare`). Нужен только Node.js 22 LTS и npm.
 
 Разработка и участие — в [CONTRIBUTING.md](CONTRIBUTING.md), внутреннее устройство —
 в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), история версий — в [CHANGELOG.md](CHANGELOG.md).

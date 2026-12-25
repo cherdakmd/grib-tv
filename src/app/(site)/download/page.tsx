@@ -6,6 +6,9 @@ import { CopyButton } from "@/components/controls";
 import { formatBytes, readDownloadManifest, type InstallerFile } from "@/lib/downloads";
 
 export const metadata: Metadata = { title: "Скачать приложение" };
+
+// Готовые установщики публикует release-workflow по тегу vX.Y.Z.
+const RELEASES_URL = "https://github.com/cherdakmd/grib-tv/releases/latest";
 export const dynamic = "force-dynamic";
 
 const PLATFORMS: Array<{
@@ -96,6 +99,20 @@ export default function DownloadPage() {
         прямо в окне приложения. Внешнюю PostgreSQL можно подключить позже в меню «База данных».
       </p>
 
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <a
+          href={RELEASES_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 rounded-2xl bg-tea-950 px-5 py-3 text-[0.8rem] font-black uppercase tracking-wide text-cream-50 transition hover:bg-tea-800 active:scale-95"
+        >
+          <Download size={16} /> GitHub Releases
+        </a>
+        <p className="text-[0.78rem] font-semibold text-tea-900/55">
+          Последняя версия для Windows, macOS и Linux — с хэшами и заметками о релизе.
+        </p>
+      </div>
+
       <div className="mt-7">
         <DownloadHint files={hintFiles} />
       </div>
@@ -106,10 +123,14 @@ export default function DownloadPage() {
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-tea-500/12 text-tea-700">
               <PackageOpen size={19} />
             </span>
-            Установщики ещё не собраны
+            Установщики ещё не приложены к сайту
           </h2>
           <p className="mt-3 text-[0.86rem] font-semibold leading-relaxed text-tea-900/65">
-            Соберите установщик для нужной платформы из исходников — это две команды:
+            Готовые файлы всегда лежат в{" "}
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="font-extrabold text-tea-700 underline underline-offset-2">
+              GitHub Releases
+            </a>
+            . Или соберите установщик из исходников — это несколько команд:
           </p>
           <pre className="mt-3 overflow-x-auto rounded-2xl bg-tea-950 p-4 font-mono text-[0.72rem] leading-relaxed text-[#ffe9c2]">
             {"npm install && npm run build\nnpm run desktop:prepare\ncd desktop && npm install\nnpm run dist:win   # портативный .exe\nnpm run dist:win:nsis # установщик Setup\nnpm run dist:linux  # AppImage + deb\nnpm run dist:mac    # DMG (только на macOS)"}
@@ -148,7 +169,13 @@ export default function DownloadPage() {
                   </div>
                 ) : (
                   <div className="mt-4 rounded-2xl border border-dashed border-tea-700/25 bg-cream-50/60 px-4 py-3.5">
-                    <p className="text-[0.8rem] font-bold text-tea-900/60">Сборка для этой ОС пока не приложена.</p>
+                    <p className="text-[0.8rem] font-bold text-tea-900/60">
+                      Сборка для этой ОС не приложена к сайту — скачайте её из{" "}
+                      <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="text-tea-700 underline underline-offset-2">
+                        GitHub Releases
+                      </a>
+                      .
+                    </p>
                     <pre className="mt-2 overflow-x-auto rounded-xl bg-tea-950 px-3.5 py-2.5 font-mono text-[0.7rem] text-[#ffe9c2]">{p.buildCmd}</pre>
                   </div>
                 )}
