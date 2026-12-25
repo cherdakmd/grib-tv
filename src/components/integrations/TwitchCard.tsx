@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, KeyRound, Loader2, PlugZap, Radio, RefreshCw, Unplug } from "lucide-react";
+import { Check, ExternalLink, KeyRound, Loader2, PlugZap, Radio, RefreshCw, Smartphone, Unplug } from "lucide-react";
 import { cn, timeAgo } from "@/lib/game";
 import { TwitchIcon } from "@/components/BrandIcons";
 import type { TwitchStatus } from "@/lib/integrations/twitch";
 import type { ProviderAppView } from "@/lib/integrations/apps";
+import { CopyButton } from "@/components/controls";
+
+type DeviceSession = { id: string; userCode: string; verificationUri: string; expiresIn: number; interval: number };
 
 type RelayView = {
   status: string;
@@ -48,6 +51,8 @@ export default function TwitchCard({
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [token, setToken] = useState("");
+  const [device, setDevice] = useState<DeviceSession | null>(null);
+  const [deviceLeft, setDeviceLeft] = useState(0);
 
   useEffect(() => {
     const poll = setInterval(async () => {
@@ -176,6 +181,69 @@ export default function TwitchCard({
     }
   };
 
+  // --- Device Code Flow: no redirect, no HTTPS, just a code ---------------
+  const startDevice = async () => {
+    setBusy("device-start");
+    setMessage(null);
+    try {
+      const res = await fetch("/api/integrations/twitch/device", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `Twitch ответил ${res.status}`);
+      setDevice({
+        id: j.id,
+        userCode: j.userCode,
+        verificationUri: j.verificationUri,
+        expiresIn: Number(j.expiresIn ?? 1800),
+        interval: Number(j.interval ?? 5),
+      });
+      setDeviceLeft(Number(j.expiresIn ?? 1800));
+    } catch (e) {
+      setMessage({ tone: "err", text: e instanceof Error ? e.message : "Не удалось получить код" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!device) return;
+    const countdown = setInterval(() => setDeviceLeft((v) => Math.max(0, v - 1)), 1000);
+    const step = Math.max(3, device.interval) * 1000;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/integrations/twitch/device", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "poll", id: device.id }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (j.status === "connected") {
+          setDevice(null);
+          setMessage({ tone: "ok", text: `Twitch подключён по коду: @${j.login ?? "аккаунт"}. Релей уже переключён.` });
+          if (j.twitch) {
+            setStatus((prev) => ({ ...prev, connected: true, login: j.twitch.login, mode: j.twitch.mode, expired: false }));
+          }
+          router.refresh();
+          return;
+        }
+        if (j.status === "expired" || j.status === "denied" || j.status === "error") {
+          setDevice(null);
+          setMessage({ tone: "err", text: j.error ?? "Код больше не действует — начните заново." });
+        }
+      } catch {
+        /* сеть пропала — просто ждём следующий шаг */
+      }
+    }, step);
+    return () => {
+      clearInterval(countdown);
+      clearInterval(timer);
+    };
+  }, [device, router]);
+
+  const deviceClock = `${Math.floor(deviceLeft / 60)}:${String(deviceLeft % 60).padStart(2, "0")}`;
   const relayMeta = RELAY_LABEL[relay.status] ?? RELAY_LABEL.idle;
   const active = relay.status === "connected" || relay.status === "connecting";
   const account = status.login ? `@${status.login}` : null;
@@ -277,17 +345,28 @@ export default function TwitchCard({
               </>
             ) : (
               <>
-                {app.configured ? (
-                  <a
-                    href={`/api/integrations/twitch/oauth/start?next=${encodeURIComponent(nextPath)}`}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-twitch to-twitch-deep px-4 py-2.5 text-[0.78rem] font-extrabold text-white transition hover:brightness-110 active:scale-95"
+                {app.clientId ? (
+                  <button
+                    type="button"
+                    onClick={() => void startDevice()}
+                    disabled={busy !== null || device !== null}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-twitch to-twitch-deep px-4 py-2.5 text-[0.78rem] font-extrabold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-60"
                   >
-                    <PlugZap size={15} /> Подключить Twitch по OAuth
-                  </a>
+                    {busy === "device-start" ? <Loader2 size={15} className="animate-spin" /> : <Smartphone size={15} />}
+                    Подключить по коду
+                  </button>
                 ) : (
                   <span className="rounded-xl bg-amber-400/15 px-3 py-2 text-[0.7rem] font-bold text-[#8a6208]">
-                    Сначала сохраните Client ID и Secret приложения выше.
+                    Сохраните Client ID приложения выше — для кода Secret не нужен.
                   </span>
+                )}
+                {app.configured && (
+                  <a
+                    href={`/api/integrations/twitch/oauth/start?next=${encodeURIComponent(nextPath)}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-twitch/30 bg-twitch/[0.07] px-3.5 py-2 text-[0.74rem] font-extrabold text-twitch-deep transition hover:border-twitch hover:bg-twitch hover:text-white"
+                  >
+                    <PlugZap size={14} /> OAuth с redirect
+                  </a>
                 )}
                 <button
                   type="button"
@@ -303,6 +382,46 @@ export default function TwitchCard({
           <span className="text-[0.78rem] font-bold text-tea-900/60">Войдите, чтобы управлять релеем и токеном.</span>
         )}
       </div>
+
+      {device && authed && (
+        <div className="pop-in mt-3 rounded-xl border border-twitch/25 bg-twitch/[0.05] p-3.5">
+          <p className="text-[0.7rem] font-black uppercase tracking-[0.16em] text-twitch-deep">Подключение по коду</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="rounded-xl bg-white px-4 py-2 font-mono text-xl font-black tracking-[0.2em] text-tea-950 shadow-sm">
+              {device.userCode}
+            </span>
+            <CopyButton text={device.userCode}>Копировать код</CopyButton>
+            <a
+              href={device.verificationUri}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-twitch px-3 py-2 text-[0.74rem] font-extrabold text-white transition hover:brightness-110"
+            >
+              <ExternalLink size={13} /> Открыть twitch.tv/activate
+            </a>
+            <span className="ml-auto inline-flex items-center gap-1.5 text-[0.72rem] font-extrabold tabular-nums text-tea-800/60">
+              {deviceLeft > 0 ? (
+                <>
+                  <Loader2 size={12} className="animate-spin" /> ждём подтверждения · {deviceClock}
+                </>
+              ) : (
+                "код истёк"
+              )}
+            </span>
+          </div>
+          <p className="mt-2 text-[0.7rem] font-semibold leading-relaxed text-tea-900/55">
+            Введите код на twitch.tv/activate под аккаунтом стримера и нажмите «Authorize». Приложение само заметит
+            подтверждение и подключит чат — страницу можно не закрывать. Redirect URI и https для этого способа не нужны.
+          </p>
+          <button
+            type="button"
+            onClick={() => setDevice(null)}
+            className="mt-2 text-[0.7rem] font-extrabold text-berry underline decoration-berry/40 underline-offset-2"
+          >
+            Отменить
+          </button>
+        </div>
+      )}
 
       {manualOpen && authed && (
         <form onSubmit={connectToken} className="mt-3 rounded-xl border border-dashed border-tea-700/20 bg-cream-50/70 p-3">
@@ -338,7 +457,8 @@ export default function TwitchCard({
       )}
 
       <p className="mt-2 text-[0.72rem] font-semibold text-tea-900/50">
-        Слушает команды: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !имя. Без токена релей тоже работает — анонимно.
+        Слушает команды: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть, !помириться, !кд, !имя.
+        Без токена релей тоже работает — анонимно.
       </p>
     </div>
   );

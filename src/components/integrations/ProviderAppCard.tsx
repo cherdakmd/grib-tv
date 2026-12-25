@@ -78,7 +78,9 @@ export default function ProviderAppCard({
     }
   };
 
-  const configured = Boolean(clientId && (clientSecret || app.hasSecret));
+  // Twitch can be saved with Client ID alone: Device Code Flow (type «Public»)
+  // does not use the secret at all. The secret is only needed for OAuth+redirect.
+  const configured = Boolean(clientId && (clientSecret || app.hasSecret || app.provider === "twitch"));
   const currentOrigin = (() => {
     try {
       return new URL(redirectUri || app.redirectUri).origin;
@@ -105,7 +107,7 @@ export default function ProviderAppCard({
             app.configured ? "bg-leaf/15 text-[#3f6b28]" : "bg-amber-400/20 text-[#9a6a08]",
           )}
         >
-          {app.configured ? SOURCE_LABEL[app.source] : "нужны ключи"}
+          {app.configured ? SOURCE_LABEL[app.source] : app.provider === "twitch" ? "нужен Client ID" : "нужны ключи"}
         </span>
       </div>
 
@@ -184,6 +186,12 @@ export default function ProviderAppCard({
                 autoComplete="off"
                 spellCheck={false}
               />
+              {app.provider === "twitch" && (
+                <p className="mt-1 text-[0.66rem] font-semibold leading-snug text-tea-900/50">
+                  Для подключения по коду секрет не нужен: создайте приложение с Client Type <b>Public</b>, сохраните
+                  только Client ID и нажмите «Подключить по коду». Secret понадобится лишь для OAuth с redirect URI.
+                </p>
+              )}
             </div>
           </div>
           <details className="group">

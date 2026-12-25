@@ -166,7 +166,8 @@ export async function buildTwitchAuthorizeUrl(state: string, origin?: string): P
 async function requestToken(body: URLSearchParams, redirectUri?: string): Promise<{ ok: boolean; error?: string; data?: TokenResponse }> {
   const cfg = await getCredentials(PROVIDER);
   body.set("client_id", cfg.clientId);
-  body.set("client_secret", cfg.clientSecret);
+  // Public clients (Device Code Flow) have no secret at all.
+  if (cfg.clientSecret) body.set("client_secret", cfg.clientSecret);
   if (redirectUri) body.set("redirect_uri", redirectUri);
   try {
     const res = await fetch(TOKEN_URL, {
@@ -188,7 +189,11 @@ async function requestToken(body: URLSearchParams, redirectUri?: string): Promis
   }
 }
 
-async function persistIssuedToken(data: TokenResponse, mode: "oauth" | "manual", extra?: TwitchMeta): Promise<{ ok: boolean; error?: string }> {
+export async function persistTwitchToken(
+  data: TokenResponse,
+  mode: "oauth" | "manual",
+  extra?: TwitchMeta,
+): Promise<{ ok: boolean; error?: string; login?: string | null }> {
   const accessToken = data.access_token as string;
   const check = await validateTwitchToken(accessToken);
   if (!check.ok) return { ok: false, error: check.error };
@@ -214,7 +219,7 @@ async function persistIssuedToken(data: TokenResponse, mode: "oauth" | "manual",
       ...extra,
     },
   });
-  return { ok: true };
+  return { ok: true, login: check.login ?? null };
 }
 
 /** Step 2 of the OAuth flow: exchange the code and persist the token. */
@@ -224,7 +229,7 @@ export async function exchangeTwitchCode(code: string, origin?: string): Promise
   const body = new URLSearchParams({ grant_type: "authorization_code", code });
   const result = await requestToken(body, cfg.redirectUri || defaultRedirectUri(PROVIDER, origin));
   if (!result.ok || !result.data) return { ok: false, error: result.error };
-  const saved = await persistIssuedToken(result.data, "oauth");
+  const saved = await persistTwitchToken(result.data, "oauth");
   if (!saved.ok) return { ok: false, error: saved.error };
   const row = await readTokenRow();
   return { ok: true, login: ((row?.meta ?? {}) as TwitchMeta).login ?? null };
@@ -266,7 +271,7 @@ export async function refreshTwitchToken(): Promise<{ ok: boolean; error?: strin
   const row = await readTokenRow();
   if (!row?.refreshToken) return { ok: false, error: "Нет refresh-токена — подключите Twitch заново." };
   const cfg = await getCredentials(PROVIDER);
-  if (!cfg.configured) return { ok: false, error: "Приложение Twitch не настроено — обновите Client ID/Secret." };
+  if (!cfg.clientId) return { ok: false, error: "Приложение Twitch не настроено — укажите Client ID." };
 
   const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: row.refreshToken });
   const result = await requestToken(body);

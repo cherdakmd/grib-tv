@@ -36,6 +36,7 @@
 | Слой | Где | Ответственность |
 | --- | --- | --- |
 | Движок (изоморфный) | `src/lib/game.ts` | типы DTO, каталог эффектов, настроение и токсичность, парсер команд чата, тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование |
+| Twitch по коду | `src/lib/integrations/twitch-device.ts` | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея |
 | Награды за баллы | `src/lib/twitch-rewards.ts` | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations` |
 | Статистика донатов | `src/lib/donations-stats.ts` | цель эфира и топ донатеров из таблицы `donations` (без кэша, по текущей валюте) |
 | Пайплайн влияния | `src/lib/server.ts` | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()` |

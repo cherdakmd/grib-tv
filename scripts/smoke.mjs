@@ -265,6 +265,38 @@ try {
     `${setup?.status?.completedCount ?? 0}/${setup?.status?.steps?.length ?? 0} шагов`,
   );
 
+  // 4c2. подключение Twitch по коду (Device Code Flow): защита и понятные ошибки
+  const deviceNoAuth = await fetch(`${base}/api/integrations/twitch/device`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "start" }),
+  });
+  check("POST /api/integrations/twitch/device без сессии → 401", deviceNoAuth.status === 401, `HTTP ${deviceNoAuth.status}`);
+
+  const deviceStart = await fetch(`${base}/api/integrations/twitch/device`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ action: "start" }),
+  });
+  const deviceBody = await deviceStart.json().catch(() => ({}));
+  check(
+    "device flow без Client ID → понятная ошибка",
+    deviceStart.status === 400 && /Client ID/i.test(String(deviceBody?.error ?? "")),
+    `HTTP ${deviceStart.status}`,
+  );
+
+  const devicePoll = await fetch(`${base}/api/integrations/twitch/device`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ action: "poll", id: "smoke-unknown-session" }),
+  });
+  const devicePollBody = await devicePoll.json().catch(() => ({}));
+  check(
+    "device poll с чужим id → expired",
+    devicePoll.status === 200 && devicePollBody?.status === "expired",
+    `HTTP ${devicePoll.status} status=${devicePollBody?.status}`,
+  );
+
   // 4d. студия SCOBY: правка внешности и сохранение
   if (bundle?.mushroom?.id) {
     const editRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
