@@ -16,6 +16,7 @@ import { ensureSeed } from "./seed";
 import { donationStats } from "./donations-stats";
 import { refreshGoals } from "./goals";
 import { memoryOf, rememberActor } from "./memory";
+import { notifyTelegram } from "./telegram";
 import {
   AILMENT_META,
   CARE_CODES,
@@ -289,6 +290,7 @@ async function syncAilments(m: MushroomRow): Promise<void> {
       const meta = AILMENT_META[added[0] as keyof typeof AILMENT_META];
       if (meta) {
         await logSystemEvent(m.id, "illness", `Новое заболевание: ${meta.label}`, `${meta.emoji} ${meta.label}: ${meta.hint}`, { health: -1 });
+        void notifyTelegram("illness", `${meta.emoji} ${m.name}: ${meta.label}.\n${meta.hint}\nЛечение: ${meta.cure}`);
       }
     }
   }
@@ -313,6 +315,7 @@ async function hatchIfReady(m: MushroomRow): Promise<boolean> {
     "Спора треснула — гриб вылупился! Теперь ему нужны чай, сахар и забота. 🐣",
     { growth: 1 },
   );
+  void notifyTelegram("hatch", `🐣 ${m.name} вылупился из споры! Пора налить чай и дать сахар.`);
   return true;
 }
 
@@ -358,6 +361,7 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
     await logSystemEvent(m.id, "stage_up", `Новая стадия: ${meta.label}`, `${meta.emoji} Гриб вырос: ${meta.label}. ${meta.hint}`, {
       growth: 1,
     });
+    void notifyTelegram("stage", `${meta.emoji} ${m.name}: новая стадия — ${meta.label} (${Math.round(m.growth)}%).\n${meta.hint}`);
   }
   return m;
 }

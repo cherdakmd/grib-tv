@@ -583,6 +583,38 @@ try {
     ailmentFiles.map((n) => `${n}:${(tankSrc[n] ?? "").includes("dry-crack") ? "ok" : "нет"}`).join(" "),
   );
 
+  // --- недельная сводка роста ---
+  const weekSrc = readFileSync(join(root, "src", "components", "GrowthWeek.tsx"), "utf8");
+  check(
+    "недельная сводка: посуточный прирост и честные неполные дни",
+    /export function growthDaily/.test(gameSrc) &&
+      /export function growthWeekSummary/.test(gameSrc) &&
+      statsPageSrc.includes("GrowthWeek") &&
+      statsPageSrc.includes("Недельная сводка") &&
+      weekSrc.includes("partial") &&
+      weekSrc.includes("repeating-linear-gradient"),
+    "GrowthWeek + growthDaily",
+  );
+
+  // --- уведомления в Telegram ---
+  const telegramSrc = readFileSync(join(root, "src", "lib", "telegram.ts"), "utf8");
+  const tgRouteSrc = readFileSync(join(root, "src", "app", "api", "integrations", "telegram", "route.ts"), "utf8");
+  const integrationsSrc = readFileSync(join(root, "src", "app", "(site)", "integrations", "page.tsx"), "utf8");
+  check(
+    "Telegram: библиотека, роут и карточка настроек на месте",
+    /export async function notifyTelegram/.test(telegramSrc) &&
+      /export async function sendTelegramMessage/.test(telegramSrc) &&
+      /maskToken/.test(telegramSrc) &&
+      tgRouteSrc.includes("sendTelegramMessage") &&
+      integrationsSrc.includes("TelegramCard"),
+    "токен + chat id, маска токена",
+  );
+  check(
+    "уведомления уходят на стадию, вылупление и болезнь",
+    ["stage", "hatch", "illness"].every((kind) => new RegExp(`notifyTelegram\\(\\s*"${kind}"`).test(serverSrc)),
+    "3 события в server.ts",
+  );
+
   const presetBlock = gameSrc.slice(
     gameSrc.indexOf("export const LOOK_PRESETS"),
     gameSrc.indexOf("export const DEFAULT_LOOK"),
@@ -912,6 +944,24 @@ try {
   // 6. безопасность: чужие файлы в /api/download не отдаются
   const badDownload = await fetch(`${base}/api/download/evil.exe`);
   check("/api/download/evil.exe → 404", badDownload.status === 404, `HTTP ${badDownload.status}`);
+
+  // 6b. уведомления в Telegram: статус и защита настроек
+  const tgStatus = await fetch(`${base}/api/integrations/telegram`);
+  const tgBody = await tgStatus.json().catch(() => ({}));
+  check(
+    "GET /api/integrations/telegram → маскированный статус",
+    tgStatus.status === 200 &&
+      Boolean(tgBody?.telegram) &&
+      typeof tgBody.telegram.configured === "boolean" &&
+      "tokenMask" in tgBody.telegram,
+    `configured=${tgBody?.telegram?.configured}`,
+  );
+  const tgNoAuth = await fetch(`${base}/api/integrations/telegram`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chatId: "123456789" }),
+  });
+  check("PUT /api/integrations/telegram без сессии → 401", tgNoAuth.status === 401, `HTTP ${tgNoAuth.status}`);
 
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);

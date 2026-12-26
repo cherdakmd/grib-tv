@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Activity,
+  CalendarDays,
   Coins,
   Crown,
   Dna,
@@ -13,15 +14,17 @@ import {
   Users,
 } from "lucide-react";
 import {
+  MOOD_META,
+  TOXIC_AT,
   cn,
   formatAmount,
   formatNumber,
+  growthDaily,
   growthDelta,
+  growthWeekSummary,
   isLiveNow,
-  MOOD_META,
   nextStage,
   parseGrowthLog,
-  TOXIC_AT,
 } from "@/lib/game";
 import { getStats, normalizeRange } from "@/lib/stats";
 import { desc, eq } from "drizzle-orm";
@@ -30,6 +33,7 @@ import { influenceEvents, mushrooms } from "@/db/schema";
 import { memoryBoard } from "@/lib/memory";
 import ToxicityMeter from "@/components/ToxicityMeter";
 import GrowthChart from "@/components/GrowthChart";
+import GrowthWeek from "@/components/GrowthWeek";
 
 export const metadata: Metadata = { title: "Статистика эфира" };
 export const dynamic = "force-dynamic";
@@ -65,6 +69,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         .limit(1)
     : [];
   const liveNow = isLiveNow(lastInfluence[0]?.createdAt ?? null);
+  const weekDays = growthDaily(growthLog, 7, stats.now);
+  const week = growthWeekSummary(weekDays);
   const nextStep = activeMushroom ? nextStage(activeMushroom.growth) : null;
 
   const cards = [
@@ -178,6 +184,31 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               До стадии «{nextStep.label}» осталось {Math.round(nextStep.left * 10) / 10}% роста.
             </p>
           )}
+
+          <div className="mt-5 border-t border-tea-700/10 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 font-display text-[0.95rem] font-black text-tea-950">
+                <CalendarDays size={15} className="text-tea-600" /> Недельная сводка
+              </p>
+              {week.best && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-leaf/15 px-3 py-1 text-[0.7rem] font-extrabold text-[#3f6b28] ring-1 ring-leaf/30">
+                  лучший день — {week.best.weekday}, +{week.best.delta}%
+                </span>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                за 7 дней {week.total > 0 ? `+${week.total}` : "0"}%
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                в среднем за день {week.fullDays > 0 ? `+${week.average}` : "—"}%
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                {week.idleDays === 0 ? "рос каждый день" : `дней без роста: ${week.idleDays}`}
+              </span>
+            </div>
+            <GrowthWeek className="mt-4" days={weekDays} />
+          </div>
         </div>
       )}
 

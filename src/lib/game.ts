@@ -448,6 +448,94 @@ export function growthDelta(log: GrowthPoint[], hours: number, now = Date.now())
   return Math.round((current.g - from) * 10) / 10;
 }
 
+/** Один день недельной сводки: сколько процентов гриб прибавил за сутки. */
+export type GrowthDay = {
+  /** Локальная дата в виде 2026-12-25. */
+  date: string;
+  /** Короткая подпись дня: «пн», «вт», … */
+  weekday: string;
+  /** Прирост за день, %. */
+  delta: number;
+  /** Уровень роста на конец дня, %. */
+  level: number;
+  /** Журнал покрывает день не полностью (первый день истории или сегодняшний). */
+  partial: boolean;
+  /** Сегодняшний день — ещё идёт. */
+  today: boolean;
+};
+
+const WEEKDAYS_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+
+function localDayStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function localDateKey(ts: number): string {
+  const d = new Date(ts);
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Значение роста на момент ts: последняя точка не позже ts. */
+function levelAt(log: GrowthPoint[], ts: number): number | null {
+  let value: number | null = null;
+  for (const p of log) {
+    if (p.t <= ts) value = p.g;
+    else break;
+  }
+  return value;
+}
+
+/**
+ * Недельная сводка по журналу роста: прирост за каждый локальный день.
+ * Честно помечает неполные дни — первый день журнала и сегодняшний.
+ */
+export function growthDaily(log: GrowthPoint[], days = 7, now = Date.now()): GrowthDay[] {
+  if (log.length === 0) return [];
+  const todayStart = localDayStart(now);
+  const out: GrowthDay[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const dayStart = todayStart - i * 86_400_000;
+    const dayEnd = i === 0 ? now : dayStart + 86_400_000;
+    const startLevel = levelAt(log, dayStart);
+    // Конец суток — состояние на 23:59:59.999: точка ровно в полночь уже
+    // принадлежит следующему дню и не должна раздувать прирост.
+    const endLevel = i === 0 ? log[log.length - 1].g : (levelAt(log, dayEnd - 1) ?? log[log.length - 1].g);
+    const from = startLevel ?? log[0].g;
+    const partial = startLevel === null || i === 0;
+    out.push({
+      date: localDateKey(dayStart),
+      weekday: WEEKDAYS_SHORT[new Date(dayStart).getDay()],
+      delta: Math.max(0, Math.round((endLevel - from) * 10) / 10),
+      level: Math.round(endLevel * 10) / 10,
+      partial,
+      today: i === 0,
+    });
+  }
+  return out;
+}
+
+/** Итоги недели: лучший день, средний прирост, число дней без роста. */
+export function growthWeekSummary(days: GrowthDay[]): {
+  best: GrowthDay | null;
+  average: number;
+  idleDays: number;
+  total: number;
+  fullDays: number;
+} {
+  const full = days.filter((d) => !d.today);
+  const fullDays = full.length;
+  const total = Math.round(days.reduce((sum, d) => sum + d.delta, 0) * 10) / 10;
+  const best = days.reduce<GrowthDay | null>((acc, d) => (!acc || d.delta > acc.delta ? d : acc), null);
+  const fullTotal = full.reduce((sum, d) => sum + d.delta, 0);
+  const average = fullDays > 0 ? Math.round((fullTotal / fullDays) * 10) / 10 : 0;
+  const idleDays = full.filter((d) => d.delta <= 0).length;
+  return { best: best && best.delta > 0 ? best : null, average, idleDays, total, fullDays };
+}
+
 /** Следующая ступень роста и сколько часов до неё при идеальном уходе. */
 export function nextStage(growth: number): { id: string; label: string; min: number; left: number } | null {
   const g = clamp(Number(growth) || 0, 0, 100);
