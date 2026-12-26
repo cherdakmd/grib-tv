@@ -17,6 +17,7 @@ const LINKS = [
   { href: "/history", label: "Журнал" },
   { href: "/goals", label: "Цели" },
   { href: "/stats", label: "Статистика" },
+  { href: "/overlay-studio", label: "Оверлей" },
   { href: "/setup", label: "Мастер" },
   { href: "/integrations", label: "Интеграции" },
   { href: "/download", label: "Скачать" },

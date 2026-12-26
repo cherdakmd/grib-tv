@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  chatterFor,
   cn,
   formatNumber,
+  MOOD_META,
   stageMeta,
   TEA_TYPES,
   type BundleDTO,
   type EventDTO,
 } from "@/lib/game";
+import { type OverlayConfig, type StatMetricId } from "@/lib/overlay";
 import MushroomTank from "./MushroomTank";
 import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
@@ -21,18 +24,8 @@ const DELTA_SHORT: Record<string, string> = {
   fermentation: "БРОЖ",
   sugarGrams: "САХАР",
   volumeMl: "ОБЪЁМ",
-};
-
-export type OverlayConfig = {
-  jar: boolean;
-  stats: boolean;
-  chat: boolean;
-  name: boolean;
-  badge: boolean;
-  alerts: boolean;
-  goals: boolean;
-  pos: "bl" | "bc" | "br";
-  scale: number;
+  cleanliness: "ЧИСТ",
+  energy: "БОДР",
 };
 
 type Floater = { id: number; text: string; tone: "good" | "bad"; left: number };
@@ -46,34 +39,70 @@ function mergeEvents(prev: EventDTO[], incoming: EventDTO[]): EventDTO[] {
     .slice(0, 40);
 }
 
+function metricValue(m: BundleDTO["mushroom"], id: StatMetricId): number {
+  switch (id) {
+    case "satiety":
+      return m.satiety;
+    case "cleanliness":
+      return m.cleanliness;
+    case "energy":
+      return m.energy;
+    default:
+      return Number(m[id as "health" | "growth" | "happiness" | "fermentation"] ?? 0);
+  }
+}
+
+const METRIC_LABEL: Record<StatMetricId, string> = {
+  health: "Здоровье",
+  growth: "Рост",
+  happiness: "Настроение",
+  fermentation: "Брожение",
+  satiety: "Сытость",
+  cleanliness: "Чистота",
+  energy: "Бодрость",
+};
+
 export default function OverlayClient({ config }: { config: OverlayConfig }) {
   const [data, setData] = useState<BundleDTO | null>(null);
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
+  const [speech, setSpeech] = useState<{ text: string; emoji: string } | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const floaterId = useRef(0);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const dataRef = useRef<BundleDTO | null>(null);
+  const alertSeconds = config.alertSeconds;
+  const alertsOn = config.alerts;
 
-  const reactToEvent = useCallback((ev: EventDTO) => {
-    const chips = Object.entries(ev.deltas ?? {}).filter(([, v]) => Number(v) !== 0).slice(0, 4);
-    const made: Floater[] = chips.map(([k, v]) => ({
-      id: ++floaterId.current,
-      text: `${DELTA_SHORT[k] ?? k} ${Number(v) > 0 ? "+" : ""}${v}`,
-      tone: Number(v) >= 0 ? "good" : "bad",
-      left: 30 + Math.random() * 40,
-    }));
-    if (made.length) {
-      setFloaters((f) => [...f, ...made].slice(-8));
-      const ids = new Set(made.map((m) => m.id));
-      setTimeout(() => setFloaters((f) => f.filter((x) => !ids.has(x.id))), 1900);
-    }
-    if (ev.source === "donation_alerts" && config.alerts) {
-      setBanner(ev);
-      if (bannerTimer.current) clearTimeout(bannerTimer.current);
-      bannerTimer.current = setTimeout(() => setBanner(null), 7000);
-    }
-  }, [config.alerts]);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  const reactToEvent = useCallback(
+    (ev: EventDTO) => {
+      if (config.floaters) {
+        const chips = Object.entries(ev.deltas ?? {}).filter(([, v]) => Number(v) !== 0).slice(0, 4);
+        const made: Floater[] = chips.map(([k, v]) => ({
+          id: ++floaterId.current,
+          text: `${DELTA_SHORT[k] ?? k} ${Number(v) > 0 ? "+" : ""}${v}`,
+          tone: Number(v) >= 0 ? "good" : "bad",
+          left: 30 + Math.random() * 40,
+        }));
+        if (made.length) {
+          setFloaters((f) => [...f, ...made].slice(-8));
+          const ids = new Set(made.map((m) => m.id));
+          setTimeout(() => setFloaters((f) => f.filter((x) => !ids.has(x.id))), 1900);
+        }
+      }
+      if (ev.source === "donation_alerts" && alertsOn) {
+        setBanner(ev);
+        if (bannerTimer.current) clearTimeout(bannerTimer.current);
+        bannerTimer.current = setTimeout(() => setBanner(null), alertSeconds * 1000);
+      }
+    },
+    [alertsOn, alertSeconds, config.floaters],
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -83,7 +112,6 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
       setData((prev) => (prev ? { ...j, events: mergeEvents(prev.events, j.events ?? []) } : j));
 
       if (seen.current === null) {
-        // First load: remember history without replaying alerts.
         seen.current = new Set((j.events ?? []).map((e) => e.id));
       } else {
         const fresh = (j.events ?? []).filter((e) => !seen.current!.has(e.id));
@@ -101,26 +129,96 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
     return () => clearInterval(t);
   }, [refresh]);
 
+  // Питомец болтает сам: реплики берутся из настроения, стадии и болезней.
+  useEffect(() => {
+    if (!config.speech) {
+      setSpeech(null);
+      return;
+    }
+    const say = () => {
+      const m = dataRef.current?.mushroom;
+      if (!m) return;
+      const line = chatterFor(m);
+      setSpeech({ text: line.text, emoji: line.emoji });
+      setTimeout(() => setSpeech(null), Math.min(12_000, config.speechSeconds * 400));
+    };
+    const first = setTimeout(say, 2500);
+    const t = setInterval(say, config.speechSeconds * 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [config.speech, config.speechSeconds]);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [data?.events.length]);
 
-  const posClass =
-    config.pos === "bl"
-      ? "left-8 bottom-8"
-      : config.pos === "br"
-        ? "right-8 bottom-8"
-        : "left-1/2 -translate-x-1/2 bottom-8";
-
   const m = data?.mushroom;
-  const tankWidth = Math.round(330 * (config.scale / 100));
-  const chatEvents = (data?.events ?? []).slice(0, 6).reverse();
+  const scale = config.scale / 100;
+  const font = config.fontScale / 100;
+  const tankWidth = Math.round(config.width * scale);
+  const panelBg = (alpha: number) =>
+    config.background === "cream"
+      ? `rgba(249, 238, 218, ${alpha})`
+      : `rgba(12, 8, 4, ${alpha})`;
+  const shadow = config.shadow ? "0 18px 40px rgba(0,0,0,0.45)" : "none";
+  const panelStyle = {
+    background: panelBg(config.panel / 100),
+    borderRadius: config.radius,
+    color: config.textColor,
+    boxShadow: shadow,
+    backdropFilter: "blur(6px)",
+  } as const;
+
+  const corner = (() => {
+    switch (config.pos) {
+      case "tl":
+        return "left-8 top-8 items-start";
+      case "tc":
+        return "left-1/2 top-8 -translate-x-1/2 items-center";
+      case "tr":
+        return "right-8 top-8 items-end";
+      case "bl":
+        return "left-8 bottom-8 items-start";
+      case "bc":
+        return "left-1/2 bottom-8 -translate-x-1/2 items-center";
+      default:
+        return "right-8 bottom-8 items-end";
+    }
+  })();
+
+  const oppositeCorner = config.pos.startsWith("t")
+    ? config.pos.endsWith("r")
+      ? "left-8 top-8"
+      : "right-8 top-8"
+    : config.pos.endsWith("r")
+      ? "left-8 bottom-8"
+      : "right-8 bottom-8";
+
+  const chatEvents = (data?.events ?? []).slice(0, config.chatLines).reverse();
+  const stageInfo = m ? stageMeta(m.stage) : null;
+  const moodInfo = m ? MOOD_META[m.mood] : null;
 
   return (
-    <div className="pointer-events-none fixed inset-0 select-none overflow-hidden">
+    <div
+      className="pointer-events-none fixed inset-0 select-none overflow-hidden"
+      style={{ background: config.background === "dark" ? "#120a05" : config.background === "cream" ? "#f7ecd7" : "transparent" }}
+    >
       {/* ====================== JAR WIDGET ====================== */}
       {config.jar && m && (
-        <div className={cn("absolute flex flex-col items-center", posClass)} style={{ width: tankWidth }}>
+        <div className={cn("absolute flex flex-col", corner)} style={{ width: tankWidth }}>
+          {config.speech && speech && (
+            <div
+              className="mb-2 max-w-full px-3 py-2 text-center font-bold leading-snug"
+              style={{ ...panelStyle, fontSize: Math.round(13 * font), background: panelBg(Math.min(1, config.panel / 100 + 0.15)) }}
+            >
+              <span aria-hidden className="mr-1">
+                {speech.emoji}
+              </span>
+              {speech.text}
+            </div>
+          )}
           <div className="relative w-full">
             <MushroomTank
               name={m.name}
@@ -137,93 +235,114 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               hatchProgress={m.hatchProgress}
               ageDays={m.ageDays}
               ailments={m.ailments.map((a) => a.id)}
-              className="h-auto w-full drop-shadow-[0_18px_30px_rgba(0,0,0,0.45)]"
+              className="h-auto w-full"
             />
 
-            {/* floating deltas */}
-            <div className="absolute inset-0">
-              {floaters.map((f) => (
-                <span
-                  key={f.id}
-                  className={cn(
-                    "floater absolute top-[38%] whitespace-nowrap rounded-full px-2.5 py-1 font-display text-[0.72rem] font-black shadow-lg",
-                    f.tone === "good" ? "bg-[#a9e06b] text-[#2c4d12]" : "bg-[#ff8fa8] text-[#5c1226]",
-                  )}
-                  style={{ left: `${f.left}%` }}
-                >
-                  {f.text}
-                </span>
-              ))}
-            </div>
+            {config.floaters && (
+              <div className="absolute inset-0">
+                {floaters.map((f) => (
+                  <span
+                    key={f.id}
+                    className={cn("floater absolute top-[38%] whitespace-nowrap rounded-full px-2.5 py-1 font-display font-black shadow-lg")}
+                    style={{
+                      left: `${f.left}%`,
+                      fontSize: Math.round(11 * font),
+                      background: f.tone === "good" ? config.accent : "#ff8fa8",
+                      color: f.tone === "good" ? "#20320f" : "#5c1226",
+                    }}
+                  >
+                    {f.text}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {config.name && (
-            <div className="-mt-1 flex flex-col items-center">
+            <div className="mt-1 flex w-full flex-col" style={{ alignItems: "inherit" }}>
               <span
-                className="font-display text-[1.05rem] font-black leading-none text-cream-50"
-                style={{ textShadow: "0 2px 12px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)" }}
+                className="font-display font-black leading-none"
+                style={{ fontSize: Math.round(17 * font), color: config.textColor, textShadow: "0 2px 12px rgba(0,0,0,0.85)" }}
               >
                 {m.name}
               </span>
-              {config.badge && (
-                <span
-                  className="mt-1 text-[0.6rem] font-black uppercase tracking-[0.2em] text-tea-200"
-                  style={{ textShadow: "0 2px 10px rgba(0,0,0,0.9)" }}
-                >
-                  {stageMeta(m.stage).label} · {TEA_TYPES[m.teaType]?.label ?? "чай"}
-                </span>
-              )}
+              <div className="mt-1 flex flex-wrap gap-1.5" style={{ justifyContent: "inherit" }}>
+                {config.badge && stageInfo && (
+                  <span
+                    className="px-2 py-0.5 font-black uppercase tracking-[0.16em]"
+                    style={{ ...panelStyle, fontSize: Math.round(9 * font), color: config.accent }}
+                  >
+                    {stageInfo.label} · {TEA_TYPES[m.teaType]?.label ?? "чай"}
+                  </span>
+                )}
+                {config.age && (
+                  <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font) }}>
+                    {m.ageDays} дн · {m.lifePhase}
+                  </span>
+                )}
+                {config.mood && moodInfo && (
+                  <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font) }}>
+                    {moodInfo.emoji} {moodInfo.label}
+                  </span>
+                )}
+                {config.ailments &&
+                  m.ailments.map((a) => (
+                    <span key={a.id} className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font), color: "#ffb3b3" }}>
+                      {a.emoji} {a.label}
+                    </span>
+                  ))}
+              </div>
             </div>
           )}
 
-          {config.stats && (
-            <div className="mt-2.5 grid w-full grid-cols-2 gap-1.5">
-              {[
-                { label: "Здоровье", v: m.health, bar: "from-[#4e7d33] to-[#a9e06b]" },
-                { label: "Рост", v: m.growth, bar: "from-tea-700 to-tea-300" },
-                { label: "Настроение", v: m.happiness, bar: "from-[#e8890c] to-[#ffd166]" },
-                { label: "Брожение", v: m.fermentation, bar: "from-twitch-deep to-[#bda0ff]" },
-              ].map((s) => (
-                <div key={s.label} className="rounded-xl border border-white/10 bg-black/55 px-2 py-1.5 backdrop-blur-sm">
-                  <div className="flex items-center justify-between text-[0.58rem] font-black uppercase tracking-wide text-cream-100/75">
-                    <span>{s.label}</span>
-                    <span className="tabular-nums text-cream-50">{Math.round(s.v)}</span>
+          {config.stats && m && (
+            <div className="mt-2 grid w-full grid-cols-2 gap-1.5">
+              {config.statsMetrics.map((id) => {
+                const value = metricValue(m, id);
+                return (
+                  <div key={id} className="px-2 py-1.5" style={panelStyle}>
+                    <div className="flex items-center justify-between font-black uppercase tracking-wide" style={{ fontSize: Math.round(9 * font), color: config.textColor }}>
+                      <span>{METRIC_LABEL[id]}</span>
+                      <span className="tabular-nums">{Math.round(value)}</span>
+                    </div>
+                    <div className="mt-1 overflow-hidden rounded-full" style={{ height: Math.max(3, 5 * font), background: "rgba(255,255,255,0.18)" }}>
+                      <div className="meter-fill h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: config.accent }} />
+                    </div>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
-                    <div className={cn("meter-fill h-full rounded-full bg-gradient-to-r", s.bar)} style={{ width: `${Math.max(0, Math.min(100, s.v))}%` }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
       {/* ====================== DONATION ALERT ====================== */}
-      {banner && (
-        <div key={banner.id} className="banner-drop absolute left-1/2 top-8 w-[min(92vw,620px)] -translate-x-1/2">
-          <div className="rounded-[1.6rem] bg-gradient-to-r from-donate-deep via-donate to-[#ff8a5c] p-[2px] shadow-[0_30px_80px_-20px_rgba(255,90,44,0.95)]">
-            <div className="flex items-center gap-4 rounded-[1.55rem] bg-[#2a1206]/95 px-6 py-4 backdrop-blur">
-              <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-donate/20">
-                <DonationAlertsMark size={38} />
+      {banner && config.alerts && (
+        <div key={banner.id} className="banner-drop absolute left-1/2 top-8 -translate-x-1/2" style={{ width: "min(92vw, 620px)" }}>
+          <div className="p-[2px]" style={{ borderRadius: config.radius + 8, background: `linear-gradient(90deg, #c22e08, #ff7a4d, ${config.accent})`, boxShadow: shadow }}>
+            <div className="flex items-center gap-4 px-6 py-4" style={{ ...panelStyle, background: panelBg(0.94), borderRadius: config.radius + 6 }}>
+              <span className="grid shrink-0 place-items-center rounded-2xl" style={{ height: 56, width: 56, background: "rgba(255,90,44,0.2)" }}>
+                <DonationAlertsMark size={34} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[0.62rem] font-black uppercase tracking-[0.24em] text-[#ffb59c]">
+                <p className="font-black uppercase tracking-[0.24em]" style={{ fontSize: Math.round(10 * font), color: "#ffb59c" }}>
                   DonationAlerts · {banner.effectLabel}
                 </p>
-                <p className="mt-0.5 truncate font-display text-xl font-black text-cream-50">
+                <p className="truncate font-display font-black" style={{ fontSize: Math.round(20 * font), color: config.textColor }}>
                   {banner.actorName}
                   {typeof banner.amount === "number" && (
-                    <span className="ml-2 text-[#ffd166]">
+                    <span className="ml-2" style={{ color: config.accent }}>
                       {formatNumber(banner.amount)} {banner.currency === "RUB" ? "₽" : banner.currency}
                     </span>
                   )}
                 </p>
                 {banner.message && (
-                  <p className="mt-0.5 truncate text-[0.86rem] font-semibold text-cream-100/80">«{banner.message}»</p>
+                  <p className="truncate font-semibold" style={{ fontSize: Math.round(13 * font), color: config.textColor, opacity: 0.8 }}>
+                    «{banner.message}»
+                  </p>
                 )}
               </div>
-              <Sparkles size={30} className="hidden shrink-0 text-[#ffd166] sm:block" />
+              <Sparkles size={28} className="hidden shrink-0 sm:block" style={{ color: config.accent }} />
             </div>
           </div>
         </div>
@@ -231,24 +350,14 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
 
       {/* ====================== STREAM GOAL ====================== */}
       {config.goals && data?.goals?.find((g) => g.status === "active") && (
-        <div
-          className={cn(
-            "absolute top-8 w-[min(86vw,420px)]",
-            config.pos === "br" ? "left-8" : "right-8",
-          )}
-        >
-          <GoalBar goal={data.goals.find((g) => g.status === "active")!} onDark className="backdrop-blur-sm" />
+        <div className={cn("absolute top-8", oppositeCorner)} style={{ width: "min(86vw, 420px)" }}>
+          <GoalBar goal={data.goals.find((g) => g.status === "active")!} onDark={config.background !== "cream"} />
         </div>
       )}
 
       {/* ====================== CHAT TICKER ====================== */}
       {config.chat && (
-        <div
-          className={cn(
-            "absolute bottom-8 w-[min(88vw,400px)]",
-            config.pos === "bl" ? "right-8" : "left-8",
-          )}
-        >
+        <div className={cn("absolute w-[min(88vw,400px)]", oppositeCorner)} style={{ maxWidth: tankWidth * 1.2 }}>
           <div className="flex flex-col gap-1.5">
             {chatEvents.map((e) => {
               const isDonation = e.source === "donation_alerts";
@@ -256,22 +365,24 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               return (
                 <div
                   key={e.id}
-                  className={cn(
-                    "flex items-start gap-2 rounded-xl px-3 py-2 backdrop-blur-sm",
-                    isDonation ? "bg-[#2a1206]/85 ring-1 ring-donate/50" : "bg-black/55",
-                  )}
+                  className="flex items-start gap-2 px-3 py-2"
+                  style={{ ...panelStyle, background: isDonation ? "rgba(42,18,6,0.85)" : panelBg(config.panel / 100) }}
                 >
                   <span className="mt-0.5 shrink-0">
-                    {isDonation ? <DonationAlertsMark size={15} /> : isTwitch ? <TwitchIcon size={13} className="text-[#c9b2ff]" /> : <Sparkles size={13} className="text-tea-200" />}
+                    {isDonation ? <DonationAlertsMark size={15} /> : isTwitch ? <TwitchIcon size={13} /> : <Sparkles size={13} />}
                   </span>
-                  <p className="min-w-0 text-[0.82rem] font-bold leading-snug">
-                    <span className={cn("font-black", isDonation ? "text-[#ffd166]" : "text-[#c9b2ff]")}>{e.actorName}</span>
+                  <p className="min-w-0 font-bold leading-snug" style={{ fontSize: Math.round(13 * font) }}>
+                    <span className="font-black" style={{ color: isDonation ? config.accent : "#c9b2ff" }}>
+                      {e.actorName}
+                    </span>
                     {isDonation && typeof e.amount === "number" && (
-                      <span className="ml-1.5 rounded-md bg-donate px-1.5 py-px font-display text-[0.68rem] font-black text-white">
+                      <span className="ml-1.5 rounded-md px-1.5 py-px font-display font-black text-white" style={{ background: "#ff5a2c", fontSize: Math.round(11 * font) }}>
                         {formatNumber(e.amount)} ₽
                       </span>
                     )}
-                    <span className="ml-1.5 text-cream-100/90">{e.message || e.effectLabel}</span>
+                    <span className="ml-1.5" style={{ color: config.textColor, opacity: 0.92 }}>
+                      {e.message || e.effectLabel}
+                    </span>
                   </p>
                 </div>
               );
@@ -283,7 +394,7 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
 
       {/* ====================== WAITING STATE ====================== */}
       {!m && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-black/60 px-5 py-3 text-center text-[0.8rem] font-bold text-cream-100">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-5 py-3 text-center font-bold" style={{ ...panelStyle, fontSize: 13 }}>
           Гриб.TV · подключение к симулятору…
         </div>
       )}

@@ -15,6 +15,7 @@ import {
 import { ensureSeed } from "./seed";
 import { donationStats } from "./donations-stats";
 import { refreshGoals } from "./goals";
+import { memoryOf, rememberActor } from "./memory";
 import {
   AILMENT_META,
   CARE_CODES,
@@ -654,11 +655,21 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   const cares = CARE_CODES.includes(code) || isPaid;
   if (cares) mushroom.lastCareAt = new Date();
 
+  // Память о зрителе: питомец помнит, кто его лечил, а кто травил.
+  const memory =
+    input.source === "system" || input.ownerControl ? null : await memoryOf(mushroom.id, actorName);
+
   const helpCatalog = code === "help" ? await db.query.effects.findMany({ where: eq(effects.enabled, true) }) : null;
   let reaction =
     code === "help" && helpCatalog
       ? buildHelpText(helpCatalog)
-      : reactionFor(code, { name: mushroom.name, mood: moodOf(mushroom), stage: mushroom.stage });
+      : reactionFor(code, {
+          name: mushroom.name,
+          mood: moodOf(mushroom),
+          stage: mushroom.stage,
+          actor: actorName,
+          memory,
+        });
   reaction += comboNote + streakNote;
   if (pendingRename && code !== "rename") {
     reaction += ` Кстати, новое имя — «${mushroom.name}».`;
@@ -709,6 +720,13 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       externalId: input.externalId ?? null,
     })
     .returning();
+
+  // Долгая память: забота и пакости зрителей записываются на конкретное имя.
+  if (input.source !== "system" && !input.ownerControl) {
+    const kindness = code === "heal" ? 2 : CARE_CODES.includes(code) ? 1 : 0;
+    const harm = code === "toxin" ? 2 : code === "shake" ? 1 : 0;
+    if (kindness > 0 || harm > 0) void rememberActor(mushroom.id, actorName, { kindness, harm });
+  }
 
   // Цели эфира пересчитываются из журнала — счётчики не разъезжаются.
   void refreshGoals();

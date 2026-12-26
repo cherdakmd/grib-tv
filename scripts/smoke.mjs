@@ -513,6 +513,34 @@ try {
     `nannies=${nannyBody?.topNannies?.length ?? "?"}`,
   );
 
+  // 4r. память питомца
+  const memNoAuth = await fetch(`${base}/api/memory`);
+  check("GET /api/memory без сессии → 401", memNoAuth.status === 401, `HTTP ${memNoAuth.status}`);
+  const memRes = await fetch(`${base}/api/memory`, { headers: { cookie } });
+  const memBody = await memRes.json().catch(() => ({}));
+  check(
+    "GET /api/memory → друзья и обидчики",
+    memRes.status === 200 && Array.isArray(memBody?.friends) && Array.isArray(memBody?.enemies),
+    `друзей ${memBody?.friends?.length ?? "?"}, обидчиков ${memBody?.enemies?.length ?? "?"}`,
+  );
+
+  // 4s. студия оверлея: пресеты и кастомизированный виджет
+  const presetsRes = await fetch(`${base}/api/overlay-presets`);
+  const presetsBody = await presetsRes.json().catch(() => ({}));
+  check(
+    "GET /api/overlay-presets → список и дефолты",
+    presetsRes.status === 200 && Array.isArray(presetsBody?.presets) && Boolean(presetsBody?.defaults?.accent),
+    `${presetsBody?.presets?.length ?? "?"} пресетов`,
+  );
+
+  const styledOverlay = await fetch(`${base}/overlay?stats=1&metrics=energy,satiety&chat=1&lines=3&accent=ff0066&font=140&panel=10&radius=4&bg=dark&pos=tl`);
+  const styledHtml = await styledOverlay.text();
+  check(
+    "GET /overlay с кастомным конфигом → 200 без фона-заглушки",
+    styledOverlay.status === 200 && styledHtml.includes("overlay") && !styledHtml.includes("Application error"),
+    `HTTP ${styledOverlay.status}`,
+  );
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

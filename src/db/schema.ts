@@ -170,6 +170,41 @@ export const donations = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Pet memory — долгая память питомца о конкретных зрителях.
+//   kindness — сколько раз зритель заботился (чай, мытьё, лечение…)
+//   harm     — сколько раз делал больно (toxin, тряска)
+// Питомец вспоминает это в репликах и по-разному реагирует.
+// ---------------------------------------------------------------------------
+export const petMemory = pgTable(
+  "pet_memory",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mushroomId: uuid("mushroom_id")
+      .notNull()
+      .references(() => mushrooms.id, { onDelete: "cascade" }),
+    actorKey: text("actor_key").notNull(),
+    actorName: text("actor_name").notNull(),
+    kindness: integer("kindness").notNull().default(0),
+    harm: integer("harm").notNull().default(0),
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("pet_memory_actor_uq").on(t.mushroomId, t.actorKey)],
+);
+
+// ---------------------------------------------------------------------------
+// Overlay presets — сохранённые конфигурации OBS-виджета (студия оверлея).
+// ---------------------------------------------------------------------------
+export const overlayPresets = pgTable("overlay_presets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().default("Мой оверлей"),
+  config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
 // AppSettings — singleton row with stream integration configuration.
 // ---------------------------------------------------------------------------
 export const appSettings = pgTable("app_settings", {

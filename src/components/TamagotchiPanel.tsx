@@ -1,7 +1,8 @@
 "use client";
 
 import { Heart, Loader2, MoonStar, Play, Sparkles, Stethoscope, Sun, Candy, Droplets, HandHeart, CupSoda } from "lucide-react";
-import { cn, MOOD_META, type MushroomDTO } from "@/lib/game";
+import { useEffect, useState } from "react";
+import { chatterFor, cn, MOOD_META, type MushroomDTO } from "@/lib/game";
 
 // Панель питомца: возраст, стадия, вылупление и четыре шкалы тамагочи.
 // Кнопки работают без кулдаунов — это пульт владельца канала, а не чат.
@@ -43,6 +44,19 @@ export default function TamagotchiPanel({
   onCare: (action: CareAction) => void;
   busy: string | null;
 }) {
+  const [talk, setTalk] = useState<{ text: string; emoji: string } | null>(null);
+
+  // Питомец разговорчивый: реплика обновляется сама, без действий зрителей.
+  useEffect(() => {
+    const say = () => {
+      const line = chatterFor(mushroom);
+      setTalk({ text: line.text, emoji: line.emoji });
+    };
+    say();
+    const t = setInterval(say, 22_000);
+    return () => clearInterval(t);
+  }, [mushroom]);
+
   const mood = MOOD_META[mushroom.mood];
   const isSpore = mushroom.stage === "spore" && !mushroom.hatchedAt;
   const sleeping = mushroom.sleeping;
@@ -72,6 +86,13 @@ export default function TamagotchiPanel({
           {sleeping ? "спит" : mood.label}
         </span>
       </div>
+
+      {talk && (
+        <p className="mt-3 rounded-xl bg-cream-100/80 px-3 py-2 text-[0.8rem] font-bold italic leading-snug text-tea-900/75 ring-1 ring-tea-700/10">
+          <span aria-hidden className="mr-1 not-italic">{talk.emoji}</span>
+          «{talk.text}»
+        </p>
+      )}
 
       {isSpore && (
         <div className="mt-3 h-3 overflow-hidden rounded-full bg-tea-950/10 ring-1 ring-tea-950/10">

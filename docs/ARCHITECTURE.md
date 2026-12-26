@@ -39,6 +39,9 @@
 | Twitch по коду | `src/lib/integrations/twitch-device.ts` | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея |
 | Награды за баллы | `src/lib/twitch-rewards.ts` | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations` |
 | Питомец (тамагочи) | `src/lib/game.ts` | стадии и возраст, сытость/чистота/бодрость, сон, испарение, вылупление |
+| Память питомца | `src/lib/memory.ts` (`pet_memory`) | kindness/harm по зрителям, тон реплик |
+| Конфиг оверлея | `src/lib/overlay.ts` | разбор/сборка URL, пресеты, нормализация стиля |
+| Студия оверлея | `src/components/OverlayStudio.tsx`, `/overlay-studio` | живой предпросмотр + сохранение пресетов |
 | Болезни и лечение | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`) | состояния выводятся из показателей, переходы пишутся в журнал |
 | Забота с пульта | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx` | кнопки ухода без кулдаунов чата |
 | Жизненный цикл в движке | `src/lib/server.ts` | `hatchIfReady`, системные события «стадия выросла», ускорение споры заботой |

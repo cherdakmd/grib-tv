@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, Coins, Crown, Dna, Heart, MessageSquareText, Moon, Target, Users } from "lucide-react";
+import { Activity, Coins, Crown, Dna, Heart, MessageSquareText, Moon, Target, TriangleAlert, Users } from "lucide-react";
 import { cn, formatAmount, formatNumber, MOOD_META, TOXIC_AT } from "@/lib/game";
 import { getStats, normalizeRange } from "@/lib/stats";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { mushrooms } from "@/db/schema";
+import { memoryBoard } from "@/lib/memory";
 import ToxicityMeter from "@/components/ToxicityMeter";
 
 export const metadata: Metadata = { title: "Статистика эфира" };
@@ -23,6 +27,8 @@ export default async function StatsPage({
   const sp = await searchParams;
   const range = normalizeRange(sp.days);
   const stats = await getStats(range);
+  const activeMushroom = await db.query.mushrooms.findFirst({ where: eq(mushrooms.isActive, true) });
+  const memory = activeMushroom ? await memoryBoard(activeMushroom.id, 4) : null;
   const maxCommands = Math.max(1, ...stats.daily.map((d) => d.commands));
   const maxMoney = Math.max(1, ...stats.daily.map((d) => d.donationSum));
   const mood = MOOD_META[stats.mood.mood];
@@ -198,6 +204,49 @@ export default async function StatsPage({
           </ul>
         </div>
       </div>
+
+      {memory && (
+        <div className="mt-5 grid gap-5 lg:grid-cols-2">
+          <div className="grib-card p-5">
+            <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
+              <Heart size={16} className="text-leaf" /> Память питомца: друзья
+            </p>
+            <p className="mt-1 text-[0.72rem] font-semibold text-tea-900/55">
+              Гриб помнит каждого, кто его кормил и лечил — и говорит с ними по-доброму.
+            </p>
+            <ul className="mt-3 flex flex-col gap-1.5">
+              {memory.friends.length === 0 && (
+                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">Пока никого не запомнил.</li>
+              )}
+              {memory.friends.map((f) => (
+                <li key={f.actorName} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                  <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{f.actorName}</span>
+                  <span className="ml-auto shrink-0 rounded-full bg-leaf/15 px-2 py-0.5 text-[0.64rem] font-black text-[#3f6b28]">забота ×{f.kindness}</span>
+                  {f.harm > 0 && <span className="shrink-0 text-[0.64rem] font-black text-berry">обид ×{f.harm}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="grib-card p-5">
+            <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
+              <TriangleAlert size={16} className="text-berry" /> Память питомца: обидчики
+            </p>
+            <p className="mt-1 text-[0.72rem] font-semibold text-tea-900/55">Этих зрителей гриб встречает колкостью — проверено журналом.</p>
+            <ul className="mt-3 flex flex-col gap-1.5">
+              {memory.enemies.length === 0 && (
+                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">Обидчиков нет — гриб в безопасности.</li>
+              )}
+              {memory.enemies.map((f) => (
+                <li key={f.actorName} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                  <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{f.actorName}</span>
+                  <span className="ml-auto shrink-0 rounded-full bg-berry/12 px-2 py-0.5 text-[0.64rem] font-black text-berry">обид ×{f.harm}</span>
+                  {f.kindness > 0 && <span className="shrink-0 text-[0.64rem] font-black text-[#3f6b28]">забота ×{f.kindness}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       <div className="mt-5">
         <div className="grib-card flex flex-col justify-between p-5">

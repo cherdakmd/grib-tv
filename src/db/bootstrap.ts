@@ -192,6 +192,27 @@ CREATE TABLE IF NOT EXISTS "stream_goals" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );`;
 
+const EXTRA_DDL = `CREATE TABLE IF NOT EXISTS "pet_memory" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"mushroom_id" uuid NOT NULL REFERENCES "mushrooms"("id") ON DELETE cascade,
+	"actor_key" text NOT NULL,
+	"actor_name" text NOT NULL,
+	"kindness" integer DEFAULT 0 NOT NULL,
+	"harm" integer DEFAULT 0 NOT NULL,
+	"last_event_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "pet_memory_actor_uq" ON "pet_memory" USING btree ("mushroom_id","actor_key");--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "overlay_presets" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"name" text DEFAULT 'Мой оверлей' NOT NULL,
+	"config" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);`;
+
 const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_step" integer DEFAULT 0 NOT NULL;`,
@@ -234,6 +255,10 @@ async function runBootstrap(): Promise<void> {
     const statement = chunk.trim();
     if (!statement) continue;
     await db.execute(sql.raw(statement));
+  }
+  for (const chunk of EXTRA_DDL.split("--> statement-breakpoint")) {
+    const statement = chunk.trim();
+    if (statement) await db.execute(sql.raw(statement));
   }
   for (const statement of COLUMN_MIGRATIONS) {
     await db.execute(sql.raw(statement));

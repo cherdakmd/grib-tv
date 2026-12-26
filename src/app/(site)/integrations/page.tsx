@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, DatabaseBackup, KeyRound, Link2, Radio, ShieldCheck, Sparkles, Stethoscope, Webhook } from "lucide-react";
+import { ArrowLeft, DatabaseBackup, KeyRound, Link2, MonitorPlay, Radio, ShieldCheck, Sparkles, Stethoscope, Webhook } from "lucide-react";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { toSettingsDTO } from "@/lib/server";
@@ -284,6 +284,12 @@ export default async function IntegrationsPage({
           Прозрачные виджеты для OBS: банка с грибом, полосы характеристик, чат-тикер и всплывающие алерты донатов. Готовые
           пресеты, предпросмотр и копирование ссылки — ниже.
         </p>
+        <Link
+          href="/overlay-studio"
+          className="mt-3 inline-flex items-center gap-2 rounded-xl bg-tea-950 px-4 py-2.5 text-[0.78rem] font-extrabold text-cream-50 transition hover:bg-tea-800"
+        >
+          <MonitorPlay size={15} /> Открыть студию оверлея — настроить каждый элемент
+        </Link>
         <div className="mt-6">
           <ObsSources />
         </div>
