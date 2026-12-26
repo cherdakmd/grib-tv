@@ -311,6 +311,19 @@ try {
       edited?.mushroom?.jarShape ?? `HTTP ${editRes.status}`,
     );
 
+    // стиль графики: реальная сцена или мультяшная — переключается и сохраняется
+    const artRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ art: "toon" }),
+    });
+    const artBody = await artRes.json().catch(() => ({}));
+    check(
+      "PATCH /api/mushrooms/:id → стиль графики toon",
+      artRes.status === 200 && artBody?.mushroom?.art === "toon",
+      artBody?.mushroom?.art ?? `HTTP ${artRes.status}`,
+    );
+
     const studioRes = await fetch(`${base}/mushrooms/${bundle.mushroom.id}/edit`, { headers: { cookie } });
     check("страница студии SCOBY", studioRes.status === 200, `HTTP ${studioRes.status}`);
   }

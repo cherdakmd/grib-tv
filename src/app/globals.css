@@ -384,6 +384,179 @@ select.field-input {
   scrollbar-width: thin;
 }
 
+
+/* ===========================================================================
+   Живая банка (реалистичная сцена RealTank): желе покачивается и дышит, глаз
+   моргает, свет играет каустиками, по стеклу идёт блик, в чае всплывают пылинки,
+   капля конденсата стекает вниз. Только transform/opacity — без перерисовки.
+   =========================================================================== */
+@keyframes jelly-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.7deg);
+  }
+  50% {
+    transform: translateY(-2.6px) rotate(0.7deg);
+  }
+}
+.jelly-sway {
+  animation: jelly-sway 7.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes jelly-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.014, 0.986);
+  }
+}
+.jelly-breathe {
+  animation: jelly-breathe 5.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes lid-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(0);
+  }
+  95%,
+  96.5% {
+    transform: scaleY(1);
+  }
+}
+.eye-lid {
+  animation: lid-blink 7.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes caustic-drift {
+  0%,
+  100% {
+    transform: translateX(-7px) translateY(0);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateX(9px) translateY(2px);
+    opacity: 0.85;
+  }
+}
+.caustic-a {
+  animation: caustic-drift 12s ease-in-out infinite;
+}
+.caustic-b {
+  animation: caustic-drift 15.5s ease-in-out infinite reverse;
+}
+
+@keyframes caustic-soft-pulse {
+  0%,
+  100% {
+    opacity: 0.16;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.caustic-soft {
+  animation: caustic-soft-pulse 9s ease-in-out infinite;
+}
+
+@keyframes meniscus-wave {
+  0%,
+  100% {
+    transform: translateY(0) scaleX(1);
+  }
+  50% {
+    transform: translateY(0.6px) scaleX(1.014);
+  }
+}
+.meniscus-wave {
+  animation: meniscus-wave 6.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes glass-sweep {
+  0% {
+    transform: translateX(-120px);
+  }
+  55%,
+  100% {
+    transform: translateX(340px);
+  }
+}
+.glass-sweep {
+  animation: glass-sweep 11s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation-delay: 2.5s;
+}
+
+@keyframes mote-rise {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.5;
+  }
+  80% {
+    opacity: 0.32;
+  }
+  100% {
+    transform: translateY(-78px);
+    opacity: 0;
+  }
+}
+.mote {
+  animation: mote-rise 14s linear infinite;
+  transform-box: fill-box;
+}
+
+@keyframes droplet-slide {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.55;
+  }
+  70% {
+    opacity: 0.45;
+  }
+  88%,
+  100% {
+    transform: translateY(126px);
+    opacity: 0;
+  }
+}
+.droplet-slide {
+  animation: droplet-slide 17s ease-in infinite;
+}
+
+@keyframes zzz {
+  0% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-18px) scale(1.05);
+    opacity: 0;
+  }
+}
+.zzz {
+  animation: zzz 4.2s ease-out infinite;
+  transform-box: fill-box;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

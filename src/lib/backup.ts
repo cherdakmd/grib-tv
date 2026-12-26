@@ -188,6 +188,7 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
         accessory: String(row.accessory ?? "none"),
         pattern: String(row.pattern ?? "plain"),
         fizz: Number(row.fizz ?? 5),
+        art: row.art === "toon" ? "toon" : "real",
         notes: row.notes ? String(row.notes).slice(0, 500) : null,
         lastTickAt: toDate(row.lastTickAt) ?? new Date(),
         lastCareAt: toDate(row.lastCareAt) ?? new Date(),

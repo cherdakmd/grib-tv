@@ -99,6 +99,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (body.isPublic !== undefined) patch.isPublic = Boolean(body.isPublic);
   if (
     body.tagline !== undefined ||
+    body.art !== undefined ||
     body.jarShape !== undefined ||
     body.scobyTone !== undefined ||
     body.eyeStyle !== undefined ||
@@ -108,6 +109,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   ) {
     const look = normalizeLook({
       tagline: body.tagline === undefined ? existing.tagline : str(body.tagline),
+      art: body.art === undefined ? existing.art : str(body.art),
       jarShape: body.jarShape === undefined ? existing.jarShape : str(body.jarShape),
       scobyTone: body.scobyTone === undefined ? existing.scobyTone : str(body.scobyTone),
       eyeStyle: body.eyeStyle === undefined ? existing.eyeStyle : str(body.eyeStyle),
@@ -116,6 +118,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       fizz: body.fizz === undefined ? existing.fizz : Number(body.fizz),
     });
     patch.tagline = look.tagline;
+    patch.art = look.art;
     patch.jarShape = look.jarShape;
     patch.scobyTone = look.scobyTone;
     patch.eyeStyle = look.eyeStyle;

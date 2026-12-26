@@ -227,6 +227,7 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "accessory" text DEFAULT 'none' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "pattern" text DEFAULT 'plain' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "fizz" integer DEFAULT 5 NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "art" text DEFAULT 'real' NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "toxicity" integer DEFAULT 0 NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "last_care_at" timestamp with time zone DEFAULT now() NOT NULL;`,
   `ALTER TABLE "effects" ADD COLUMN IF NOT EXISTS "global_cooldown_seconds" integer DEFAULT 0 NOT NULL;`,

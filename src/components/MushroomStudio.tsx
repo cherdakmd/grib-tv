@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   ACCESSORIES,
+  ART_STYLES,
   EYE_STYLES,
   JAR_SHAPES,
   LOOK_PRESETS,
@@ -53,6 +54,7 @@ type FormState = {
   growth: number;
   happiness: number;
   fermentation: number;
+  art: string;
   jarShape: string;
   scobyTone: string;
   eyeStyle: string;
@@ -87,6 +89,7 @@ function fromMushroom(m?: MushroomDTO | null): FormState {
     growth: m?.growth ?? 35,
     happiness: m?.happiness ?? 70,
     fermentation: m?.fermentation ?? 45,
+    art: look.art,
     jarShape: look.jarShape,
     scobyTone: look.scobyTone,
     eyeStyle: look.eyeStyle,
@@ -195,6 +198,7 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
   const look: MushroomLook = useMemo(
     () => ({
       tagline: form.tagline,
+      art: form.art,
       jarShape: form.jarShape,
       scobyTone: form.scobyTone,
       eyeStyle: form.eyeStyle,
@@ -202,14 +206,15 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
       pattern: form.pattern,
       fizz: form.fizz,
     }),
-    [form.tagline, form.jarShape, form.scobyTone, form.eyeStyle, form.accessory, form.pattern, form.fizz],
+    [form.tagline, form.art, form.jarShape, form.scobyTone, form.eyeStyle, form.accessory, form.pattern, form.fizz],
   );
 
   const previewStage = stageForGrowth(form.growth);
   const stage = stageMeta(previewStage);
 
   const applyPreset = (preset: (typeof LOOK_PRESETS)[number]) => {
-    setForm((f) => ({ ...f, ...preset.look }));
+    // Пресет меняет внешность, но не отбирает выбранный стиль графики.
+    setForm((f) => ({ ...f, ...preset.look, art: f.art }));
     setSaved(false);
   };
 
@@ -483,6 +488,38 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
 
         {tab === "look" && (
           <div className="flex flex-col gap-5">
+            <div>
+              <p className="field-label">Стиль графики</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {Object.entries(ART_STYLES).map(([key, art]) => {
+                  const active = key === form.art;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => set("art", key)}
+                      aria-pressed={active}
+                      className={cn(
+                        "flex flex-col items-start gap-1 rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.98]",
+                        active ? "border-tea-500/60 bg-tea-500/10 ring-2 ring-tea-500/25" : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400/50",
+                      )}
+                    >
+                      <span className="flex items-center gap-2 text-[0.82rem] font-extrabold text-tea-950">
+                        <span
+                          className="grid h-6 w-6 place-items-center rounded-full text-[0.7rem]"
+                          style={{ background: key === "real" ? "radial-gradient(circle at 35% 30%, #fff3d0, #d9b47c 60%, #8b6236)" : "linear-gradient(160deg,#fff3d0,#e8c89a)" }}
+                        >
+                          {key === "real" ? "◍" : "✎"}
+                        </span>
+                        {art.label}
+                      </span>
+                      <span className="text-[0.7rem] font-semibold leading-snug text-tea-800/65">{art.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <p className="field-label">Форма сосуда</p>
               <OptionChips options={JAR_SHAPES} value={form.jarShape} onChange={(v) => set("jarShape", v)} />

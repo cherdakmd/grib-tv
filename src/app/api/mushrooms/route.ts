@@ -27,6 +27,7 @@ export async function POST(req: Request) {
   const liquidColor = str(body.liquidColor, TEA_TYPES[teaType]?.liquid ?? "#c07a2c");
   const look = normalizeLook({
     tagline: str(body.tagline),
+    art: str(body.art, "real"),
     jarShape: str(body.jarShape),
     scobyTone: str(body.scobyTone),
     eyeStyle: str(body.eyeStyle),
@@ -63,6 +64,7 @@ export async function POST(req: Request) {
       accessory: look.accessory,
       pattern: look.pattern,
       fizz: look.fizz,
+      art: look.art,
       notes: body.notes ? str(body.notes).slice(0, 500) : null,
     })
     .returning();

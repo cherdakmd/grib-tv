@@ -123,6 +123,7 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     accessory: m.accessory ?? "none",
     pattern: m.pattern ?? "plain",
     fizz: m.fizz ?? 5,
+    art: m.art ?? "real",
     lastCareAt: (m.lastCareAt ?? m.updatedAt).toISOString(),
     notes: m.notes,
     createdAt: m.createdAt.toISOString(),

@@ -169,6 +169,8 @@ export type MushroomDTO = {
   accessory: string;
   pattern: string;
   fizz: number;
+  /** Стиль отрисовки банки: real | toon. */
+  art: string;
   lastCareAt: string;
   notes: string | null;
   createdAt: string;
@@ -436,12 +438,19 @@ export function petVitalsOf(m: {
 // ---------------------------------------------------------------------------
 export type MushroomLook = {
   tagline: string;
+  /** Графика сцены: realistic — объёмный гриб в стекле, toon — рисованный. */
+  art: string;
   jarShape: string;
   scobyTone: string;
   eyeStyle: string;
   accessory: string;
   pattern: string;
   fizz: number;
+};
+
+export const ART_STYLES: Record<string, { label: string; hint: string }> = {
+  real: { label: "Реалистичный", hint: "Стекло, свет, блики и живые пузырьки — как в настоящей банке" },
+  toon: { label: "Мультяшный", hint: "Прежний рисованный вид с толстым контуром" },
 };
 
 export const SCOBY_TONES: Record<string, { label: string; light: string; mid: string; dark: string; edge: string }> = {
@@ -498,36 +507,37 @@ export const LOOK_PRESETS: Array<{ id: string; label: string; hint: string; look
     id: "classic",
     label: "Бабуля",
     hint: "Тёплая классика с очками",
-    look: { tagline: "Бабушка всех SCOBY", jarShape: "classic", scobyTone: "cream", eyeStyle: "dot", accessory: "glasses", pattern: "rings", fizz: 5 },
+    look: { art: "real", tagline: "Бабушка всех SCOBY", jarShape: "classic", scobyTone: "cream", eyeStyle: "dot", accessory: "glasses", pattern: "rings", fizz: 5 },
   },
   {
     id: "neon",
     label: "Неон",
     hint: "Лиловая колба и искорки",
-    look: { tagline: "Брожу ярче всех", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "none", pattern: "stars", fizz: 9 },
+    look: { art: "real", tagline: "Брожу ярче всех", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "none", pattern: "stars", fizz: 9 },
   },
   {
     id: "royal",
     label: "Королевский",
     hint: "Медовый трон и бантик",
-    look: { tagline: "Его Величество SCOBY", jarShape: "round", scobyTone: "honey", eyeStyle: "star", accessory: "bow", pattern: "stripes", fizz: 6 },
+    look: { art: "real", tagline: "Его Величество SCOBY", jarShape: "round", scobyTone: "honey", eyeStyle: "star", accessory: "bow", pattern: "stripes", fizz: 6 },
   },
   {
     id: "zen",
     label: "Дзен",
     hint: "Мятный горшок и сонный взгляд",
-    look: { tagline: "Тише, я брожу", jarShape: "pot", scobyTone: "mint", eyeStyle: "sleepy", accessory: "flower", pattern: "plain", fizz: 3 },
+    look: { art: "real", tagline: "Тише, я брожу", jarShape: "pot", scobyTone: "mint", eyeStyle: "sleepy", accessory: "flower", pattern: "plain", fizz: 3 },
   },
   {
     id: "retro",
     label: "Ретро-кепка",
     hint: "Высокая банка, кепка и пятна",
-    look: { tagline: "Чай со вкусом 90-х", jarShape: "tall", scobyTone: "peach", eyeStyle: "dot", accessory: "cap", pattern: "spots", fizz: 7 },
+    look: { art: "real", tagline: "Чай со вкусом 90-х", jarShape: "tall", scobyTone: "peach", eyeStyle: "dot", accessory: "cap", pattern: "spots", fizz: 7 },
   },
 ];
 
 export const DEFAULT_LOOK: MushroomLook = {
   tagline: "",
+  art: "real",
   jarShape: "classic",
   scobyTone: "cream",
   eyeStyle: "dot",
@@ -540,6 +550,7 @@ export function normalizeLook(input?: Partial<MushroomLook> | null): MushroomLoo
   const raw = input ?? {};
   return {
     tagline: typeof raw.tagline === "string" ? raw.tagline.slice(0, 80) : "",
+    art: ART_STYLES[raw.art ?? ""] ? (raw.art as string) : "real",
     jarShape: JAR_SHAPES[raw.jarShape ?? ""] ? (raw.jarShape as string) : "classic",
     scobyTone: SCOBY_TONES[raw.scobyTone ?? ""] ? (raw.scobyTone as string) : "cream",
     eyeStyle: EYE_STYLES[raw.eyeStyle ?? ""] ? (raw.eyeStyle as string) : "dot",
