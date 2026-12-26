@@ -319,6 +319,16 @@ async function hatchIfReady(m: MushroomRow): Promise<boolean> {
   return true;
 }
 
+/** Новая стадия: запись в журнал и уведомление в Telegram (один раз на переход). */
+async function announceStageChange(m: MushroomRow, prevStage: string): Promise<void> {
+  if (m.stage === prevStage || prevStage === "spore" || m.stage === "spore") return;
+  const meta = stageMeta(m.stage);
+  await logSystemEvent(m.id, "stage_up", `Новая стадия: ${meta.label}`, `${meta.emoji} Гриб вырос: ${meta.label}. ${meta.hint}`, {
+    growth: 1,
+  });
+  void notifyTelegram("stage", `${meta.emoji} ${m.name}: новая стадия — ${meta.label} (${Math.round(m.growth)}%).\n${meta.hint}`);
+}
+
 export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
   const dtSeconds = (Date.now() - new Date(m.lastTickAt).getTime()) / 1000;
   const prevStage = m.stage;
@@ -356,13 +366,7 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
   }
   await hatchIfReady(m);
   await syncAilments(m);
-  if (m.stage !== prevStage && prevStage !== "spore" && m.stage !== "spore") {
-    const meta = stageMeta(m.stage);
-    await logSystemEvent(m.id, "stage_up", `Новая стадия: ${meta.label}`, `${meta.emoji} Гриб вырос: ${meta.label}. ${meta.hint}`, {
-      growth: 1,
-    });
-    void notifyTelegram("stage", `${meta.emoji} ${m.name}: новая стадия — ${meta.label} (${Math.round(m.growth)}%).\n${meta.hint}`);
-  }
+  await announceStageChange(m, prevStage);
   return m;
 }
 
@@ -636,6 +640,9 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   }
 
   // --- Apply state changes -------------------------------------------------
+  // Скачок от эффекта может перевести гриба на новую стадию — запомним, с чего начали,
+  // чтобы объявить переход так же, как это делает тик.
+  const stageBeforeDeltas = mushroom.stage;
   applyDeltas(mushroom, deltas);
   if (special === "mutate") {
     mutateAppearance(mushroom);
@@ -724,6 +731,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
 
   await hatchIfReady(mushroom);
   await syncAilments(mushroom);
+  await announceStageChange(mushroom, stageBeforeDeltas);
 
   const [eventRow] = await db
     .insert(influenceEvents)

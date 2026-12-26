@@ -615,6 +615,14 @@ try {
     "3 события в server.ts",
   );
 
+  check(
+    "скачок стадии от эффекта тоже объявляется (журнал + Telegram)",
+    serverSrc.includes("announceStageChange") &&
+      serverSrc.includes("stageBeforeDeltas") &&
+      (serverSrc.match(/announceStageChange\(/g) ?? []).length >= 3,
+    "announceStageChange из тика и из эффекта",
+  );
+
   const presetBlock = gameSrc.slice(
     gameSrc.indexOf("export const LOOK_PRESETS"),
     gameSrc.indexOf("export const DEFAULT_LOOK"),
