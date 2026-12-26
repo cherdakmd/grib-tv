@@ -123,6 +123,7 @@ export default async function MushroomsPage() {
                   )}
                   <Link href={`/mushrooms/${m.id}`} className="relative block bg-gradient-to-b from-cream-100/80 to-transparent px-6 pt-5" aria-label={`Открыть гриб ${m.name}`}>
                     <MushroomTank
+                      lite
                       name={m.name}
                       teaType={m.teaType}
                       liquidColor={m.liquidColor}

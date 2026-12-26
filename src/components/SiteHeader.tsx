@@ -13,6 +13,7 @@ export type HeaderSession = { id: string; username: string; displayName: string;
 const LINKS = [
   { href: "/", label: "Симулятор" },
   { href: "/mushrooms", label: "Грибы" },
+  { href: "/lab", label: "Лаборатория" },
   { href: "/effects", label: "Эффекты" },
   { href: "/history", label: "Журнал" },
   { href: "/goals", label: "Цели" },

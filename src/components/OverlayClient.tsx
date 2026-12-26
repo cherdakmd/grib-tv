@@ -10,6 +10,7 @@ import {
   type EventDTO,
 } from "@/lib/game";
 import MushroomTank from "./MushroomTank";
+import { useTankFx } from "./tank/useTankFx";
 import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
@@ -48,6 +49,7 @@ function mergeEvents(prev: EventDTO[], incoming: EventDTO[]): EventDTO[] {
 
 export default function OverlayClient({ config }: { config: OverlayConfig }) {
   const [data, setData] = useState<BundleDTO | null>(null);
+  const tankFx = useTankFx(data?.events);
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const seen = useRef<Set<string> | null>(null);
@@ -137,6 +139,8 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               hatchProgress={m.hatchProgress}
               ageDays={m.ageDays}
               ailments={m.ailments.map((a) => a.id)}
+              fermentation={m.fermentation}
+              fx={tankFx}
               className="h-auto w-full drop-shadow-[0_18px_30px_rgba(0,0,0,0.45)]"
             />
 

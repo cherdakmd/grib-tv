@@ -1,6 +1,7 @@
 import { Candy, CupSoda, Dna, Eye, Heart, Sparkles } from "lucide-react";
 import { cn, formatNumber, MOOD_META, stageMeta, TEA_TYPES, TOXIC_AT, type EventDTO, type MushroomDTO } from "@/lib/game";
 import MushroomTank from "./MushroomTank";
+import type { TankFxEvent } from "./tank/fx-kinds";
 import StatMeter from "./StatMeter";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 
@@ -12,12 +13,14 @@ export default function TankStage({
   viewers,
   floaters,
   banner,
+  fx = null,
 }: {
   mushroom: MushroomDTO;
   channel: string;
   viewers: number;
   floaters: Floater[];
   banner: EventDTO | null;
+  fx?: TankFxEvent | null;
 }) {
   const stage = stageMeta(mushroom.stage);
   const mood = MOOD_META[mushroom.mood] ?? MOOD_META.calm;
@@ -99,7 +102,7 @@ export default function TankStage({
         </div>
 
         {/* tank + overlays */}
-        <div className="relative mx-auto w-full max-w-[330px] px-2">
+        <div className="relative mx-auto w-full max-w-[410px] px-2">
           <MushroomTank
             name={mushroom.name}
             teaType={mushroom.teaType}
@@ -115,6 +118,8 @@ export default function TankStage({
             hatchProgress={mushroom.hatchProgress}
             ageDays={mushroom.ageDays}
             ailments={mushroom.ailments.map((a) => a.id)}
+            fermentation={mushroom.fermentation}
+            fx={fx}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
 

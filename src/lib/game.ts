@@ -455,6 +455,7 @@ export const JAR_SHAPES: Record<
 };
 
 export const EYE_STYLES: Record<string, { label: string; hint: string }> = {
+  none: { label: "Без глаз", hint: "Настоящий SCOBY — как в жизни" },
   dot: { label: "Точки", hint: "Классический добрый взгляд" },
   sparkle: { label: "Искорки", hint: "Восторг и пузырьки" },
   heart: { label: "Сердечки", hint: "Гриб влюблён в чат" },

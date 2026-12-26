@@ -18,6 +18,7 @@ import GoalBar from "./GoalBar";
 import ToxicityMeter from "./ToxicityMeter";
 import EffectIcon from "./EffectIcon";
 import TankStage, { type Floater } from "./TankStage";
+import { useTankFx } from "./tank/useTankFx";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 
 const DELTA_SHORT: Record<string, string> = {
@@ -59,6 +60,7 @@ export default function Simulator() {
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [viewers, setViewers] = useState(1284);
+  const tankFx = useTankFx(data?.events);
 
   const floaterId = useRef(0);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -286,6 +288,7 @@ export default function Simulator() {
               viewers={viewers}
               floaters={floaters}
               banner={banner}
+              fx={tankFx}
             />
             <TamagotchiPanel
               mushroom={data.mushroom}
