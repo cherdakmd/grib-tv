@@ -17,6 +17,7 @@ import Reveal from "@/components/Reveal";
 import EffectIcon from "@/components/EffectIcon";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
 import { DEFAULT_EFFECTS, formatAmount } from "@/lib/game";
+import { DEFAULT_SPEECH } from "@/lib/speech";
 import { getActiveMushroomRow, getSettingsRow, toSettingsDTO } from "@/lib/server";
 import { donationStats } from "@/lib/donations-stats";
 import { DEFAULT_SOUND } from "@/lib/sound";
@@ -68,10 +69,13 @@ export default async function HomePage() {
   // Звук пульта: настройки из базы + стиль активного гриба («auto» тембр).
   // Без базы страница всё равно должна открыться — поэтому в try.
   let sound = DEFAULT_SOUND;
+  let speech = DEFAULT_SPEECH;
   let art: string | null = null;
   try {
     const row = await getSettingsRow();
-    sound = toSettingsDTO(row).sound;
+    const settings = toSettingsDTO(row);
+    sound = settings.sound;
+    speech = settings.speech;
     art = (await getActiveMushroomRow())?.art ?? null;
   } catch {
     /* база ещё не готова — звук останется дефолтным */
@@ -138,7 +142,7 @@ export default async function HomePage() {
       <SetupBanner />
 
       {/* ========================================================= SIMULATOR */}
-      <Simulator sound={sound} art={art} />
+      <Simulator sound={sound} speech={speech} art={art} />
 
       {/* ================================================= DONATION GOAL / TOPS */}
       {stats && (

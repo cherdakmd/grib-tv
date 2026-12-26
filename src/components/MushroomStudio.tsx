@@ -66,6 +66,10 @@ type FormState = {
   eyeStyle: string;
   accessory: string;
   pattern: string;
+  hat: string;
+  clothes: string;
+  jarSkin: string;
+  replica: string;
   fizz: number;
   neonAccent: string;
   neonScan: boolean;
@@ -104,6 +108,10 @@ function fromMushroom(m?: MushroomDTO | null): FormState {
     eyeStyle: look.eyeStyle,
     accessory: look.accessory,
     pattern: look.pattern,
+    hat: look.hat,
+    clothes: look.clothes,
+    jarSkin: look.jarSkin,
+    replica: look.replica,
     fizz: look.fizz,
     neonAccent: look.neonAccent,
     neonScan: look.neonScan,
@@ -233,6 +241,10 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
       eyeStyle: form.eyeStyle,
       accessory: form.accessory,
       pattern: form.pattern,
+      hat: form.hat,
+      clothes: form.clothes,
+      jarSkin: form.jarSkin,
+      replica: form.replica,
       fizz: form.fizz,
       neonAccent: form.neonAccent,
       neonScan: form.neonScan,
@@ -246,6 +258,10 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
       form.eyeStyle,
       form.accessory,
       form.pattern,
+      form.hat,
+      form.clothes,
+      form.jarSkin,
+      form.replica,
       form.fizz,
       form.neonAccent,
       form.neonScan,

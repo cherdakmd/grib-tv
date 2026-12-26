@@ -11,15 +11,18 @@ import {
   type BundleDTO,
   type EventDTO,
 } from "@/lib/game";
+import { formatMl, jarStateOf } from "@/lib/jar";
 import { lookOf } from "@/lib/game";
-import { type OverlayConfig, type StatMetricId } from "@/lib/overlay";
-import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
+import { blockTheme, type OverlayConfig, type OverlayBlockId, type StatMetricId } from "@/lib/overlay";
+import { DEFAULT_SOUND, type SoundCueId, type SoundSettings } from "@/lib/sound";
+import { DEFAULT_SPEECH, type SpeechSettings } from "@/lib/speech";
+import { signaturePhrase, chatterSpeech } from "@/lib/speech";
 import { useSoundCues } from "@/lib/use-sound";
+import { useChatterSpeech, useEventSpeech } from "@/lib/use-speech";
 import MushroomTank from "./MushroomTank";
 import TankReactions from "./TankReactions";
 import { actionClass } from "@/lib/reactions";
 import { useTankReaction } from "@/lib/use-tank-reaction";
-import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 
@@ -68,12 +71,34 @@ const METRIC_LABEL: Record<StatMetricId, string> = {
   energy: "Бодрость",
 };
 
+const DONATION_SLOTS: SoundCueId[] = ["coin", "donate", "bigDonate", "mythicDonate"];
+
+/** Классы позиционирования для блока по углу. */
+function cornerClass(pos: OverlayConfig["blocks"][OverlayBlockId]["pos"]): string {
+  switch (pos) {
+    case "tl":
+      return "left-6 top-6 items-start";
+    case "tc":
+      return "left-1/2 top-6 -translate-x-1/2 items-center";
+    case "tr":
+      return "right-6 top-6 items-end";
+    case "bl":
+      return "left-6 bottom-6 items-start";
+    case "bc":
+      return "left-1/2 bottom-6 -translate-x-1/2 items-center";
+    default:
+      return "right-6 bottom-6 items-end";
+  }
+}
+
 export default function OverlayClient({
   config,
   soundDefaults = DEFAULT_SOUND,
+  speechDefaults = DEFAULT_SPEECH,
 }: {
   config: OverlayConfig;
   soundDefaults?: SoundSettings;
+  speechDefaults?: SpeechSettings;
 }) {
   const [data, setData] = useState<BundleDTO | null>(null);
   const [banner, setBanner] = useState<EventDTO | null>(null);
@@ -82,24 +107,46 @@ export default function OverlayClient({
   const seen = useRef<Set<string> | null>(null);
   const floaterId = useRef(0);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
   const dataRef = useRef<BundleDTO | null>(null);
   const alertSeconds = config.alertSeconds;
   const alertsOn = config.alerts;
 
   // Звук для OBS: включается параметром ?sound=1. Громкость и тембр — из
   // настроек приложения, если не переопределены (?vol=70&pack=pixel).
-  const soundSettings: SoundSettings = {
-    enabled: config.sound,
-    volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
-    pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
-    groups: soundDefaults.groups,
-    // Своя раскладка сигналов приходит из настроек панели — в OBS звучит ровно то,
-    // что стример настроил на странице /sound.
-    bindings: soundDefaults.bindings ?? {},
-  };
+  // Звук донат-всплывашки (?alertCue=coin) переопределяет донатные слоты —
+  // так одна галочка меняет сигнал именно всплывашки, не трогая остальное.
+  const soundSettings: SoundSettings = useMemo(() => {
+    const bindings = { ...(soundDefaults.bindings ?? {}) };
+    if (config.alertCue !== "auto") {
+      for (const slot of DONATION_SLOTS) bindings[slot] = config.alertCue === "off" ? "off" : (config.alertCue as SoundCueId);
+    }
+    return {
+      enabled: config.sound,
+      volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
+      pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
+      groups: soundDefaults.groups,
+      bindings,
+    };
+  }, [config.sound, config.soundVolume, config.soundPack, config.alertCue, soundDefaults]);
+
   const artForSound = config.art === "auto" ? (data?.mushroom.art ?? null) : config.art;
   useSoundCues(data?.events, soundSettings, artForSound);
+
+  // Голос гриба в OBS: тот же синтез, что и в пульте.
+  const speechSettings: SpeechSettings = useMemo(
+    () => ({
+      ...speechDefaults,
+      enabled: config.voice,
+      volume: config.voiceVolume > 0 ? config.voiceVolume : speechDefaults.volume,
+      rate: config.voiceRate,
+      pitch: config.voicePitch,
+      voice: config.voiceName || speechDefaults.voice,
+      chatter: config.speech,
+    }),
+    [config.voice, config.voiceVolume, config.voiceRate, config.voicePitch, config.voiceName, config.speech, speechDefaults],
+  );
+  useEventSpeech(data?.events, speechSettings);
+  useChatterSpeech(speechSettings, data?.mushroom?.mood, data?.mushroom?.replica, 120_000);
 
   // Анимации банки в OBS: та же вспышка, что и в пульте, — зритель видит реакцию.
   const overlayReaction = useTankReaction(data?.events);
@@ -107,6 +154,31 @@ export default function OverlayClient({
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+
+  // Демо-всплывашка для редактора (?demo=alert): показывает, как выглядит донат,
+  // не трогая настоящего гриба.
+  useEffect(() => {
+    if (config.demo !== "alert") return;
+    const fake: EventDTO = {
+      id: "demo-alert",
+      mushroomId: "",
+      userId: null,
+      effectId: null,
+      source: "donation_alerts",
+      actorName: "Щедрый зритель",
+      effectCode: "big_feed",
+      effectLabel: "Большая подача",
+      message: "На чай и сахар!",
+      amount: 500,
+      currency: "RUB",
+      deltas: { happiness: 9 },
+      reaction: null,
+      createdAt: new Date().toISOString(),
+    } as EventDTO;
+    setBanner(fake);
+    const t = setTimeout(() => setBanner(null), Math.max(4, config.alertSeconds) * 1000);
+    return () => clearTimeout(t);
+  }, [config.demo, config.alertSeconds]);
 
   const reactToEvent = useCallback(
     (ev: EventDTO) => {
@@ -159,6 +231,7 @@ export default function OverlayClient({
   }, [refresh]);
 
   // Питомец болтает сам: реплики берутся из настроения, стадии и болезней.
+  // Раз в три реплики — своя фраза из гардероба.
   useEffect(() => {
     if (!config.speech) {
       setSpeech(null);
@@ -168,7 +241,8 @@ export default function OverlayClient({
       const m = dataRef.current?.mushroom;
       if (!m) return;
       const line = chatterFor(m);
-      setSpeech({ text: line.text, emoji: line.emoji });
+      const text = Math.random() < 0.34 ? signaturePhrase(m.replica) : line.text;
+      setSpeech({ text, emoji: line.emoji });
       setTimeout(() => setSpeech(null), Math.min(12_000, config.speechSeconds * 400));
     };
     const first = setTimeout(say, 2500);
@@ -179,11 +253,8 @@ export default function OverlayClient({
     };
   }, [config.speech, config.speechSeconds]);
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [data?.events.length]);
-
   const m = data?.mushroom;
+  const activeGoal = data?.goals?.find((g) => g.status === "active") ?? null;
 
   // Стиль сцены: в пресете оверлея можно закрепить оформление (например,
   // «неоновый» для хоррор-сцены), не меняя сохранённый вид питомца.
@@ -196,67 +267,82 @@ export default function OverlayClient({
       neonAccent: config.neonAccent === "auto" ? base.neonAccent : config.neonAccent,
     };
   }, [m, config.art, config.pixelPalette, config.neonAccent]);
-  const scale = config.scale / 100;
-  const font = config.fontScale / 100;
-  const tankWidth = Math.round(config.width * scale);
+
+  const jar = useMemo(() => (m ? jarStateOf(m) : null), [m]);
+
+  const themeFor = (id: OverlayBlockId) => blockTheme(config, id);
   const panelBg = (alpha: number) =>
-    config.background === "cream"
-      ? `rgba(249, 238, 218, ${alpha})`
-      : `rgba(12, 8, 4, ${alpha})`;
+    config.background === "cream" ? `rgba(249, 238, 218, ${alpha})` : `rgba(12, 8, 4, ${alpha})`;
   const shadow = config.shadow ? "0 18px 40px rgba(0,0,0,0.45)" : "none";
-  const panelStyle = {
-    background: panelBg(config.panel / 100),
-    borderRadius: config.radius,
-    color: config.textColor,
-    boxShadow: shadow,
-    backdropFilter: "blur(6px)",
-  } as const;
 
-  const corner = (() => {
-    switch (config.pos) {
-      case "tl":
-        return "left-8 top-8 items-start";
-      case "tc":
-        return "left-1/2 top-8 -translate-x-1/2 items-center";
-      case "tr":
-        return "right-8 top-8 items-end";
-      case "bl":
-        return "left-8 bottom-8 items-start";
-      case "bc":
-        return "left-1/2 bottom-8 -translate-x-1/2 items-center";
-      default:
-        return "right-8 bottom-8 items-end";
-    }
-  })();
+  const jarTheme = themeFor("jar");
+  const tankWidth = Math.round(jarTheme.width * jarTheme.scale);
 
-  const oppositeCorner = config.pos.startsWith("t")
-    ? config.pos.endsWith("r")
-      ? "left-8 top-8"
-      : "right-8 top-8"
-    : config.pos.endsWith("r")
-      ? "left-8 bottom-8"
-      : "right-8 bottom-8";
+  const styleFor = (id: OverlayBlockId) => {
+    const t = themeFor(id);
+    return {
+      panel: {
+        background: panelBg(t.panel / 100),
+        borderRadius: t.radius,
+        color: t.textColor,
+        boxShadow: shadow,
+        backdropFilter: "blur(6px)",
+      } as const,
+      accent: t.accent,
+      text: t.textColor,
+      fontFamily: t.font,
+      px: (size: number) => Math.round(size * t.fontScale),
+      width: Math.round(t.width * t.scale),
+      corner: cornerClass(t.pos),
+    };
+  };
 
-  const chatEvents = (data?.events ?? []).slice(0, config.chatLines).reverse();
+  const feedEvents = (data?.events ?? []).slice(0, config.chatLines).reverse();
   const stageInfo = m ? stageMeta(m.stage) : null;
   const moodInfo = m ? MOOD_META[m.mood] : null;
+
+  // ---------------------------------------------------------------- донаты
+  const bannerAmount = banner?.amount ?? 0;
+  const tier =
+    bannerAmount >= 1000
+      ? { kicker: "Мифический донат", gradient: "linear-gradient(90deg,#7b3ff2,#c026d3,#f59e0b)", glow: "rgba(192,38,211,0.8)", accent: "#e9c8ff", icon: "✨" }
+      : bannerAmount >= 300
+        ? { kicker: "Царская подача", gradient: "linear-gradient(90deg,#b8860b,#d8a53b,#ffe08a)", glow: "rgba(216,165,59,0.85)", accent: "#ffe7a3", icon: "👑" }
+        : { kicker: "Тёплая поддержка", gradient: "linear-gradient(90deg,#c22e08,#ff7a4d,#ffb59c)", glow: "rgba(255,90,44,0.85)", accent: "#ffb59c", icon: "💛" };
+  const alertTheme = styleFor("alerts");
+  const kickerText = config.alertKicker.trim() || tier.kicker;
+  const alertBorder =
+    config.alertStyle === "flat"
+      ? `2px solid ${alertTheme.accent}`
+      : config.alertStyle === "neon"
+        ? `2px solid ${alertTheme.accent}`
+        : "none";
+  const alertGlow = config.alertStyle === "neon" ? `0 0 28px ${alertTheme.accent}` : tier.glow;
+  const alertAnimClass =
+    config.alertAnim === "pop" ? "banner-pop" : config.alertAnim === "slide" ? "banner-slide" : "banner-drop";
+
+  // ---------------------------------------------------------------- цель
+  const goalTheme = styleFor("goal");
+  const goalDone = activeGoal ? activeGoal.status === "done" || activeGoal.value >= activeGoal.target : false;
+  const goalPct = activeGoal ? Math.min(100, Math.max(0, goalDone ? 100 : activeGoal.percent)) : 0;
 
   return (
     <div
       className="pointer-events-none fixed inset-0 select-none overflow-hidden"
-      style={{ background: config.background === "dark" ? "#120a05" : config.background === "cream" ? "#f7ecd7" : "transparent" }}
+      style={{
+        background: config.background === "dark" ? "#120a05" : config.background === "cream" ? "#f7ecd7" : "transparent",
+        fontFamily: config.background === "transparent" ? undefined : "var(--font-manrope), system-ui, sans-serif",
+      }}
     >
-      {/* ====================== JAR WIDGET ====================== */}
+      {/* ====================== БАНКА ====================== */}
       {config.jar && m && (
-        <div className={cn("absolute flex flex-col", corner)} style={{ width: tankWidth }}>
+        <div className={cn("absolute flex flex-col", jarTheme.pos && styleFor("jar").corner)} style={{ width: tankWidth }}>
           {config.speech && speech && (
             <div
               className="mb-2 max-w-full px-3 py-2 text-center font-bold leading-snug"
-              style={{ ...panelStyle, fontSize: Math.round(13 * font), background: panelBg(Math.min(1, config.panel / 100 + 0.15)) }}
+              style={{ ...styleFor("jar").panel, fontSize: styleFor("jar").px(13), background: panelBg(Math.min(1, (config.blocks.jar.panel ?? config.panel) / 100 + 0.15)) }}
             >
-              <span aria-hidden className="mr-1">
-                {speech.emoji}
-              </span>
+              <span aria-hidden className="mr-1">{speech.emoji}</span>
               {speech.text}
             </div>
           )}
@@ -270,23 +356,24 @@ export default function OverlayClient({
               key={overlayReaction?.id ?? "idle"}
               className={cn("relative", overlayReaction ? actionClass(overlayReaction.reaction.action) : undefined)}
             >
-            <MushroomTank
-              name={m.name}
-              teaType={m.teaType}
-              liquidColor={m.liquidColor}
-              growth={m.growth}
-              happiness={m.happiness}
-              stage={m.stage}
-              mutation={m.mutation}
-              look={sceneLook}
-              volumeMl={m.volumeMl}
-              cleanliness={m.cleanliness}
-              sleeping={m.sleeping}
-              hatchProgress={m.hatchProgress}
-              ageDays={m.ageDays}
-              ailments={m.ailments.map((a) => a.id)}
-              className="h-auto w-full"
-            />
+              <MushroomTank
+                name={m.name}
+                teaType={m.teaType}
+                liquidColor={m.liquidColor}
+                growth={m.growth}
+                happiness={m.happiness}
+                stage={m.stage}
+                mutation={m.mutation}
+                look={sceneLook}
+                volumeMl={m.volumeMl}
+                cleanliness={m.cleanliness}
+                sleeping={m.sleeping}
+                hatchProgress={m.hatchProgress}
+                ageDays={m.ageDays}
+                ailments={m.ailments.map((a) => a.id)}
+                dead={m.dead}
+                className="h-auto w-full"
+              />
               {overlayReaction && <TankReactions reaction={overlayReaction.reaction} runId={overlayReaction.id} />}
             </div>
 
@@ -295,11 +382,12 @@ export default function OverlayClient({
                 {floaters.map((f) => (
                   <span
                     key={f.id}
-                    className={cn("floater absolute top-[38%] whitespace-nowrap rounded-full px-2.5 py-1 font-display font-black shadow-lg")}
+                    className="floater absolute top-[38%] whitespace-nowrap rounded-full px-2.5 py-1 font-black shadow-lg"
                     style={{
                       left: `${f.left}%`,
-                      fontSize: Math.round(11 * font),
-                      background: f.tone === "good" ? config.accent : "#ff8fa8",
+                      fontSize: styleFor("jar").px(11),
+                      fontFamily: styleFor("jar").fontFamily,
+                      background: f.tone === "good" ? jarTheme.accent : "#ff8fa8",
                       color: f.tone === "good" ? "#20320f" : "#5c1226",
                     }}
                   >
@@ -309,147 +397,240 @@ export default function OverlayClient({
               </div>
             )}
           </div>
+        </div>
+      )}
 
+      {/* ====================== ИНФО-ПОЛОСКИ ====================== */}
+      {(config.name || config.badge || config.age || config.mood || config.ailments || config.jarGauge) && m && (
+        <div className={cn("absolute flex flex-col", styleFor("info").corner)} style={{ width: styleFor("info").width }}>
           {config.name && (
-            <div className="mt-1 flex w-full flex-col" style={{ alignItems: "inherit" }}>
-              <span
-                className="font-display font-black leading-none"
-                style={{ fontSize: Math.round(17 * font), color: config.textColor, textShadow: "0 2px 12px rgba(0,0,0,0.85)" }}
-              >
-                {m.name}
-              </span>
-              <div className="mt-1 flex flex-wrap gap-1.5" style={{ justifyContent: "inherit" }}>
-                {config.badge && stageInfo && (
-                  <span
-                    className="px-2 py-0.5 font-black uppercase tracking-[0.16em]"
-                    style={{ ...panelStyle, fontSize: Math.round(9 * font), color: config.accent }}
-                  >
-                    {stageInfo.label} · {TEA_TYPES[m.teaType]?.label ?? "чай"}
-                  </span>
-                )}
-                {config.age && (
-                  <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font) }}>
-                    {m.ageDays} дн · {m.lifePhase}
-                  </span>
-                )}
-                {config.mood && moodInfo && (
-                  <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font) }}>
-                    {moodInfo.emoji} {moodInfo.label}
-                  </span>
-                )}
-                {config.ailments &&
-                  m.ailments.map((a) => (
-                    <span key={a.id} className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...panelStyle, fontSize: Math.round(9 * font), color: "#ffb3b3" }}>
-                      {a.emoji} {a.label}
-                    </span>
-                  ))}
-              </div>
-            </div>
+            <span
+              className="font-black leading-none"
+              style={{ fontSize: styleFor("info").px(18), color: styleFor("info").text, fontFamily: styleFor("info").fontFamily, textShadow: "0 2px 12px rgba(0,0,0,0.85)" }}
+            >
+              {m.name}
+            </span>
           )}
-
-          {config.stats && m && (
-            <div className="mt-2 grid w-full grid-cols-2 gap-1.5">
-              {config.statsMetrics.map((id) => {
-                const value = metricValue(m, id);
-                return (
-                  <div key={id} className="px-2 py-1.5" style={panelStyle}>
-                    <div className="flex items-center justify-between font-black uppercase tracking-wide" style={{ fontSize: Math.round(9 * font), color: config.textColor }}>
-                      <span>{METRIC_LABEL[id]}</span>
-                      <span className="tabular-nums">{Math.round(value)}</span>
-                    </div>
-                    <div className="mt-1 overflow-hidden rounded-full" style={{ height: Math.max(3, 5 * font), background: "rgba(255,255,255,0.18)" }}>
-                      <div className="meter-fill h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: config.accent }} />
-                    </div>
-                  </div>
-                );
-              })}
+          <div className="mt-1.5 flex flex-wrap gap-1.5" style={{ justifyContent: "inherit" }}>
+            {config.badge && stageInfo && (
+              <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9), color: styleFor("info").accent }}>
+                {stageInfo.label} · {TEA_TYPES[m.teaType]?.label ?? "чай"}
+              </span>
+            )}
+            {config.age && (
+              <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9) }}>
+                {m.ageDays} дн · {m.lifePhase}
+              </span>
+            )}
+            {config.mood && moodInfo && (
+              <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9) }}>
+                {moodInfo.emoji} {moodInfo.label}
+              </span>
+            )}
+            {config.jarGauge && jar && (
+              <span
+                className="px-2 py-0.5 font-black uppercase tracking-[0.16em]"
+                style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9), color: jar.danger ? "#ffb3b3" : undefined }}
+                title={jar.hint}
+              >
+                🫖 {formatMl(jar.ml)} / 3 л{jar.zone === "overflow" ? " · перелив" : jar.danger ? " · мало" : ""}
+              </span>
+            )}
+            {config.ailments &&
+              m.ailments.map((a) => (
+                <span key={a.id} className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9), color: "#ffb3b3" }}>
+                  {a.emoji} {a.label}
+                </span>
+              ))}
+            {m.dead && (
+              <span className="px-2 py-0.5 font-black uppercase tracking-[0.16em]" style={{ ...styleFor("info").panel, fontSize: styleFor("info").px(9), color: "#ffb3b3" }}>
+                💀 засох
+              </span>
+            )}
+          </div>
+          {config.jarGauge && jar && (
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "rgba(0,0,0,0.35)" }}>
+              <div
+                className="h-full rounded-full transition-[width] duration-700"
+                style={{ width: `${jar.pct}%`, background: jar.zone === "overflow" ? "linear-gradient(90deg,#ff7a4d,#e04a3a)" : styleFor("info").accent }}
+              />
             </div>
           )}
         </div>
       )}
 
-      {/* ====================== DONATION ALERT ====================== */}
+      {/* ====================== ШКАЛЫ ====================== */}
+      {config.stats && m && (
+        <div className={cn("absolute grid grid-cols-1 gap-1.5", styleFor("stats").corner)} style={{ width: styleFor("stats").width }}>
+          {config.statsMetrics.map((id) => {
+            const value = metricValue(m, id);
+            return (
+              <div key={id} className="px-2 py-1.5" style={styleFor("stats").panel}>
+                <div className="flex items-center justify-between font-black uppercase tracking-wide" style={{ fontSize: styleFor("stats").px(9), color: styleFor("stats").text }}>
+                  <span>{METRIC_LABEL[id]}</span>
+                  <span className="tabular-nums">{Math.round(value)}</span>
+                </div>
+                <div className="mt-1 overflow-hidden rounded-full" style={{ height: Math.max(3, styleFor("stats").px(5)), background: "rgba(255,255,255,0.18)" }}>
+                  <div className="meter-fill h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: styleFor("stats").accent }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ====================== СБОР СРЕДСТВ ====================== */}
+      {config.goals && activeGoal && (
+        <div className={cn("absolute", goalTheme.corner)} style={{ width: goalTheme.width }}>
+          {config.goalStyle === "ring" ? (
+            <div className="flex items-center gap-3 px-3 py-2.5" style={styleFor("goal").panel}>
+              <svg viewBox="0 0 80 80" className="shrink-0" width={58} height={58} aria-hidden>
+                <circle cx="40" cy="40" r="32" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="9" />
+                <circle
+                  cx="40"
+                  cy="40"
+                  r="32"
+                  fill="none"
+                  stroke={styleFor("goal").accent}
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(goalPct / 100) * 201} 201`}
+                  transform="rotate(-90 40 40)"
+                />
+              </svg>
+              <div className="min-w-0">
+                <p className="truncate font-black" style={{ fontSize: styleFor("goal").px(13), color: styleFor("goal").text }}>{activeGoal.title}</p>
+                {config.goalShowPercent && (
+                  <p className="font-black tabular-nums" style={{ fontSize: styleFor("goal").px(15), color: styleFor("goal").accent }}>{Math.round(goalPct)}%</p>
+                )}
+                <p className="truncate" style={{ fontSize: styleFor("goal").px(10), color: styleFor("goal").text, opacity: 0.75 }}>
+                  {formatNumber(activeGoal.value)} / {formatNumber(activeGoal.target)} ₽
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="px-3 py-2.5" style={styleFor("goal").panel}>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="truncate font-black" style={{ fontSize: styleFor("goal").px(12), color: styleFor("goal").text }}>{activeGoal.title}</p>
+                {config.goalShowPercent && (
+                  <b className="shrink-0 tabular-nums" style={{ fontSize: styleFor("goal").px(12), color: styleFor("goal").accent }}>
+                    {goalDone ? "выполнено" : `${Math.round(goalPct)}%`}
+                  </b>
+                )}
+              </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full" style={{ background: "rgba(0,0,0,0.35)" }}>
+                <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${goalPct}%`, background: styleFor("goal").accent }} />
+              </div>
+              <p className="mt-1 tabular-nums" style={{ fontSize: styleFor("goal").px(10), color: styleFor("goal").text, opacity: 0.8 }}>
+                {formatNumber(activeGoal.value)} / {formatNumber(activeGoal.target)} ₽
+              </p>
+              {config.goalShowReward && activeGoal.rewardText && (
+                <p className="mt-0.5 truncate" style={{ fontSize: styleFor("goal").px(9), color: styleFor("goal").text, opacity: 0.6 }}>
+                  {activeGoal.rewardText}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ====================== ДОНАТ-ВСПЛЫВАШКА ====================== */}
       {banner && config.alerts && (
-        <div key={banner.id} className="banner-drop absolute left-1/2 top-8 -translate-x-1/2" style={{ width: "min(92vw, 620px)" }}>
-          <div className="p-[2px]" style={{ borderRadius: config.radius + 8, background: `linear-gradient(90deg, #c22e08, #ff7a4d, ${config.accent})`, boxShadow: shadow }}>
-            <div className="flex items-center gap-4 px-6 py-4" style={{ ...panelStyle, background: panelBg(0.94), borderRadius: config.radius + 6 }}>
-              <span className="grid shrink-0 place-items-center rounded-2xl" style={{ height: 56, width: 56, background: "rgba(255,90,44,0.2)" }}>
-                <DonationAlertsMark size={34} />
+        <div
+          key={banner.id}
+          className={cn("absolute", alertAnimClass, alertTheme.corner)}
+          style={{ width: Math.min(920, alertTheme.width) }}
+        >
+          <div
+            style={{
+              borderRadius: alertTheme.panel.borderRadius,
+              background: config.alertStyle === "auto" || config.alertStyle === "neon" ? tier.gradient : "transparent",
+              padding: config.alertStyle === "auto" || config.alertStyle === "neon" ? 2 : 0,
+              border: alertBorder,
+              boxShadow: `0 24px 60px -18px ${alertGlow}`,
+            }}
+          >
+            <div
+              className="flex items-center gap-3"
+              style={{
+                ...alertTheme.panel,
+                background: panelBg(0.94),
+                borderRadius: Math.max(2, (config.blocks.alerts.radius ?? config.radius) - 2),
+                padding: `${alertTheme.px(10)}px ${alertTheme.px(14)}px`,
+              }}
+            >
+              <span className="grid shrink-0 place-items-center rounded-2xl" style={{ height: alertTheme.px(44), width: alertTheme.px(44), background: "rgba(255,90,44,0.2)" }}>
+                <DonationAlertsMark size={alertTheme.px(28)} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-black uppercase tracking-[0.24em]" style={{ fontSize: Math.round(10 * font), color: "#ffb59c" }}>
-                  DonationAlerts · {banner.effectLabel}
+                <p className="font-black uppercase tracking-[0.24em]" style={{ fontSize: alertTheme.px(10), color: tier.accent }}>
+                  <span aria-hidden>{tier.icon}</span> {kickerText} · {banner.effectLabel}
                 </p>
-                <p className="truncate font-display font-black" style={{ fontSize: Math.round(20 * font), color: config.textColor }}>
+                <p className="truncate font-black" style={{ fontSize: alertTheme.px(20), color: alertTheme.text, fontFamily: alertTheme.fontFamily }}>
                   {banner.actorName}
                   {typeof banner.amount === "number" && (
-                    <span className="ml-2" style={{ color: config.accent }}>
+                    <span className="ml-2" style={{ color: alertTheme.accent }}>
                       {formatNumber(banner.amount)} {banner.currency === "RUB" ? "₽" : banner.currency}
                     </span>
                   )}
                 </p>
                 {banner.message && (
-                  <p className="truncate font-semibold" style={{ fontSize: Math.round(13 * font), color: config.textColor, opacity: 0.8 }}>
+                  <p className="truncate font-semibold" style={{ fontSize: alertTheme.px(13), color: alertTheme.text, opacity: 0.8 }}>
                     «{banner.message}»
                   </p>
                 )}
               </div>
-              <Sparkles size={28} className="hidden shrink-0 sm:block" style={{ color: config.accent }} />
+              <Sparkles size={alertTheme.px(24)} className="hidden shrink-0 sm:block" style={{ color: alertTheme.accent }} />
             </div>
           </div>
         </div>
       )}
 
-      {/* ====================== STREAM GOAL ====================== */}
-      {config.goals && data?.goals?.find((g) => g.status === "active") && (
-        <div className={cn("absolute top-8", oppositeCorner)} style={{ width: "min(86vw, 420px)" }}>
-          <GoalBar goal={data.goals.find((g) => g.status === "active")!} onDark={config.background !== "cream"} />
-        </div>
-      )}
-
-      {/* ====================== CHAT TICKER ====================== */}
+      {/* ====================== ЛЕНТА СОБЫТИЙ ====================== */}
       {config.chat && (
-        <div className={cn("absolute w-[min(88vw,400px)]", oppositeCorner)} style={{ maxWidth: tankWidth * 1.2 }}>
+        <div className={cn("absolute", styleFor("feed").corner)} style={{ width: styleFor("feed").width }}>
           <div className="flex flex-col gap-1.5">
-            {chatEvents.map((e) => {
+            {feedEvents.map((e) => {
               const isDonation = e.source === "donation_alerts";
-              const isTwitch = e.source === "twitch_chat" || e.source === "twitch_pubsub";
+              const isTwitch = e.source === "channel_points" || e.source === "twitch_pubsub";
               return (
                 <div
                   key={e.id}
-                  className="flex items-start gap-2 px-3 py-2"
-                  style={{ ...panelStyle, background: isDonation ? "rgba(42,18,6,0.85)" : panelBg(config.panel / 100) }}
+                  className={cn("flex gap-2", config.feedCompact ? "items-center px-2 py-1" : "items-start px-3 py-2")}
+                  style={{ ...styleFor("feed").panel, background: isDonation ? panelBg(0.85) : undefined }}
                 >
-                  <span className="mt-0.5 shrink-0">
-                    {isDonation ? <DonationAlertsMark size={15} /> : isTwitch ? <TwitchIcon size={13} /> : <Sparkles size={13} />}
+                  <span className={config.feedCompact ? "shrink-0" : "mt-0.5 shrink-0"}>
+                    {isDonation ? <DonationAlertsMark size={styleFor("feed").px(15)} /> : isTwitch ? <TwitchIcon size={styleFor("feed").px(13)} /> : <Sparkles size={styleFor("feed").px(13)} />}
                   </span>
-                  <p className="min-w-0 font-bold leading-snug" style={{ fontSize: Math.round(13 * font) }}>
-                    <span className="font-black" style={{ color: isDonation ? config.accent : "#c9b2ff" }}>
+                  <p className="min-w-0 truncate font-bold leading-snug" style={{ fontSize: styleFor("feed").px(13), color: styleFor("feed").text, fontFamily: styleFor("feed").fontFamily }}>
+                    <span className="font-black" style={{ color: isDonation ? styleFor("feed").accent : "#c9b2ff" }}>
                       {e.actorName}
                     </span>
                     {isDonation && typeof e.amount === "number" && (
-                      <span className="ml-1.5 rounded-md px-1.5 py-px font-display font-black text-white" style={{ background: "#ff5a2c", fontSize: Math.round(11 * font) }}>
+                      <span className="ml-1.5 rounded-md px-1.5 py-px font-black text-white" style={{ background: "#ff5a2c", fontSize: styleFor("feed").px(11) }}>
                         {formatNumber(e.amount)} ₽
                       </span>
                     )}
-                    <span className="ml-1.5" style={{ color: config.textColor, opacity: 0.92 }}>
-                      {e.message || e.effectLabel}
-                    </span>
+                    <span className="ml-1.5" style={{ opacity: 0.92 }}>{e.message || e.effectLabel}</span>
                   </p>
                 </div>
               );
             })}
-            <div ref={chatEndRef} />
           </div>
         </div>
       )}
 
-      {/* ====================== WAITING STATE ====================== */}
+      {/* ====================== ОЖИДАНИЕ ====================== */}
       {!m && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-5 py-3 text-center font-bold" style={{ ...panelStyle, fontSize: 13 }}>
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-5 py-3 text-center font-bold" style={{ ...styleFor("jar").panel, fontSize: 13 }}>
           Гриб.TV · подключение к симулятору…
         </div>
       )}
     </div>
   );
+}
+
+/** Голосовая реплика для превью в редакторе (используется студией). */
+export function previewChatter(mood: "happy" | "calm" | "sad" | "toxic", replica?: string): string {
+  return chatterSpeech(mood, replica);
 }

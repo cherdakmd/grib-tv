@@ -48,6 +48,8 @@ export const TANK_REACTIONS: Record<string, TankReaction> = {
   talk: R("talk", "Поговорили", "none", "bubble", ["💬", "🫧"], 1400, "#9ad2ff"),
   sing: R("sing", "Спели песню", "pulse", "note", ["🎵", "🎶"], 1900, "#c9a2ff"),
   wash: R("wash", "Промыли банку", "shake", "drop", ["🚿", "🫧"], 1600, "#7fd8ff"),
+  drain: R("drain", "Слили лишнее", "tilt", "drop", ["🫗", "💧"], 1700, "#7fd8ff"),
+  overfill: R("overfill", "Через край", "shake", "drop", ["🌊", "🫧", "💦"], 2200, "#7fd8ff"),
   play: R("play", "Поиграли", "jolt", "spark", ["🎲", "✨"], 1500, "#ffb347"),
   sleep: R("sleep", "Уложили спать", "none", "zzz", ["😴", "🌙"], 2200, "#8aa0d8"),
   wake: R("wake", "Разбудили", "jolt", "spark", ["☀️", "✨"], 1300, "#ffd166"),

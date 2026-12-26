@@ -20,6 +20,8 @@ import {
 } from "@/lib/sound";
 import { audioState, playCue, primeAudio } from "@/lib/sound-engine";
 import { useSoundSettings } from "@/lib/use-sound";
+import { DEFAULT_SPEECH, type SpeechSettings } from "@/lib/speech";
+import VoiceCard from "./VoiceCard";
 
 // ===========================================================================
 // SoundStudio — страница /sound: набор сигналов, громкость и проверка каждого
@@ -32,7 +34,18 @@ const PACK_LIST: Array<{ id: SoundPackChoice; label: string; hint: string }> = [
   ...Object.entries(SOUND_PACKS).map(([id, p]) => ({ id: id as SoundPackChoice, label: p.label, hint: p.hint })),
 ];
 
-export default function SoundStudio({ initial, overlayHref }: { initial: SoundSettings; overlayHref: string }) {
+export default function SoundStudio({
+  initial,
+  overlayHref,
+  speech,
+  replica,
+}: {
+  initial: SoundSettings;
+  overlayHref: string;
+  /** Синтез речи: настройки голоса питомца (см. lib/speech.ts). */
+  speech?: SpeechSettings;
+  replica?: string;
+}) {
   const { settings, update } = useSoundSettings(initial);
   const [lastCue, setLastCue] = useState<SoundCueId | null>(null);
   const [audioHint, setAudioHint] = useState<string | null>(null);
@@ -95,6 +108,7 @@ export default function SoundStudio({ initial, overlayHref }: { initial: SoundSe
 
   return (
     <div className="space-y-5">
+      <VoiceCard initial={speech ?? DEFAULT_SPEECH} replica={replica} />
       {/* ----------------------------- мастер-блок ----------------------------- */}
       <div className="grib-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">

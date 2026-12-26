@@ -16,6 +16,8 @@ const ACTIONS: Record<string, string> = {
   wake: "wake",
   soothe: "soothe",
   heal: "heal",
+  // Слить лишний чай из переполненной банки (объём — 3 литра).
+  drain: "drain",
 };
 
 export async function POST(req: Request) {

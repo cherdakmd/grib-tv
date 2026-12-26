@@ -4,6 +4,7 @@ import PixelTank from "./mushroom/PixelTank";
 import RealTank from "./mushroom/RealTank";
 import WatercolorTank from "./mushroom/WatercolorTank";
 import ToonTank from "./mushroom/ToonTank";
+import CosmeticLayer from "./CosmeticLayer";
 import type { TankProps } from "./mushroom/types";
 
 export type { TankProps };
@@ -42,10 +43,15 @@ export default function MushroomTank(props: TankProps) {
       <RealTank {...shared} />
     );
 
+  // Косметика коллекции (шляпки, наряды, стёкла) — отдельный слой поверх
+  // банки в той же системе координат, поэтому работает со всеми стилями.
+  const dead = Boolean((props as { dead?: boolean }).dead);
+
   // key на обёртке перезапускает анимацию появления при смене стадии роста.
   return (
-    <span key={stage} className="contents">
+    <span key={stage} className={cn("relative block w-full", dead && "saturate-[0.35]")}>
       {tank}
+      <CosmeticLayer look={props.look} className={cn(dead && "opacity-70")} />
     </span>
   );
 }

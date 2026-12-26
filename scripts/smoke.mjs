@@ -691,7 +691,8 @@ try {
   check(
     "своя раскладка доходит до пульта и OBS",
     readFileSync(join(root, "src", "lib", "use-sound.ts"), "utf8").includes("cueToPlay(") &&
-      overlayClientSrc.includes("bindings: soundDefaults.bindings"),
+      overlayClientSrc.includes("soundDefaults.bindings ?? {}") &&
+      overlayClientSrc.includes("bindings,"),
     "useSoundCues → cueToPlay, оверлей берёт привязки из настроек",
   );
 
@@ -748,6 +749,103 @@ try {
       simulatorSrc.includes('id: "points"') &&
       !simulatorSrc.includes("COMMAND_HINTS"),
     "parseChat и IRC-релей удалены, в пульте вкладка «Баллы канала»",
+  );
+
+  // --- 1.16.0: объём банки, коллекция, голос и редактор оверлея ---
+  const jarSrc = readFileSync(join(root, "src", "lib", "jar.ts"), "utf8");
+  const schemaSrc = readFileSync(join(root, "src", "db", "schema.ts"), "utf8");
+  const settingsSrc = serverSrc;
+  check(
+    "банка: 3 литра, перелив ×5 и испарение",
+    /JAR_CAPACITY_ML = 3000/.test(jarSrc) &&
+      /case "overflow":\s*\n\s*return 5;/.test(jarSrc) &&
+      /jarLossPerHour/.test(jarSrc) &&
+      /JAR_DRY_ML/.test(jarSrc) &&
+      gameSrc.includes("jarLossPerHour") &&
+      gameSrc.includes("spoilFactorFor") &&
+      gameSrc.includes("isDead"),
+    "jar.ts + тик движка (испарение, порча, смерть)",
+  );
+  check(
+    "банка: перелив и сушь видны в пульте и оверлее",
+    tankStageSrc.includes("jarStateOf") &&
+      tankStageSrc.includes("Перелив") &&
+      tankStageSrc.includes("засох") &&
+      overlayClientSrc.includes("jarStateOf"),
+    "плашки и шкала объёма",
+  );
+
+  const cosmeticsSrc = readFileSync(join(root, "src", "lib", "cosmetics.ts"), "utf8");
+  const wardrobeSrc = readFileSync(join(root, "src", "components", "Wardrobe.tsx"), "utf8");
+  const cosmeticIds = [...cosmeticsSrc.matchAll(/\{ id: "([a-z-]+)", category: "(hat|clothes|jarSkin|replica)"/g)].map((m) => m[1]);
+  const cosmeticCats = new Set([...cosmeticsSrc.matchAll(/category: "(hat|clothes|jarSkin|replica)"/g)].map((m) => m[1]));
+  check(
+    "коллекция: каталог без дублей и все четыре категории",
+    cosmeticIds.length >= 35 &&
+      new Set(cosmeticIds).size === cosmeticIds.length &&
+      ["hat", "clothes", "jarSkin", "replica"].every((c) => cosmeticCats.has(c)),
+    `${cosmeticIds.length} предметов, дублей ${cosmeticIds.length - new Set(cosmeticIds).size}`,
+  );
+  check(
+    "коллекция: сервер не даёт надеть закрытый предмет",
+    readFileSync(join(root, "src", "app", "api", "mushrooms", "[id]", "route.ts"), "utf8").includes("isUnlocked(item, progress)"),
+    "403 в PATCH /api/mushrooms/[id]",
+  );
+  check(
+    "коллекция: гардероб, косметический слой и сохранение в look",
+    existsSync(join(root, "src", "app", "(site)", "look", "page.tsx")) &&
+      wardrobeSrc.includes("isUnlocked") &&
+      wardrobeSrc.includes("collectionProgress") &&
+      existsSync(join(root, "src", "components", "CosmeticLayer.tsx")) &&
+      readFileSync(join(root, "src", "components", "MushroomTank.tsx"), "utf8").includes("CosmeticLayer") &&
+      gameSrc.includes("hat-none") &&
+      schemaSrc.includes('hat: text("hat")'),
+    "Wardrobe + CosmeticLayer + columns",
+  );
+
+  const speechSrc = readFileSync(join(root, "src", "lib", "speech.ts"), "utf8");
+  const useSpeechSrc = readFileSync(join(root, "src", "lib", "use-speech.ts"), "utf8");
+  check(
+    "голос: синтез речи без mp3, настройки и фразы событий",
+    speechSrc.includes("DEFAULT_SPEECH") &&
+      speechSrc.includes("normalizeSpeechSettings") &&
+      speechSrc.includes("speechForEvent") &&
+      speechSrc.includes("signaturePhrase") &&
+      useSpeechSrc.includes("speechSynthesis") &&
+      useSpeechSrc.includes("SpeechSynthesisUtterance") &&
+      settingsSrc.includes('speech: normalizeSpeechSettings') &&
+      readFileSync(join(root, "src", "components", "VoiceCard.tsx"), "utf8").includes("Голос гриба"),
+    "speech.ts + use-speech.ts + VoiceCard",
+  );
+
+  const overlaySrc = readFileSync(join(root, "src", "lib", "overlay.ts"), "utf8");
+  const overlayStudioSrc = readFileSync(join(root, "src", "components", "OverlayStudio.tsx"), "utf8");
+  check(
+    "редактор оверлея: независимые блоки, шрифты и цвета",
+    ["jar", "info", "stats", "goal", "alerts", "feed"].every((id) => overlaySrc.includes(`${id}: block(`)) &&
+      overlaySrc.includes("OVERLAY_FONTS") &&
+      overlaySrc.includes("blockTheme") &&
+      overlayStudioSrc.includes("BlockControls") &&
+      overlayStudioSrc.includes("PosPicker") &&
+      overlayClientSrc.includes("blockTheme(config"),
+    "6 блоков × (угол, размер, шрифт, акцент, панель)",
+  );
+  check(
+    "оверлей: сбор средств и донат-всплывашки настраиваются отдельно",
+    overlaySrc.includes('goalStyle: "bar" | "ring"') &&
+      overlaySrc.includes("alertKicker") &&
+      overlaySrc.includes("alertCue") &&
+      overlaySrc.includes("alertAnim") &&
+      overlayStudioSrc.includes("Звук всплывашки") &&
+      overlayClientSrc.includes("alertCue !== \"auto\""),
+    "цель (полоса/кольцо), свой заголовок и звук всплывашки",
+  );
+  check(
+    "облако и платные функции описаны честно",
+    existsSync(join(root, "docs", "CLOUD.md")) &&
+      readFileSync(join(root, "src", "lib", "plans.ts"), "utf8").includes("hasEntitlement") &&
+      !readFileSync(join(root, "src", "lib", "plans.ts"), "utf8").includes("stripe.com"),
+    "docs/CLOUD.md + plans.ts (оплата не подключена)",
   );
 
   // --- уведомления в Telegram ---

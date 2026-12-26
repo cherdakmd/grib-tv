@@ -20,6 +20,7 @@ const LINKS = [
   { href: "/goals", label: "Цели" },
   { href: "/stats", label: "Статистика" },
   { href: "/overlay-studio", label: "Оверлей" },
+  { href: "/look", label: "Гардероб" },
   { href: "/sound", label: "Звук" },
   { href: "/setup", label: "Мастер" },
   { href: "/integrations", label: "Интеграции" },

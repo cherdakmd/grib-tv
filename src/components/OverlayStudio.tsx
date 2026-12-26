@@ -1,35 +1,50 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Eye, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Check, Copy, Eye, LayoutTemplate, Loader2, MonitorPlay, RotateCcw, Save, Trash2, Type, Volume2, Wand2 } from "lucide-react";
 import { ART_STYLES, NEON_ACCENTS, PIXEL_PALETTES, cn } from "@/lib/game";
 import {
+  BLOCK_META,
   DEFAULT_OVERLAY,
+  OVERLAY_FONTS,
   OVERLAY_POSITIONS,
   STAT_METRICS,
+  blockTheme,
+  normalizeOverlayConfig,
   overlayQuery,
   type OverlayBackground,
+  type OverlayBlockId,
+  type OverlayBlockStyle,
   type OverlayConfig,
+  type OverlayFontId,
+  type OverlayPos,
   type StatMetricId,
 } from "@/lib/overlay";
+import { SOUND_CUES } from "@/lib/sound";
+
+// ===========================================================================
+// OverlayStudio — полноценный редактор оверлея для OBS (1.16.0).
+//
+// Слева — вкладки по блокам (банка, инфо-полоски, шкалы, сбор средств,
+// донат-всплывашки, лента), у каждого блока свой угол, размер, шрифт, акцент и
+// панель. Справа — живой предпросмотр настоящего виджета и готовая ссылка для
+// OBS. Всё, что видно в превью, будет видно и в эфире.
+// ===========================================================================
 
 type Preset = { id: string; name: string; config: OverlayConfig; query: string; updatedAt: string };
 
-const TOGGLES: Array<{ key: keyof OverlayConfig; label: string; hint: string }> = [
-  { key: "jar", label: "Банка с грибом", hint: "Сам питомец — основа виджета" },
-  { key: "name", label: "Имя", hint: "Подпись с именем" },
-  { key: "badge", label: "Стадия и чай", hint: "Плашка «Зрелый SCOBY · чёрный чай»" },
-  { key: "age", label: "Возраст", hint: "«12 дн · зрелость»" },
-  { key: "mood", label: "Настроение", hint: "Плашка настроения" },
-  { key: "ailments", label: "Болезни", hint: "Показывать чипы болезней" },
-  { key: "stats", label: "Шкалы", hint: "Показатели выбранных метрик" },
-  { key: "chat", label: "Лента событий", hint: "Последние донаты и награды за баллы" },
-  { key: "alerts", label: "Алерты донатов", hint: "Всплывашка при донате" },
-  { key: "goals", label: "Цель эфира", hint: "Полоса прогресса цели" },
-  { key: "speech", label: "Болтовня", hint: "Пузырь с репликой питомца" },
-  { key: "floaters", label: "Цифры эффектов", hint: "+5 НАСТР и подобное" },
-  { key: "shadow", label: "Тень панелей", hint: "Мягкая тень под плашками" },
-  { key: "sound", label: "Звук событий", hint: "Сигналы ухода, донатов и роста (нужно «Управление звуком через OBS»)" },
+type TabId = "jar" | "info" | "stats" | "goal" | "alerts" | "feed" | "style" | "sound" | "presets";
+
+const TABS: Array<{ id: TabId; label: string; emoji: string }> = [
+  { id: "jar", label: "Банка", emoji: "🫙" },
+  { id: "info", label: "Инфо-полоски", emoji: "🏷️" },
+  { id: "stats", label: "Шкалы", emoji: "📊" },
+  { id: "goal", label: "Сбор средств", emoji: "🎯" },
+  { id: "alerts", label: "Донаты", emoji: "💸" },
+  { id: "feed", label: "Лента", emoji: "📜" },
+  { id: "style", label: "Сцена", emoji: "🎨" },
+  { id: "sound", label: "Звук и голос", emoji: "🔊" },
+  { id: "presets", label: "Пресеты", emoji: "💾" },
 ];
 
 function Slider({
@@ -71,13 +86,152 @@ function Slider({
   );
 }
 
+function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!value)}
+      aria-pressed={value}
+      title={hint}
+      className={cn(
+        "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition",
+        value ? "border-tea-500 bg-tea-500/10 text-tea-950" : "border-tea-700/15 bg-white/60 text-tea-900/55 hover:border-tea-400",
+      )}
+    >
+      <span className="text-[0.78rem] font-extrabold">{label}</span>
+      <span className={cn("h-4 w-7 rounded-full p-0.5 transition", value ? "bg-tea-600" : "bg-tea-950/15")}>
+        <span className={cn("block h-3 w-3 rounded-full bg-white transition", value && "translate-x-3")} />
+      </span>
+    </button>
+  );
+}
+
+function PosPicker({ value, onChange }: { value: OverlayPos; onChange: (v: OverlayPos) => void }) {
+  return (
+    <div>
+      <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Угол сцены</span>
+      <div className="mt-1 grid w-[9.5rem] grid-cols-3 gap-1">
+        {OVERLAY_POSITIONS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => onChange(p.id)}
+            aria-pressed={value === p.id}
+            aria-label={p.label}
+            title={p.label}
+            className={cn(
+              "h-7 rounded-md border text-[0.6rem] font-black transition",
+              value === p.id ? "border-tea-600 bg-tea-600 text-cream-50" : "border-tea-700/20 bg-white/70 text-tea-800/50 hover:border-tea-400",
+            )}
+          >
+            {p.id.toUpperCase()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ColorOrGlobal({
+  label,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  fallback: string;
+  onChange: (v: string | null) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+        {label}
+        <button
+          type="button"
+          onClick={() => onChange(value === null ? fallback : null)}
+          className="text-[0.62rem] font-black uppercase tracking-wide text-tea-600 underline-offset-2 hover:underline"
+        >
+          {value === null ? "общий" : "свой"}
+        </button>
+      </span>
+      <input
+        type="color"
+        value={value ?? fallback}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={value === null}
+        className="mt-1 h-9 w-full cursor-pointer rounded-lg border border-tea-700/20 bg-white disabled:opacity-40"
+      />
+    </label>
+  );
+}
+
+/** Настройки одного блока: угол, размер, шрифт, цвета, панель. */
+function BlockControls({
+  config,
+  id,
+  onChange,
+}: {
+  config: OverlayConfig;
+  id: OverlayBlockId;
+  onChange: (patch: Partial<OverlayBlockStyle>) => void;
+}) {
+  const b = config.blocks[id];
+  return (
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <PosPicker value={b.pos} onChange={(pos) => onChange({ pos })} />
+      <div className="grid gap-2">
+        <Slider label="Ширина блока" value={b.width} min={120} max={900} suffix=" px" onChange={(width) => onChange({ width })} />
+        <Slider label="Размер блока" value={b.scale} min={40} max={240} suffix="%" onChange={(scale) => onChange({ scale })} />
+      </div>
+      <div>
+        <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Шрифт блока</span>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {(Object.keys(OVERLAY_FONTS) as OverlayFontId[]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => onChange({ font: f })}
+              aria-pressed={b.font === f}
+              title={OVERLAY_FONTS[f].hint}
+              style={{ fontFamily: OVERLAY_FONTS[f].css }}
+              className={cn(
+                "rounded-lg border px-2.5 py-1.5 text-[0.74rem] font-extrabold transition",
+                b.font === f ? "border-tea-600 bg-tea-600 text-cream-50" : "border-tea-700/20 bg-white/70 text-tea-800/70 hover:border-tea-400",
+              )}
+            >
+              {OVERLAY_FONTS[f].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Slider label="Размер шрифта" value={b.fontScale} min={60} max={220} suffix="%" onChange={(fontScale) => onChange({ fontScale })} />
+      <ColorOrGlobal label="Акцент блока" value={b.accent} fallback={config.accent} onChange={(accent) => onChange({ accent })} />
+      <ColorOrGlobal label="Текст блока" value={b.textColor} fallback={config.textColor} onChange={(textColor) => onChange({ textColor })} />
+      <div className="grid gap-2">
+        <Slider
+          label="Прозрачность панели"
+          value={b.panel ?? config.panel}
+          min={0}
+          max={100}
+          suffix="%"
+          onChange={(panel) => onChange({ panel })}
+        />
+        <Slider label="Радиус" value={b.radius ?? config.radius} min={0} max={64} suffix=" px" onChange={(radius) => onChange({ radius })} />
+      </div>
+    </div>
+  );
+}
+
 export default function OverlayStudio({ authed }: { authed: boolean }) {
-  const [config, setConfig] = useState<OverlayConfig>({ ...DEFAULT_OVERLAY });
+  const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
+  const [tab, setTab] = useState<TabId>("jar");
   const [presets, setPresets] = useState<Preset[]>([]);
   const [name, setName] = useState("Мой оверлей");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
 
   const query = useMemo(() => overlayQuery(config), [config]);
   const previewSrc = `/overlay${query ? `?${query}` : ""}`;
@@ -98,6 +252,9 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
   }, [load]);
 
   const set = <K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => setConfig((c) => ({ ...c, [key]: value }));
+
+  const patchBlock = (id: OverlayBlockId, patch: Partial<OverlayBlockStyle>) =>
+    setConfig((c) => ({ ...c, blocks: { ...c.blocks, [id]: { ...c.blocks[id], ...patch } } }));
 
   const toggleMetric = (id: StatMetricId) => {
     setConfig((c) => {
@@ -139,7 +296,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
   };
 
   const applyPreset = (p: Preset) => {
-    setConfig(p.config);
+    setConfig(normalizeOverlayConfig(p.config));
     setName(p.name);
     setNotice({ tone: "ok", text: `Загружен пресет «${p.name}»` });
   };
@@ -154,115 +311,323 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
     }
   };
 
+  // Быстрые раскладки: типовые сцены для новичков.
+  const LAYOUTS: Array<{ id: string; label: string; hint: string; apply: () => void }> = [
+    {
+      id: "corner",
+      label: "Уголок",
+      hint: "Банка в правом нижнем углу, инфо-полоски сверху справа",
+      apply: () =>
+        setConfig((c) => ({
+          ...c,
+          jar: true,
+          name: true,
+          badge: true,
+          jarGauge: true,
+          blocks: {
+            ...c.blocks,
+            jar: { ...c.blocks.jar, pos: "br", width: 300 },
+            info: { ...c.blocks.info, pos: "tr", width: 280 },
+            stats: { ...c.blocks.stats, pos: "br", width: 260 },
+            goal: { ...c.blocks.goal, pos: "tl", width: 380 },
+            alerts: { ...c.blocks.alerts, pos: "tc", width: 560 },
+            feed: { ...c.blocks.feed, pos: "bl", width: 360 },
+          },
+        })),
+    },
+    {
+      id: "full",
+      label: "Полный эфир",
+      hint: "Всё включено: банка, шкалы, цель, лента и донаты",
+      apply: () =>
+        setConfig((c) => ({
+          ...c,
+          jar: true,
+          name: true,
+          badge: true,
+          jarGauge: true,
+          stats: true,
+          goals: true,
+          chat: true,
+          alerts: true,
+          floaters: true,
+          blocks: {
+            ...c.blocks,
+            jar: { ...c.blocks.jar, pos: "bc", width: 300 },
+            info: { ...c.blocks.info, pos: "tc", width: 320 },
+            stats: { ...c.blocks.stats, pos: "br", width: 260 },
+            goal: { ...c.blocks.goal, pos: "tl", width: 400 },
+            alerts: { ...c.blocks.alerts, pos: "tc", width: 600 },
+            feed: { ...c.blocks.feed, pos: "bl", width: 400 },
+          },
+        })),
+    },
+    {
+      id: "clean",
+      label: "Только банка",
+      hint: "Чистая сцена: банка, имя и объём — ничего лишнего",
+      apply: () =>
+        setConfig((c) => ({
+          ...c,
+          jar: true,
+          name: true,
+          badge: false,
+          age: false,
+          mood: false,
+          ailments: false,
+          jarGauge: true,
+          stats: false,
+          goals: false,
+          chat: false,
+          alerts: false,
+          floaters: false,
+          speech: false,
+          blocks: { ...c.blocks, jar: { ...c.blocks.jar, pos: "br", width: 340 } },
+        })),
+    },
+  ];
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-      {/* -------------------------- CONTROLS -------------------------- */}
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.98fr)]">
+      {/* ---------------------------- РЕДАКТОР ---------------------------- */}
       <div className="flex flex-col gap-4">
-        <section className="grib-card p-5">
-          <h2 className="font-display text-lg font-black text-tea-950">Элементы</h2>
-          <p className="mt-1 text-[0.74rem] font-semibold text-tea-900/55">Каждый блок виджета можно убрать — в OBS останется только то, что нужно.</p>
-          <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-            {TOGGLES.map((t) => {
-              const active = Boolean(config[t.key]);
-              return (
+        <section className="grib-card p-4">
+          <div className="flex flex-wrap gap-1">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                aria-pressed={tab === t.id}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-[0.74rem] font-extrabold transition",
+                  tab === t.id ? "bg-tea-700 text-cream-50" : "bg-tea-950/[0.06] text-tea-800/70 hover:bg-tea-950/10",
+                )}
+              >
+                <span aria-hidden className="mr-1">{t.emoji}</span>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ------------------------------ БАНКА ------------------------------ */}
+        {tab === "jar" && (
+          <section className="grib-card p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-black text-tea-950">
+              <MonitorPlay size={17} className="text-tea-600" /> {BLOCK_META.jar.label}
+            </h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">{BLOCK_META.jar.hint}</p>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Показывать банку" value={config.jar} onChange={(v) => set("jar", v)} />
+              <Toggle label="Реакции на события" value={config.floaters} hint="Цифры «+5 НАСТР» над банкой" onChange={(v) => set("floaters", v)} />
+              <Toggle label="Пузырь с репликой" value={config.speech} hint="Гриб говорит — текстом" onChange={(v) => set("speech", v)} />
+            </div>
+            {config.speech && (
+              <div className="mt-2">
+                <Slider label="Новая реплика каждые" value={config.speechSeconds} min={5} max={180} suffix=" c" onChange={(v) => set("speechSeconds", v)} />
+              </div>
+            )}
+            <BlockControls config={config} id="jar" onChange={(patch) => patchBlock("jar", patch)} />
+          </section>
+        )}
+
+        {/* ------------------------------ ИНФО ------------------------------ */}
+        {tab === "info" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">{BLOCK_META.info.label}</h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">{BLOCK_META.info.hint}</p>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Имя гриба" value={config.name} onChange={(v) => set("name", v)} />
+              <Toggle label="Стадия и чай" value={config.badge} onChange={(v) => set("badge", v)} />
+              <Toggle label="Возраст" value={config.age} onChange={(v) => set("age", v)} />
+              <Toggle label="Настроение" value={config.mood} onChange={(v) => set("mood", v)} />
+              <Toggle label="Болезни" value={config.ailments} onChange={(v) => set("ailments", v)} />
+              <Toggle label="Объём банки (3 л)" value={config.jarGauge} hint="Полоска и подпись «2.4 л / 3 л»" onChange={(v) => set("jarGauge", v)} />
+            </div>
+            <BlockControls config={config} id="info" onChange={(patch) => patchBlock("info", patch)} />
+          </section>
+        )}
+
+        {/* ------------------------------ ШКАЛЫ ------------------------------ */}
+        {tab === "stats" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">{BLOCK_META.stats.label}</h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">{BLOCK_META.stats.hint}</p>
+            <div className="mt-3">
+              <Toggle label="Показывать шкалы" value={config.stats} onChange={(v) => set("stats", v)} />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {STAT_METRICS.map((m) => (
                 <button
-                  key={t.key}
+                  key={m.id}
                   type="button"
-                  onClick={() => set(t.key, !active as OverlayConfig[typeof t.key])}
-                  title={t.hint}
+                  onClick={() => toggleMetric(m.id)}
+                  aria-pressed={config.statsMetrics.includes(m.id)}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition",
-                    active ? "border-tea-500 bg-tea-500/10 text-tea-950" : "border-tea-700/15 bg-white/60 text-tea-900/55 hover:border-tea-400",
+                    "rounded-full px-2.5 py-1 text-[0.7rem] font-extrabold transition",
+                    config.statsMetrics.includes(m.id) ? "bg-tea-700 text-cream-50" : "bg-tea-950/[0.06] text-tea-800/60 hover:bg-tea-950/10",
                   )}
                 >
-                  <span className="text-[0.78rem] font-extrabold">{t.label}</span>
-                  <span className={cn("h-4 w-7 rounded-full p-0.5 transition", active ? "bg-tea-600" : "bg-tea-950/15")}>
-                    <span className={cn("block h-3 w-3 rounded-full bg-white transition", active && "translate-x-3")} />
-                  </span>
+                  {m.label}
                 </button>
-              );
-            })}
-          </div>
-          {config.stats && (
-            <div className="mt-3 rounded-xl border border-tea-700/15 bg-white/60 p-2.5">
-              <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">Метрики на шкалах</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {STAT_METRICS.map((m) => (
+              ))}
+            </div>
+            <BlockControls config={config} id="stats" onChange={(patch) => patchBlock("stats", patch)} />
+          </section>
+        )}
+
+        {/* --------------------------- СБОР СРЕДСТВ --------------------------- */}
+        {tab === "goal" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">{BLOCK_META.goal.label}</h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">
+              {BLOCK_META.goal.hint}. Сама цель (название, сумма, награда) настраивается на странице «Цели эфира».
+            </p>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Показывать сбор" value={config.goals} onChange={(v) => set("goals", v)} />
+              <Toggle label="Процент выполнения" value={config.goalShowPercent} onChange={(v) => set("goalShowPercent", v)} />
+              <Toggle label="Текст награды" value={config.goalShowReward} hint="Подпись «что будет, когда соберём»" onChange={(v) => set("goalShowReward", v)} />
+            </div>
+            <div className="mt-3">
+              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Вид</span>
+              <div className="mt-1 flex gap-1.5">
+                {[
+                  { id: "bar" as const, label: "Полоса" },
+                  { id: "ring" as const, label: "Кольцо" },
+                ].map((g) => (
                   <button
-                    key={m.id}
+                    key={g.id}
                     type="button"
-                    onClick={() => toggleMetric(m.id)}
+                    onClick={() => set("goalStyle", g.id)}
+                    aria-pressed={config.goalStyle === g.id}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-[0.7rem] font-extrabold transition",
-                      config.statsMetrics.includes(m.id) ? "bg-tea-700 text-cream-50" : "bg-tea-950/[0.06] text-tea-800/60 hover:bg-tea-950/10",
+                      "rounded-xl border px-3 py-1.5 text-[0.76rem] font-extrabold transition",
+                      config.goalStyle === g.id ? "border-tea-600 bg-tea-600 text-cream-50" : "border-tea-700/20 bg-white/70 text-tea-800/70 hover:border-tea-400",
                     )}
                   >
-                    {m.label}
+                    {g.label}
                   </button>
                 ))}
               </div>
             </div>
-          )}
-        </section>
+            <BlockControls config={config} id="goal" onChange={(patch) => patchBlock("goal", patch)} />
+          </section>
+        )}
 
-        <section className="grib-card p-5">
-          <h2 className="font-display text-lg font-black text-tea-950">Место и размер</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Угол</span>
-              <select
-                value={config.pos}
-                onChange={(e) => set("pos", e.target.value as OverlayConfig["pos"])}
-                className="field-input mt-1"
-              >
-                {OVERLAY_POSITIONS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Slider label="Масштаб" value={config.scale} min={40} max={260} suffix="%" onChange={(v) => set("scale", v)} />
-            <Slider label="Ширина банки" value={config.width} min={180} max={720} suffix=" px" onChange={(v) => set("width", v)} />
-            <Slider label="Строк ленты" value={config.chatLines} min={1} max={14} onChange={(v) => set("chatLines", v)} />
-            <Slider label="Алерт, сек" value={config.alertSeconds} min={2} max={20} onChange={(v) => set("alertSeconds", v)} />
-            <Slider label="Реплика, сек" value={config.speechSeconds} min={5} max={180} onChange={(v) => set("speechSeconds", v)} />
-          </div>
-        </section>
-
-        <section className="grib-card p-5">
-          <h2 className="font-display text-lg font-black text-tea-950">Стиль</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Акцент</span>
-              <input type="color" value={config.accent} onChange={(e) => set("accent", e.target.value)} className="mt-1 h-9 w-full cursor-pointer rounded-lg border border-tea-700/20 bg-white" />
-            </label>
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Текст</span>
-              <input type="color" value={config.textColor} onChange={(e) => set("textColor", e.target.value)} className="mt-1 h-9 w-full cursor-pointer rounded-lg border border-tea-700/20 bg-white" />
-            </label>
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Фон</span>
-              <select value={config.background} onChange={(e) => set("background", e.target.value as OverlayBackground)} className="field-input mt-1">
-                <option value="transparent">Прозрачный</option>
-                <option value="dark">Тёмный</option>
-                <option value="cream">Светлый</option>
-              </select>
-            </label>
-            <Slider label="Прозрачность панелей" value={config.panel} min={0} max={100} suffix="%" onChange={(v) => set("panel", v)} />
-            <Slider label="Радиус" value={config.radius} min={0} max={48} suffix=" px" onChange={(v) => set("radius", v)} />
-            <Slider label="Шрифт" value={config.fontScale} min={60} max={200} suffix="%" onChange={(v) => set("fontScale", v)} />
-          </div>
-
-          <div className="mt-4 border-t border-tea-700/10 pt-4">
-            <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Стиль графики в сцене</p>
-            <p className="mt-1 text-[0.7rem] font-semibold leading-relaxed text-tea-900/55">
-              «Как у гриба» — берёт оформление из студии SCOBY. Выберите другое — и эта сцена в OBS будет рисовать
-              гриба иначе, не меняя самого питомца. Настройки сохраняются в пресете.
+        {/* ----------------------------- ДОНАТЫ ----------------------------- */}
+        {tab === "alerts" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">{BLOCK_META.alerts.label}</h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">
+              {BLOCK_META.alerts.hint}. Звук можно задать отдельно: он заменит сигналы донатов только во всплывашке.
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {[{ id: "auto", label: "Как у гриба", icon: "↺" }, ...Object.entries(ART_STYLES).map(([id, art]) => ({ id, label: art.label, icon: art.icon }))].map(
-                (opt) => {
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Показывать всплывашку" value={config.alerts} onChange={(v) => set("alerts", v)} />
+              <button
+                type="button"
+                onClick={() => {
+                  set("demo", config.demo === "alert" ? "" : "alert");
+                  setPreviewKey((k) => k + 1);
+                }}
+                className="rounded-xl border border-tea-700/20 bg-white px-3 py-2 text-[0.78rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                {config.demo === "alert" ? "Убрать демо-донат" : "Показать демо-донат в превью"}
+              </button>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Свой заголовок</span>
+                <input
+                  value={config.alertKicker}
+                  onChange={(e) => set("alertKicker", e.target.value.slice(0, 48))}
+                  placeholder="напр. «Донат в банку»"
+                  className="field-input mt-1"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Звук всплывашки</span>
+                <select value={config.alertCue} onChange={(e) => set("alertCue", e.target.value)} className="field-input mt-1">
+                  <option value="auto">Как в настройках звука</option>
+                  <option value="off">Без звука</option>
+                  {SOUND_CUES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Стиль карточки</span>
+                <select value={config.alertStyle} onChange={(e) => set("alertStyle", e.target.value as OverlayConfig["alertStyle"])} className="field-input mt-1">
+                  <option value="auto">По сумме доната</option>
+                  <option value="gradient">Градиент</option>
+                  <option value="flat">Плоская с рамкой</option>
+                  <option value="neon">Неон</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Появление</span>
+                <select value={config.alertAnim} onChange={(e) => set("alertAnim", e.target.value as OverlayConfig["alertAnim"])} className="field-input mt-1">
+                  <option value="drop">Сверху</option>
+                  <option value="pop">Вспышка</option>
+                  <option value="slide">Сбоку</option>
+                </select>
+              </label>
+            </div>
+            <div className="mt-3">
+              <Slider label="Держать на экране" value={config.alertSeconds} min={2} max={30} suffix=" c" onChange={(v) => set("alertSeconds", v)} />
+            </div>
+            <BlockControls config={config} id="alerts" onChange={(patch) => patchBlock("alerts", patch)} />
+          </section>
+        )}
+
+        {/* ------------------------------ ЛЕНТА ------------------------------ */}
+        {tab === "feed" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">{BLOCK_META.feed.label}</h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">{BLOCK_META.feed.hint}</p>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Показывать ленту" value={config.chat} onChange={(v) => set("chat", v)} />
+              <Toggle label="Компактные строки" value={config.feedCompact} onChange={(v) => set("feedCompact", v)} />
+            </div>
+            <div className="mt-3">
+              <Slider label="Строк в ленте" value={config.chatLines} min={1} max={20} onChange={(v) => set("chatLines", v)} />
+            </div>
+            <BlockControls config={config} id="feed" onChange={(patch) => patchBlock("feed", patch)} />
+          </section>
+        )}
+
+        {/* ------------------------------ СЦЕНА ------------------------------ */}
+        {tab === "style" && (
+          <section className="grib-card p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-black text-tea-950">
+              <Wand2 size={17} className="text-tea-600" /> Сцена и общий стиль
+            </h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Фон</span>
+                <select value={config.background} onChange={(e) => set("background", e.target.value as OverlayBackground)} className="field-input mt-1">
+                  <option value="transparent">Прозрачный</option>
+                  <option value="dark">Тёмный</option>
+                  <option value="cream">Светлый</option>
+                </select>
+              </label>
+              <ColorOrGlobal label="Акцент (общий)" value={config.accent} fallback={config.accent} onChange={(v) => set("accent", v ?? DEFAULT_OVERLAY.accent)} />
+              <ColorOrGlobal label="Текст (общий)" value={config.textColor} fallback={config.textColor} onChange={(v) => set("textColor", v ?? DEFAULT_OVERLAY.textColor)} />
+              <Slider label="Прозрачность панелей" value={config.panel} min={0} max={100} suffix="%" onChange={(v) => set("panel", v)} />
+              <Slider label="Радиус панелей" value={config.radius} min={0} max={48} suffix=" px" onChange={(v) => set("radius", v)} />
+              <Slider label="Общий масштаб" value={config.scale} min={40} max={260} suffix="%" onChange={(v) => set("scale", v)} />
+              <Toggle label="Тень панелей" value={config.shadow} onChange={(v) => set("shadow", v)} />
+            </div>
+
+            <div className="mt-4 border-t border-tea-700/10 pt-4">
+              <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Стиль графики в сцене</p>
+              <p className="mt-1 text-[0.7rem] font-semibold leading-relaxed text-tea-900/55">
+                «Как у гриба» берёт оформление из студии SCOBY. Другое — сцена в OBS рисует гриба иначе, не меняя питомца.
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {[{ id: "auto", label: "Как у гриба", icon: "↺" }, ...Object.entries(ART_STYLES).map(([id, art]) => ({ id, label: art.label, icon: art.icon }))].map((opt) => {
                   const active = config.art === opt.id;
                   return (
                     <button
@@ -280,53 +645,45 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                       {opt.label}
                     </button>
                   );
-                },
-              )}
-            </div>
+                })}
+              </div>
 
-            {config.art === "neon" && (
-              <div className="mt-2">
-                <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Цвет неона</p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(NEON_ACCENTS).map(([id, a]) => ({ id, label: a.label, tube: a.tube, sign: a.sign }))].map((opt) => {
-                    const active = config.neonAccent === opt.id;
-                    return (
+              {config.art === "neon" && (
+                <div className="mt-2">
+                  <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Цвет неона</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(NEON_ACCENTS).map(([id, a]) => ({ id, label: a.label, tube: a.tube, sign: a.sign }))].map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => set("neonAccent", opt.id)}
-                        aria-pressed={active}
+                        aria-pressed={config.neonAccent === opt.id}
                         className={
-                          active
+                          config.neonAccent === opt.id
                             ? "inline-flex items-center gap-1.5 rounded-full border border-tea-500/60 bg-tea-500/10 px-2 py-1 text-[0.7rem] font-extrabold text-tea-900"
                             : "inline-flex items-center gap-1.5 rounded-full border border-tea-700/12 bg-cream-50 px-2 py-1 text-[0.7rem] font-extrabold text-tea-800 hover:border-tea-400/50"
                         }
                       >
-                        {"tube" in opt && opt.tube && (
-                          <span className="h-3 w-3 rounded-full" style={{ background: `linear-gradient(135deg, ${opt.tube}, ${opt.sign})` }} />
-                        )}
+                        {"tube" in opt && opt.tube && <span className="h-3 w-3 rounded-full" style={{ background: `linear-gradient(135deg, ${opt.tube}, ${opt.sign})` }} />}
                         {opt.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {config.art === "pixel" && (
-              <div className="mt-2">
-                <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Палитра</p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(PIXEL_PALETTES).map(([id, p]) => ({ id, label: p.label, ink: p.ink, tea: p.tea, glass: p.glass }))].map((opt) => {
-                    const active = config.pixelPalette === opt.id;
-                    return (
+              {config.art === "pixel" && (
+                <div className="mt-2">
+                  <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Палитра</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(PIXEL_PALETTES).map(([id, p]) => ({ id, label: p.label, ink: p.ink, tea: p.tea, glass: p.glass }))].map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => set("pixelPalette", opt.id)}
-                        aria-pressed={active}
+                        aria-pressed={config.pixelPalette === opt.id}
                         className={
-                          active
+                          config.pixelPalette === opt.id
                             ? "inline-flex items-center gap-1.5 rounded-full border border-tea-500/60 bg-tea-500/10 px-2 py-1 text-[0.7rem] font-extrabold text-tea-900"
                             : "inline-flex items-center gap-1.5 rounded-full border border-tea-700/12 bg-cream-50 px-2 py-1 text-[0.7rem] font-extrabold text-tea-800 hover:border-tea-400/50"
                         }
@@ -340,57 +697,138 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                         )}
                         {opt.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        </section>
+              )}
+            </div>
 
-        <section className="grib-card p-5">
-          <h2 className="font-display text-lg font-black text-tea-950">Пресеты</h2>
-          <p className="mt-1 text-[0.74rem] font-semibold text-tea-900/55">
-            Сохранённый пресет открывается короткой ссылкой <span className="font-mono">/overlay?preset=…</span> — удобно вставить в OBS и не терять настройки.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="field-input min-w-[10rem] flex-1" aria-label="Название пресета" />
+            <div className="mt-4 border-t border-tea-700/10 pt-4">
+              <p className="flex items-center gap-1.5 text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+                <LayoutTemplate size={13} /> Готовые раскладки
+              </p>
+              <div className="mt-1.5 grid gap-1.5 sm:grid-cols-3">
+                {LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={l.apply}
+                    title={l.hint}
+                    className="rounded-xl border border-tea-700/15 bg-white/70 px-2.5 py-2 text-left text-[0.76rem] font-extrabold text-tea-900 transition hover:border-tea-400"
+                  >
+                    {l.label}
+                    <span className="mt-0.5 block text-[0.66rem] font-semibold leading-snug text-tea-900/50">{l.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* --------------------------- ЗВУК И ГОЛОС --------------------------- */}
+        {tab === "sound" && (
+          <section className="grib-card p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-black text-tea-950">
+              <Volume2 size={17} className="text-tea-600" /> Звук и голос в OBS
+            </h2>
+            <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">
+              В OBS звук и голос включаются отдельно от пульта. Сигналы и раскладка берутся из студии звука, если здесь
+              не переопределены.
+            </p>
+            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <Toggle label="Звук событий" value={config.sound} hint="Нужна галочка «Управление звуком через OBS» в свойствах источника" onChange={(v) => set("sound", v)} />
+              <Toggle label="Голос гриба" value={config.voice} hint="Синтез речи браузером — тот же, что в пульте" onChange={(v) => set("voice", v)} />
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Slider label="Громкость звука (0 — из настроек)" value={config.soundVolume} min={0} max={100} suffix="%" onChange={(v) => set("soundVolume", v)} />
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Тембр</span>
+                <select value={config.soundPack} onChange={(e) => set("soundPack", e.target.value)} className="field-input mt-1">
+                  <option value="auto">Как в настройках</option>
+                  {Object.entries({ real: "Склянка", toon: "Мультяшный", pixel: "8-бит", neon: "Синт", watercolor: "Акварель" }).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Slider label="Громкость голоса (0 — из настроек)" value={config.voiceVolume} min={0} max={100} suffix="%" onChange={(v) => set("voiceVolume", v)} />
+              <Slider label="Темп голоса" value={Math.round(config.voiceRate * 100)} min={60} max={160} suffix="%" onChange={(v) => set("voiceRate", v / 100)} />
+              <Slider label="Высота голоса" value={Math.round(config.voicePitch * 100)} min={40} max={180} suffix="%" onChange={(v) => set("voicePitch", v / 100)} />
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос</span>
+                <input
+                  value={config.voiceName}
+                  onChange={(e) => set("voiceName", e.target.value)}
+                  placeholder="пусто — автоматически (русский)"
+                  className="field-input mt-1"
+                />
+              </label>
+            </div>
+            <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-tea-950/[0.04] px-3 py-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/60">
+              <Type size={13} className="mt-0.5 shrink-0" />
+              Имена голосов зависят от системы: список доступных есть на странице «Студия звука» → «Голос гриба».
+            </p>
+          </section>
+        )}
+
+        {/* ------------------------------ ПРЕСЕТЫ ------------------------------ */}
+        {tab === "presets" && (
+          <section className="grib-card p-5">
+            <h2 className="font-display text-lg font-black text-tea-950">Пресеты</h2>
+            <p className="mt-1 text-[0.74rem] font-semibold text-tea-900/55">
+              Сохранённый пресет открывается короткой ссылкой <span className="font-mono">/overlay?preset=…</span> — удобно
+              держать разные сцены для разных рубрик эфира.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="field-input min-w-[10rem] flex-1" aria-label="Название пресета" />
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={busy !== null || !authed}
+                className="inline-flex items-center gap-2 rounded-xl bg-tea-950 px-4 py-2.5 text-[0.78rem] font-extrabold text-cream-50 transition hover:bg-tea-800 disabled:opacity-50"
+              >
+                {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                Сохранить
+              </button>
+            </div>
+            {!authed && <p className="mt-2 text-[0.72rem] font-bold text-[#8a6208]">Войдите, чтобы сохранять пресеты.</p>}
+            {presets.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-1.5">
+                {presets.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                    <button type="button" onClick={() => applyPreset(p)} className="min-w-0 flex-1 truncate text-left text-[0.78rem] font-extrabold text-tea-950 hover:text-tea-600">
+                      {p.name}
+                    </button>
+                    <span className="shrink-0 text-[0.66rem] font-semibold text-tea-900/40">{new Date(p.updatedAt).toLocaleDateString("ru-RU")}</span>
+                    <button
+                      type="button"
+                      onClick={() => void remove(p.id)}
+                      disabled={busy !== null}
+                      className="shrink-0 rounded-lg p-1 text-berry/70 transition hover:bg-berry/10 hover:text-berry disabled:opacity-50"
+                      aria-label={`Удалить пресет ${p.name}`}
+                    >
+                      {busy === `del:${p.id}` ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <button
               type="button"
-              onClick={() => void save()}
-              disabled={busy !== null || !authed}
-              className="inline-flex items-center gap-2 rounded-xl bg-tea-950 px-4 py-2.5 text-[0.78rem] font-extrabold text-cream-50 transition hover:bg-tea-800 disabled:opacity-50"
+              onClick={() => {
+                setConfig(normalizeOverlayConfig(DEFAULT_OVERLAY));
+                setNotice({ tone: "ok", text: "Настройки сброшены к стандартным." });
+              }}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.72rem] font-extrabold text-tea-800 transition hover:border-tea-400"
             >
-              {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              Сохранить
+              <RotateCcw size={13} /> Сбросить всё
             </button>
-          </div>
-          {!authed && <p className="mt-2 text-[0.72rem] font-bold text-[#8a6208]">Войдите, чтобы сохранять пресеты.</p>}
-          {presets.length > 0 && (
-            <ul className="mt-3 flex flex-col gap-1.5">
-              {presets.map((p) => (
-                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
-                  <button type="button" onClick={() => applyPreset(p)} className="min-w-0 flex-1 truncate text-left text-[0.78rem] font-extrabold text-tea-950 hover:text-tea-600">
-                    {p.name}
-                  </button>
-                  <span className="shrink-0 text-[0.66rem] font-semibold text-tea-900/40">{new Date(p.updatedAt).toLocaleDateString("ru-RU")}</span>
-                  <button
-                    type="button"
-                    onClick={() => void remove(p.id)}
-                    disabled={busy !== null}
-                    className="shrink-0 rounded-lg p-1 text-berry/70 transition hover:bg-berry/10 hover:text-berry disabled:opacity-50"
-                    aria-label={`Удалить пресет ${p.name}`}
-                  >
-                    {busy === `del:${p.id}` ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          </section>
+        )}
       </div>
 
-      {/* --------------------------- PREVIEW --------------------------- */}
+      {/* --------------------------- ПРЕДПРОСМОТР --------------------------- */}
       <div className="flex flex-col gap-3">
         {notice && (
           <div
@@ -403,35 +841,32 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           </div>
         )}
 
-        <div className="grib-card overflow-hidden">
+        <div className="grib-card overflow-hidden xl:sticky xl:top-24">
           <div className="flex flex-wrap items-center gap-2 border-b border-tea-700/10 bg-cream-100/70 px-4 py-2.5">
             <Eye size={15} className="text-tea-600" />
             <p className="text-[0.72rem] font-black uppercase tracking-wider text-tea-800/60">Живой предпросмотр</p>
             <button
               type="button"
-              onClick={() => void copy()}
+              onClick={() => setPreviewKey((k) => k + 1)}
               className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+            >
+              <RotateCcw size={13} /> Перезапустить
+            </button>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
             >
               {copied ? <Check size={13} className="text-leaf" /> : <Copy size={13} />}
               {copied ? "Скопировано" : "Скопировать ссылку"}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConfig({ ...DEFAULT_OVERLAY });
-                setNotice({ tone: "ok", text: "Настройки сброшены к стандартным." });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
-            >
-              <RotateCcw size={13} /> Сбросить
-            </button>
           </div>
           <div className="relative bg-[radial-gradient(circle_at_30%_20%,#3a2410,#140a04)]">
             <iframe
-              key={previewSrc}
+              key={`${previewSrc}#${previewKey}`}
               src={previewSrc}
               title="Предпросмотр оверлея"
-              className="h-[520px] w-full border-0"
+              className="h-[560px] w-full border-0"
             />
           </div>
           <div className="border-t border-tea-700/10 bg-cream-100/50 px-3 py-2">
@@ -445,8 +880,14 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             <li>1. В OBS: «Источники» → «+» → «Браузер».</li>
             <li>2. Ширина 1920, высота 1080, ссылка — из поля выше.</li>
             <li>3. Поставьте галочку «Прозрачный фон» (если фон оставлен прозрачным) и обновите источник.</li>
-            <li>4. Настройки применяются сразу: меняете ползунок — OBS подхватывает после «Обновить» (или через 30 секунд сам).</li>
+            <li>4. Для звука — галочка «Управление звуком через OBS» в свойствах источника.</li>
+            <li>5. Меняете ползунок — OBS подхватывает после «Обновить» (или через 30 секунд сам).</li>
           </ol>
+          <p className="mt-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/50">
+            Блоки расставлены независимо: «{BLOCK_META.jar.label}» — {blockTheme(config, "jar").pos.toUpperCase()}, «
+            {BLOCK_META.goal.label}» — {blockTheme(config, "goal").pos.toUpperCase()}. Каждый можно переставить в свой угол
+            и дать ему свой шрифт.
+          </p>
         </div>
       </div>
     </div>

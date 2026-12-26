@@ -115,6 +115,8 @@ const CUE_BY_CODE: Record<string, SoundCueId> = {
   pet: "pet",
   soothe: "soothe",
   wash: "wash",
+  drain: "wash",
+  overfill: "bigDonate",
   sleep: "sleep",
   wake: "wake",
   play: "play",

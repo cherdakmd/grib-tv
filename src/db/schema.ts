@@ -22,6 +22,9 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     displayName: text("display_name").notNull().default(""),
     role: text("role").notNull().default("streamer"), // streamer | viewer
+    // Тариф аккаунта. Платные функции включаются только при наличии подписки
+    // (см. lib/plans.ts) — сама механика игры от тарифа не зависит.
+    plan: text("plan").notNull().default("free"), // free | pro
     twitchChannel: text("twitch_channel"),
     twitchConnected: boolean("twitch_connected").notNull().default(false),
     daConnected: boolean("da_connected").notNull().default(false),
@@ -71,6 +74,8 @@ export const mushrooms = pgTable("mushrooms", {
   mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette
   isActive: boolean("is_active").notNull().default(false), // the one rendered on the live simulator
   isPublic: boolean("is_public").notNull().default(true),
+  // Гриб засох насмерть: рост, забота и награды его не будят, пока его не отпоят.
+  diedAt: timestamp("died_at", { withTimezone: true }),
   // Look & feel — rendered by <MushroomTank /> and edited in the studio.
   tagline: text("tagline").notNull().default(""), // short motto printed on the jar label
   jarShape: text("jar_shape").notNull().default("classic"), // classic | tall | round | flask | pot
@@ -78,6 +83,11 @@ export const mushrooms = pgTable("mushrooms", {
   eyeStyle: text("eye_style").notNull().default("dot"), // dot | sparkle | heart | sleepy | star
   accessory: text("accessory").notNull().default("none"), // none | glasses | bow | hat | flower | cap
   pattern: text("pattern").notNull().default("plain"), // plain | spots | stripes | rings | stars
+  // Коллекция (1.16.0): шляпка на крышке, наряд, стекло и любимая реплика.
+  hat: text("hat").notNull().default("hat-none"),
+  clothes: text("clothes").notNull().default("clothes-none"),
+  jarSkin: text("jar_skin").notNull().default("jar-none"),
+  replica: text("replica").notNull().default("replica-classic"),
   fizz: integer("fizz").notNull().default(5), // 1..10 — bubble intensity
   art: text("art").notNull().default("real"), // real | toon | pixel | neon | watercolor — стиль отрисовки сцены
   neonAccent: text("neon_accent").notNull().default("cyan"), // cyan | magenta | lime | gold | blood
@@ -235,6 +245,8 @@ export const appSettings = pgTable("app_settings", {
   // Звук: набор (тембр), громкость и включённые группы событий одним JSON.
   sound: jsonb("sound").$type<Record<string, unknown>>().notNull().default({}),
   channelRewardsEnabled: boolean("channel_rewards_enabled").notNull().default(false),
+  /** Синтез речи: голос, темп, высота и громкость (см. lib/speech.ts). */
+  speech: jsonb("speech").$type<Record<string, unknown>>().notNull().default({}),
   channelRewardsLastSyncAt: timestamp("channel_rewards_last_sync_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

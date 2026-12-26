@@ -18,6 +18,8 @@ import { refreshGoals } from "./goals";
 import { memoryOf, rememberActor } from "./memory";
 import { notifyTelegram } from "./telegram";
 import { normalizeSoundSettings } from "./sound";
+import { normalizeSpeechSettings } from "./speech";
+import { jarStateOf } from "./jar";
 import {
   AILMENT_META,
   CARE_CODES,
@@ -34,6 +36,7 @@ import {
   petVitalsOf,
   reactionFor,
   isSpore,
+  isDead,
   stageMeta,
   isLiveNow,
   withGrowthPoint,
@@ -115,6 +118,9 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     satiety: vitals.satiety,
     ailments: vitals.ailments,
     mutation: m.mutation,
+    dead: isDead(m),
+    diedAt: m.diedAt ? m.diedAt.toISOString() : null,
+    jar: jarStateOf(m),
     isActive: m.isActive,
     isPublic: m.isPublic,
     tagline: m.tagline ?? "",
@@ -123,6 +129,10 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     eyeStyle: m.eyeStyle ?? "dot",
     accessory: m.accessory ?? "none",
     pattern: m.pattern ?? "plain",
+    hat: m.hat ?? "hat-none",
+    clothes: m.clothes ?? "clothes-none",
+    jarSkin: m.jarSkin ?? "jar-none",
+    replica: m.replica ?? "replica-classic",
     fizz: m.fizz ?? 5,
     art: m.art ?? "real",
     neonAccent: m.neonAccent ?? "cyan",
@@ -189,6 +199,7 @@ export function toSettingsDTO(s: AppSettingsRow): SettingsDTO {
     setupDone: Boolean(s.setupCompletedAt),
     setupOverlayDone: Boolean(s.setupOverlayDone),
     sound: normalizeSoundSettings((s as { sound?: unknown }).sound),
+    speech: normalizeSpeechSettings((s as { speech?: unknown }).speech),
   };
 }
 
@@ -217,6 +228,7 @@ export async function getSettingsRow(): Promise<AppSettingsRow> {
     channelRewardsEnabled: false,
     channelRewardsLastSyncAt: null,
     sound: {},
+    speech: {},
     updatedAt: new Date(),
   };
 }

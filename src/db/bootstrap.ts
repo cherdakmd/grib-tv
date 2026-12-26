@@ -247,6 +247,13 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatch_at" timestamp with time zone;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatched_at" timestamp with time zone;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "ailment" text DEFAULT '' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hat" text DEFAULT 'hat-none' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "clothes" text DEFAULT 'clothes-none' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "jar_skin" text DEFAULT 'jar-none' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "replica" text DEFAULT 'replica-classic' NOT NULL;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "died_at" timestamp with time zone;`,
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "plan" text DEFAULT 'free' NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "speech" jsonb DEFAULT '{}'::jsonb NOT NULL;`,
   // Старые грибы уже вылупились — иначе они бы разом превратились в споры.
   `UPDATE "mushrooms" SET "hatched_at" = "created_at" WHERE "hatched_at" IS NULL AND "hatch_at" IS NULL AND "stage" <> 'spore';`,
 ];

@@ -1,3 +1,4 @@
+import { JAR_CAPACITY_ML } from "@/lib/jar";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { mushrooms } from "@/db/schema";
@@ -33,6 +34,10 @@ export async function POST(req: Request) {
     eyeStyle: str(body.eyeStyle),
     accessory: str(body.accessory),
     pattern: str(body.pattern),
+    hat: str(body.hat),
+    clothes: str(body.clothes),
+    jarSkin: str(body.jarSkin),
+    replica: str(body.replica),
     fizz: Number(body.fizz ?? 5),
     neonAccent: str(body.neonAccent, "cyan"),
     neonScan: body.neonScan === undefined ? true : Boolean(body.neonScan),
@@ -48,7 +53,7 @@ export async function POST(req: Request) {
       name: name.slice(0, 60),
       teaType: TEA_TYPES[teaType] ? teaType : "black",
       liquidColor: /^#[0-9a-fA-F]{6}$/.test(liquidColor) ? liquidColor : (TEA_TYPES[teaType]?.liquid ?? "#c07a2c"),
-      volumeMl: intClamp(body.volumeMl, 100, 5000, 1200),
+      volumeMl: intClamp(body.volumeMl, 200, JAR_CAPACITY_ML, 1200),
       sugarGrams: intClamp(body.sugarGrams, 0, 500, 90),
       ageDays: 0,
       health: intClamp(body.health, 0, 100, 82),
@@ -66,6 +71,10 @@ export async function POST(req: Request) {
       eyeStyle: look.eyeStyle,
       accessory: look.accessory,
       pattern: look.pattern,
+      hat: look.hat,
+      clothes: look.clothes,
+      jarSkin: look.jarSkin,
+      replica: look.replica,
       fizz: look.fizz,
       art: look.art,
       neonAccent: look.neonAccent,

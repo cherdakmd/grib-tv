@@ -4,6 +4,7 @@ import { appSettings, users } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { apiError, getSettingsRow, intClamp, json, readBody, str, toSettingsDTO } from "@/lib/server";
 import { normalizeSoundSettings } from "@/lib/sound";
+import { normalizeSpeechSettings } from "@/lib/speech";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,10 @@ export async function PATCH(req: Request) {
   if (body.sound !== undefined) {
     // Настройки звука приходят целиком: тембр, громкость и группы событий.
     patch.sound = normalizeSoundSettings(body.sound) as never;
+  }
+  if (body.speech !== undefined) {
+    // Голос гриба: тембр, темп и громкость — общие для пульта и OBS.
+    patch.speech = normalizeSpeechSettings(body.speech) as never;
   }
   if (body.daWebhookSecret !== undefined) {
     const secret = str(body.daWebhookSecret);

@@ -1,11 +1,14 @@
+import { JAR_CAPACITY_ML } from "@/lib/jar";
+import { cosmeticById, isUnlocked, unlockText } from "@/lib/cosmetics";
+import { planOf } from "@/lib/plans";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { effects, mushrooms } from "@/db/schema";
+import { effects, mushrooms, users } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { listGoals } from "@/lib/goals";
 import { ensureDonationPoller } from "@/lib/donation-poller";
 import { ensureRewardPoller } from "@/lib/reward-poller";
-import { normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
+import { ageDays, normalizeLook, stageForGrowth, TEA_TYPES } from "@/lib/game";
 import { ensureSeed } from "@/lib/seed";
 import {
   donationStats,
@@ -73,6 +76,25 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const body = await readBody(req);
   const patch: Partial<typeof mushrooms.$inferInsert> = { updatedAt: new Date() };
 
+  // Коллекция: надеть можно только открытый предмет — прогресс питомца и тариф
+  // проверяются здесь, а не только в интерфейсе гардероба.
+  const owner = await db.query.users.findFirst({ where: eq(users.id, session.id) });
+  const progress = {
+    growth: existing.growth,
+    stage: existing.stage,
+    mutation: existing.mutation,
+    ageDays: ageDays(existing.createdAt),
+    plan: planOf(owner?.plan).id,
+  };
+  for (const key of ["hat", "clothes", "jarSkin", "replica"] as const) {
+    if (body[key] === undefined) continue;
+    const item = cosmeticById(str(body[key]));
+    if (!item) return apiError(400, `Неизвестный предмет коллекции: «${str(body[key])}».`);
+    if (!isUnlocked(item, progress)) {
+      return apiError(403, `«${item.label}» ещё закрыт: ${unlockText(item.unlock)}.`);
+    }
+  }
+
   if (body.name !== undefined) {
     const name = str(body.name).trim();
     if (name.length < 2) return apiError(400, "Имя должно быть не короче 2 символов.");
@@ -86,7 +108,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const color = str(body.liquidColor);
     if (/^#[0-9a-fA-F]{6}$/.test(color)) patch.liquidColor = color;
   }
-  if (body.volumeMl !== undefined) patch.volumeMl = intClamp(body.volumeMl, 100, 5000, existing.volumeMl);
+  if (body.volumeMl !== undefined) patch.volumeMl = intClamp(body.volumeMl, 200, JAR_CAPACITY_ML, existing.volumeMl);
   if (body.sugarGrams !== undefined) patch.sugarGrams = intClamp(body.sugarGrams, 0, 500, existing.sugarGrams);
   if (body.ageDays !== undefined) patch.ageDays = intClamp(body.ageDays, 0, 3650, existing.ageDays);
   if (body.health !== undefined) patch.health = intClamp(body.health, 0, 100, existing.health);
@@ -108,7 +130,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     body.fizz !== undefined ||
     body.neonAccent !== undefined ||
     body.neonScan !== undefined ||
-    body.pixelPalette !== undefined
+    body.pixelPalette !== undefined ||
+    body.hat !== undefined ||
+    body.clothes !== undefined ||
+    body.jarSkin !== undefined ||
+    body.replica !== undefined
   ) {
     const look = normalizeLook({
       tagline: body.tagline === undefined ? existing.tagline : str(body.tagline),
@@ -122,6 +148,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       neonAccent: body.neonAccent === undefined ? existing.neonAccent : str(body.neonAccent),
       neonScan: body.neonScan === undefined ? existing.neonScan : Boolean(body.neonScan),
       pixelPalette: body.pixelPalette === undefined ? existing.pixelPalette : str(body.pixelPalette),
+      hat: body.hat === undefined ? existing.hat : str(body.hat),
+      clothes: body.clothes === undefined ? existing.clothes : str(body.clothes),
+      jarSkin: body.jarSkin === undefined ? existing.jarSkin : str(body.jarSkin),
+      replica: body.replica === undefined ? existing.replica : str(body.replica),
     });
     patch.tagline = look.tagline;
     patch.art = look.art;
@@ -134,6 +164,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     patch.neonAccent = look.neonAccent;
     patch.neonScan = look.neonScan;
     patch.pixelPalette = look.pixelPalette;
+    patch.hat = look.hat;
+    patch.clothes = look.clothes;
+    patch.jarSkin = look.jarSkin;
+    patch.replica = look.replica;
   }
   if (body.notes !== undefined) patch.notes = body.notes === null ? null : str(body.notes).slice(0, 500);
   if (body.isActive !== undefined) {

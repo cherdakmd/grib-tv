@@ -1,6 +1,7 @@
 import { Candy, CupSoda, Dna, Eye, Heart, Sparkles } from "lucide-react";
 import { cn, formatNumber, MOOD_META, stageMeta, TEA_TYPES, TOXIC_AT, type EventDTO, type MushroomDTO } from "@/lib/game";
 import { actionClass, type TankReaction } from "@/lib/reactions";
+import { formatMl, jarStateOf } from "@/lib/jar";
 import { useTankReaction } from "@/lib/use-tank-reaction";
 import MushroomTank from "./MushroomTank";
 import TankReactions from "./TankReactions";
@@ -61,6 +62,7 @@ export default function TankStage({
             icon: "💛",
           };
   const toxic = mushroom.toxicity >= TOXIC_AT;
+  const jar = jarStateOf(mushroom);
   return (
     <div className="relative overflow-hidden rounded-[2rem] border border-tea-950/60 shadow-[0_40px_90px_-40px_rgba(36,18,6,0.85)]">
       {/* dark theater background */}
@@ -143,11 +145,31 @@ export default function TankStage({
             hatchProgress={mushroom.hatchProgress}
             ageDays={mushroom.ageDays}
             ailments={mushroom.ailments.map((a) => a.id)}
+            dead={mushroom.dead}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
             {/* частицы поверх банки */}
             <TankReactions reaction={active?.reaction ?? null} runId={active?.id} />
           </div>
+
+          {/* состояние банки: перелив или усыхание — видно сразу */}
+          {(jar.zone === "overflow" || jar.danger || mushroom.dead) && (
+            <div className="pointer-events-none absolute inset-x-3 top-1 z-20 flex flex-col items-center gap-1">
+              {mushroom.dead ? (
+                <span className="rounded-full bg-[#3a1010]/90 px-3 py-1 text-[0.66rem] font-black uppercase tracking-[0.16em] text-[#ffb3b3] ring-1 ring-[#e04a3a]/50">
+                  💀 Гриб засох — полейте и полечите
+                </span>
+              ) : jar.zone === "overflow" ? (
+                <span className="rounded-full bg-[#3a1a08]/90 px-3 py-1 text-[0.66rem] font-black uppercase tracking-[0.16em] text-[#ffd166] ring-1 ring-[#e0a83c]/50">
+                  🌊 Перелив · порча ×{jar.spoil}
+                </span>
+              ) : (
+                <span className="rounded-full bg-[#3a1a08]/90 px-3 py-1 text-[0.66rem] font-black uppercase tracking-[0.16em] text-[#ffb59c] ring-1 ring-[#e04a3a]/40">
+                  🏜️ {jar.label} · {formatMl(jar.ml)}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* floating delta feedback */}
           <div className="pointer-events-none absolute inset-0 overflow-visible">
@@ -233,8 +255,25 @@ export default function TankStage({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1.5 text-[0.7rem] font-extrabold text-cream-100/80 ring-1 ring-white/10">
             <Candy size={13} className="text-[#ffb3c8]" /> Сахар: {mushroom.sugarGrams} г
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1.5 text-[0.7rem] font-extrabold text-cream-100/80 ring-1 ring-white/10">
-            <CupSoda size={13} className="text-tea-200" /> Объём: {mushroom.volumeMl} мл
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.7rem] font-extrabold ring-1",
+              jar.danger
+                ? "bg-[#e04a3a]/15 text-[#ffb59c] ring-[#e04a3a]/35"
+                : "bg-white/[0.07] text-cream-100/80 ring-white/10",
+            )}
+            title={jar.hint}
+          >
+            <CupSoda size={13} className="text-tea-200" /> {formatMl(jar.ml)} / 3 л
+            <span className="ml-1 inline-flex h-1.5 w-12 overflow-hidden rounded-full bg-black/40" aria-hidden>
+              <span
+                className="h-full rounded-full"
+                style={{
+                  width: `${Math.max(3, jar.pct)}%`,
+                  background: jar.zone === "overflow" ? "#e04a3a" : jar.danger ? "#e0a83c" : "linear-gradient(90deg,#a9e06b,#e0b355)",
+                }}
+              />
+            </span>
           </span>
         </div>
       </div>

@@ -19,6 +19,8 @@ import TankStage, { type Floater } from "./TankStage";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
 import { useSoundCues, useSoundSettings } from "@/lib/use-sound";
+import { DEFAULT_SPEECH, type SpeechSettings } from "@/lib/speech";
+import { useChatterSpeech, useEventSpeech } from "@/lib/use-speech";
 
 const DELTA_SHORT: Record<string, string> = {
   health: "ЗДР",
@@ -44,9 +46,12 @@ function mergeEvents(prev: EventDTO[], incoming: EventDTO[]): EventDTO[] {
 
 export default function Simulator({
   sound = DEFAULT_SOUND,
+  speech = DEFAULT_SPEECH,
   art = null,
 }: {
   sound?: SoundSettings;
+  /** Синтез речи: гриб говорит вслух (см. lib/speech.ts). */
+  speech?: SpeechSettings;
   art?: string | null;
 }) {
   // Звук: настройки (серверные + локальная копия) и озвучка новых событий журнала.
@@ -120,6 +125,10 @@ export default function Simulator({
 
   // Каждое новое событие журнала получает свой сигнал (если звук не выключен).
   useSoundCues(data?.events, soundSettings, art);
+
+  // Голос гриба: комментирует события и иногда говорит свою реплику из гардероба.
+  useEventSpeech(data?.events, speech);
+  useChatterSpeech(speech, data?.mushroom?.mood, data?.mushroom?.replica, 90_000);
 
   // Cooldown countdown.
   useEffect(() => {

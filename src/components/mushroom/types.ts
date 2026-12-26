@@ -19,4 +19,6 @@ export type TankProps = {
   ageDays?: number;
   /** Болезни: mold | sour | dry — рисуем признаки прямо на банке. */
   ailments?: string[];
+  /** Гриб засох: сцена гасится, зритель видит, что спасать уже поздно. */
+  dead?: boolean;
 };

@@ -1,13 +1,14 @@
 "use client";
 
-import { Heart, Loader2, MoonStar, Play, Sparkles, Stethoscope, Sun, Candy, Droplets, HandHeart, CupSoda } from "lucide-react";
+import { Heart, Loader2, MoonStar, Play, Sparkles, Stethoscope, Sun, Candy, Droplets, HandHeart, CupSoda, Waves } from "lucide-react";
 import { useEffect, useState } from "react";
 import { chatterFor, cn, MOOD_META, type MushroomDTO } from "@/lib/game";
+import { JAR_CAPACITY_ML, formatMl, jarStateOf } from "@/lib/jar";
 
 // Панель питомца: возраст, стадия, вылупление и четыре шкалы тамагочи.
 // Кнопки работают без кулдаунов — это пульт владельца канала, а не чат.
 
-export type CareAction = "feed" | "sugar" | "pet" | "play" | "wash" | "sleep" | "wake" | "heal";
+export type CareAction = "feed" | "sugar" | "pet" | "play" | "wash" | "sleep" | "wake" | "heal" | "drain";
 
 const CARE_BUTTONS: Array<{ action: CareAction; label: string; icon: React.ReactNode; hint: string; tone: string }> = [
   { action: "feed", label: "Чай", icon: <CupSoda size={14} />, hint: "Подлить заварки", tone: "from-tea-500 to-tea-700" },
@@ -16,6 +17,7 @@ const CARE_BUTTONS: Array<{ action: CareAction; label: string; icon: React.React
   { action: "play", label: "Играть", icon: <Play size={14} />, hint: "Настроение +, бодрость −", tone: "from-violet-400 to-violet-600" },
   { action: "wash", label: "Мыть", icon: <Droplets size={14} />, hint: "Смыть грязь", tone: "from-sky-400 to-sky-600" },
   { action: "heal", label: "Лечить", icon: <Stethoscope size={14} />, hint: "Снять токсичность и болезни", tone: "from-emerald-500 to-teal-700" },
+  { action: "drain", label: "Слить лишнее", icon: <Waves size={14} />, hint: "Убрать чай из переполненной банки (объём — 3 л)", tone: "from-slate-500 to-slate-700" },
 ];
 
 function Bar({ label, value, tone, hint }: { label: string; value: number; tone: string; hint?: string }) {
@@ -58,6 +60,7 @@ export default function TamagotchiPanel({
   }, [mushroom]);
 
   const mood = MOOD_META[mushroom.mood];
+  const jar = jarStateOf(mushroom);
   const isSpore = mushroom.stage === "spore" && !mushroom.hatchedAt;
   const sleeping = mushroom.sleeping;
 
@@ -92,6 +95,50 @@ export default function TamagotchiPanel({
           <span aria-hidden className="mr-1 not-italic">{talk.emoji}</span>
           «{talk.text}»
         </p>
+      )}
+
+      {/* Объём банки: 3 литра — это потолок. Перелив портит культуру, сушь сушит. */}
+      <div
+        className={cn(
+          "mt-3 rounded-xl border px-3 py-2",
+          jar.zone === "overflow"
+            ? "border-[#e0a83c]/40 bg-[#e0a83c]/10"
+            : jar.danger
+              ? "border-berry/30 bg-berry/10"
+              : "border-tea-700/12 bg-cream-50/70",
+        )}
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/60">
+            {jar.zone === "overflow" ? "🌊 Перелив" : jar.danger ? `${jar.label}` : "🫖 Объём банки"}
+          </span>
+          <b className="font-display text-[0.74rem] tabular-nums text-tea-950">
+            {formatMl(jar.ml)} / {(JAR_CAPACITY_ML / 1000).toFixed(0)} л
+          </b>
+        </div>
+        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-tea-950/10">
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{
+              width: `${Math.max(2, jar.pct)}%`,
+              background: jar.zone === "overflow" ? "linear-gradient(90deg,#e0a83c,#e04a3a)" : jar.danger ? "#e0a83c" : "linear-gradient(90deg,#7cb342,#a9e06b)",
+            }}
+          />
+        </div>
+        <p className="mt-1.5 text-[0.72rem] font-semibold leading-relaxed text-tea-900/60">{jar.hint}</p>
+        <p className="mt-1 text-[0.66rem] font-bold text-tea-900/45">
+          Испарение ≈ {jar.lossPerHour} мл/ч · порча ×{jar.spoil} · свободно {formatMl(jar.headroomMl)}
+        </p>
+      </div>
+
+      {mushroom.dead && (
+        <div className="mt-3 rounded-xl border border-berry/35 bg-berry/10 px-3 py-2.5">
+          <p className="text-[0.8rem] font-black text-berry">Гриб засох насмерть</p>
+          <p className="mt-1 text-[0.74rem] font-semibold leading-relaxed text-berry/80">
+            Он не растёт, не радуется и не реагирует на награды. Отпойте его: «Чай» (объём выше 900 мл) и «Лечить» —
+            рост просядет на 6%, но гриб вернётся.
+          </p>
+        </div>
       )}
 
       {isSpore && (

@@ -3,6 +3,10 @@ import Link from "next/link";
 import { ArrowLeft, Volume2 } from "lucide-react";
 import { getSettingsRow, toSettingsDTO } from "@/lib/server";
 import { DEFAULT_SOUND } from "@/lib/sound";
+import { DEFAULT_SPEECH } from "@/lib/speech";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { mushrooms } from "@/db/schema";
 import { DEFAULT_OVERLAY, overlayQuery } from "@/lib/overlay";
 import SoundStudio from "@/components/SoundStudio";
 
@@ -11,8 +15,14 @@ export const dynamic = "force-dynamic";
 
 export default async function SoundPage() {
   let sound = DEFAULT_SOUND;
+  let speech = DEFAULT_SPEECH;
+  let replica = "replica-classic";
   try {
-    sound = toSettingsDTO(await getSettingsRow()).sound;
+    const settings = toSettingsDTO(await getSettingsRow());
+    sound = settings.sound;
+    speech = settings.speech;
+    const active = await db.query.mushrooms.findFirst({ where: eq(mushrooms.isActive, true) });
+    if (active?.replica) replica = active.replica;
   } catch {
     /* без базы студия покажет дефолты */
   }
@@ -39,11 +49,12 @@ export default async function SoundPage() {
       <p className="mt-3 max-w-2xl text-[0.92rem] font-semibold leading-relaxed text-tea-900/60">
         Банка звучит: чай наливается, донат звенит, стадия объявляется фанфарой — и всё это можно переозвучить
         по-своему: любому событию назначается любой сигнал или тишина. Все сигналы синтезируются в браузере, поэтому
-        приложение не тянет медиафайлы и работает без интернета.
+        приложение не тянет медиафайлы и работает без интернета. Здесь же включается голос гриба: он говорит фразы
+        событий и свою реплику из гардероба.
       </p>
 
       <div className="mt-6">
-        <SoundStudio initial={sound} overlayHref={overlayHref} />
+        <SoundStudio initial={sound} overlayHref={overlayHref} speech={speech} replica={replica} />
       </div>
     </div>
   );

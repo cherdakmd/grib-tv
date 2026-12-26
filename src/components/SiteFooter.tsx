@@ -11,6 +11,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string
       { href: "/mushrooms/new", label: "Вырастить гриб" },
       { href: "/setup", label: "Мастер настройки" },
       { href: "/effects", label: "Каталог эффектов" },
+      { href: "/look", label: "Гардероб и коллекция" },
     ],
   },
   {
@@ -48,7 +49,7 @@ export default function SiteFooter() {
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.72rem] font-extrabold ring-1 ring-white/10">
-              <TwitchIcon size={15} className="text-[#c9b2ff]" /> Twitch Chat
+              <TwitchIcon size={15} className="text-[#c9b2ff]" /> Баллы канала
             </span>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.72rem] font-extrabold ring-1 ring-white/10">
               <DonationAlertsMark size={16} /> DonationAlerts

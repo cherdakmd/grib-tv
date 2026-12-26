@@ -5,6 +5,8 @@ import type { SoundSettings } from "./sound";
 // Pure types + rules shared by server routes, server pages and client islands.
 // ===========================================================================
 
+import { JAR_CAPACITY_ML, JAR_DYING_ML, JAR_DRY_ML, JAR_MIN_ML, jarLossPerHour, jarStateOf, spoilFactorFor, type JarState } from "./jar";
+
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
@@ -88,8 +90,8 @@ export const AILMENT_META: Record<AilmentId, { label: string; emoji: string; hin
   dry: {
     label: "Пересыхает",
     emoji: "🏜️",
-    hint: "Чай почти испарился, грибу негде жить.",
-    cure: "Подлить чая (!чай) — объём вернётся выше 600 мл.",
+    hint: "Чай испаряется, а долива нет — грибу негде жить.",
+    cure: "Долить чая: объём должен вернуться выше 900 мл (банка — 3 л).",
   },
 };
 
@@ -106,21 +108,24 @@ export function ailmentsOf(m: {
   const fermentation = Number(m.fermentation ?? 0);
   const volume = Number(m.volumeMl ?? 1200);
 
-  if (volume < 600) {
+  if (volume < JAR_DRY_ML) {
     out.push({
       id: "dry",
       ...AILMENT_META.dry,
-      severity: volume < 420 ? 3 : 2,
+      severity: volume < JAR_DYING_ML ? 3 : 2,
     });
   }
-  if (fermentation >= 92) {
+  // Перелив: культура в переполненной банке протухает в разы быстрее,
+  // поэтому «портится» она уже на среднем брожении.
+  const overflowing = volume >= JAR_CAPACITY_ML;
+  if (fermentation >= (overflowing ? 70 : 92)) {
     out.push({
       id: "sour",
       ...AILMENT_META.sour,
-      severity: fermentation >= 99 ? 3 : 2,
+      severity: fermentation >= 99 || overflowing ? 3 : 2,
     });
   }
-  if (toxicity >= TOXIC_AT && cleanliness < 55) {
+  if (toxicity >= (overflowing ? TOXIC_AT - 15 : TOXIC_AT) && cleanliness < 55) {
     out.push({
       id: "mold",
       ...AILMENT_META.mold,
@@ -162,6 +167,11 @@ export type MushroomDTO = {
   satiety: number;
   ailments: Ailment[];
   mutation: number;
+  /** Гриб засох насмерть: не растёт, пока его не отпоят. */
+  dead: boolean;
+  diedAt: string | null;
+  /** Состояние банки: объём, зона, скорость порчи (см. lib/jar.ts). */
+  jar: JarState;
   isActive: boolean;
   isPublic: boolean;
   tagline: string;
@@ -170,6 +180,11 @@ export type MushroomDTO = {
   eyeStyle: string;
   accessory: string;
   pattern: string;
+  /** Коллекция 1.16.0: шляпка на крышке, наряд на стекле, стекло и реплика. */
+  hat: string;
+  clothes: string;
+  jarSkin: string;
+  replica: string;
   fizz: number;
   /** Стиль отрисовки банки: real | toon | pixel | neon | watercolor. */
   art: string;
@@ -228,6 +243,16 @@ export type SettingsDTO = {
   mutateThreshold: number;
   superFeedThreshold: number;
   hasSecret: boolean;
+  /** Синтез речи (см. lib/speech.ts). */
+  speech: {
+    enabled: boolean;
+    rate: number;
+    pitch: number;
+    volume: number;
+    voice: string;
+    events: boolean;
+    chatter: boolean;
+  };
   setupStep: number;
   setupDone: boolean;
   setupOverlayDone: boolean;
@@ -647,6 +672,11 @@ export type MushroomLook = {
   eyeStyle: string;
   accessory: string;
   pattern: string;
+  /** Коллекция 1.16.0: шляпка на крышке, наряд на стекле, стекло и реплика. */
+  hat: string;
+  clothes: string;
+  jarSkin: string;
+  replica: string;
   fizz: number;
   /** Акцент неонового стиля: cyan | magenta | lime | gold | blood. */
   neonAccent: string;
@@ -803,8 +833,20 @@ export const DEFAULT_LOOK: MushroomLook = {
   eyeStyle: "dot",
   accessory: "none",
   pattern: "plain",
+  hat: "hat-none",
+  clothes: "clothes-none",
+  jarSkin: "jar-none",
+  replica: "replica-classic",
   fizz: 5,
 };
+
+/** Набор допустимых id из каталога коллекции (проверка при сохранении). */
+const COSMETIC_IDS = {
+  hat: new Set(["hat-none", "hat-beanie", "hat-cap", "hat-straw", "hat-flower", "hat-party", "hat-wizard", "hat-headphones", "hat-crown", "hat-santa", "hat-antenna", "hat-halo"]),
+  clothes: new Set(["clothes-none", "clothes-cozy", "clothes-apron", "clothes-scarf", "clothes-tuxedo", "clothes-garland", "clothes-cape", "clothes-lab"]),
+  jarSkin: new Set(["jar-none", "jar-frost", "jar-amber", "jar-cobalt", "jar-etched", "jar-glow", "jar-retro", "jar-cosmic"]),
+  replica: new Set(["replica-classic", "replica-tea", "replica-star", "replica-philosophy", "replica-thanks", "replica-sleepy", "replica-drama", "replica-king", "replica-poet", "replica-menu", "replica-myth", "replica-space"]),
+} as const;
 
 export function normalizeLook(input?: Partial<MushroomLook> | null): MushroomLook {
   const raw = input ?? {};
@@ -816,6 +858,10 @@ export function normalizeLook(input?: Partial<MushroomLook> | null): MushroomLoo
     eyeStyle: EYE_STYLES[raw.eyeStyle ?? ""] ? (raw.eyeStyle as string) : "dot",
     accessory: ACCESSORIES[raw.accessory ?? ""] ? (raw.accessory as string) : "none",
     pattern: PATTERNS[raw.pattern ?? ""] ? (raw.pattern as string) : "plain",
+    hat: COSMETIC_IDS.hat.has(raw.hat ?? "") ? (raw.hat as string) : "hat-none",
+    clothes: COSMETIC_IDS.clothes.has(raw.clothes ?? "") ? (raw.clothes as string) : "clothes-none",
+    jarSkin: COSMETIC_IDS.jarSkin.has(raw.jarSkin ?? "") ? (raw.jarSkin as string) : "jar-none",
+    replica: COSMETIC_IDS.replica.has(raw.replica ?? "") ? (raw.replica as string) : "replica-classic",
     fizz: clamp(Math.round(Number(raw.fizz ?? 5) || 5), 1, 10),
     neonAccent: NEON_ACCENTS[raw.neonAccent ?? ""] ? (raw.neonAccent as string) : "cyan",
     neonScan: raw.neonScan === undefined ? true : Boolean(raw.neonScan),
@@ -855,7 +901,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     minAmount: 0,
     cooldownSeconds: 3,
     sortOrder: 10,
-    deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5, volumeMl: 25 },
+    deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5, volumeMl: 300 },
   },
   {
     code: "add_sugar",
@@ -983,6 +1029,28 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     deltas: { toxicity: -14, happiness: 10, health: 1 },
   },
   {
+    code: "drain",
+    label: "Слить лишнее",
+    description: "Убрать чай из переполненной банки: объём падает, стекло чище, культура перестаёт киснуть.",
+    icon: "Droplets",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 5,
+    sortOrder: 105,
+    deltas: { volumeMl: -900, cleanliness: 6, health: 2, fermentation: -4 },
+  },
+  {
+    code: "overfill",
+    label: "Через край",
+    description: "Донат от 150 ₽: зритель выливает в банку сразу два литра. Лишнее потечёт по стеклу, а культура начнёт протухать в 5 раз быстрее.",
+    icon: "Waves",
+    source: "donation",
+    minAmount: 150,
+    cooldownSeconds: 0,
+    sortOrder: 125,
+    deltas: { volumeMl: 2000, cleanliness: -6, happiness: 6, fermentation: 8 },
+  },
+  {
     code: "donation_boost",
     label: "Донат-поддержка",
     description: "Донат от 1 ₽: гриб чувствует любовь зрителя.",
@@ -1013,7 +1081,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     minAmount: 100,
     cooldownSeconds: 0,
     sortOrder: 120,
-    deltas: { sugarGrams: 22, health: 6, happiness: 9, fermentation: 9, growth: 2, volumeMl: 60 },
+    deltas: { sugarGrams: 22, health: 6, happiness: 9, fermentation: 9, growth: 2, volumeMl: 700 },
   },
   {
     code: "super_feed",
@@ -1024,7 +1092,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     minAmount: 300,
     cooldownSeconds: 0,
     sortOrder: 130,
-    deltas: { sugarGrams: 45, health: 11, happiness: 14, fermentation: 16, growth: 5, volumeMl: 120 },
+    deltas: { sugarGrams: 45, health: 11, happiness: 14, fermentation: 16, growth: 5, volumeMl: 1200 },
   },
   {
     code: "feast_combo",
@@ -1035,7 +1103,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     minAmount: 500,
     cooldownSeconds: 0,
     sortOrder: 135,
-    deltas: { sugarGrams: 50, health: 10, happiness: 16, fermentation: 14, growth: 6, volumeMl: 140, toxicity: -6 },
+    deltas: { sugarGrams: 50, health: 10, happiness: 16, fermentation: 14, growth: 6, volumeMl: 1500, toxicity: -6 },
     special: "combo",
   },
   {
@@ -1103,6 +1171,7 @@ export const CARE_CODES = [
   "super_feed",
   "feast_combo",
   "restore",
+  "drain",
 ];
 
 export const DONATION_SOURCES = ["donation_alerts", "twitch_pubsub"] as const;
@@ -1135,7 +1204,14 @@ export type VitalsTarget = {
   createdAt?: string | Date | null;
   hatchAt?: string | Date | null;
   hatchedAt?: string | Date | null;
+  /** Когда гриб засох насмерть (null — жив). */
+  diedAt?: string | Date | null;
 };
+
+/** Гриб засох: здоровье на нуле. Пока его не отпоят — не растёт. */
+export function isDead(m: { health?: number | null; diedAt?: string | Date | null }): boolean {
+  return Boolean(m.diedAt) || Number(m.health ?? 100) <= 0;
+}
 
 /** True, пока гриб ещё сидит в споре. */
 export function isSpore(m: { hatchAt?: string | Date | null; hatchedAt?: string | Date | null }): boolean {
@@ -1164,15 +1240,21 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
   let energy = clamp(Number(m.energy ?? 80), 0, 100);
 
   // --- Fermentation & sugar — slower while asleep --------------------------
+  // Перелив и сушь ускоряют порчу: в переполненной банке культура «протухает»
+  // в 5 раз быстрее, в подсыхающей — в 1.6.
+  const spoil = spoilFactorFor(m.volumeMl);
   if (m.sugarGrams > 1) {
-    m.fermentation = clamp(m.fermentation + 0.01 * metabolism * dt, 0, 100);
+    m.fermentation = clamp(m.fermentation + 0.01 * metabolism * dt * (spoil > 1 ? spoil : 1), 0, 100);
     m.sugarGrams = clamp(m.sugarGrams - 0.006 * metabolism * dt, 0, 500);
   } else {
     m.fermentation = clamp(m.fermentation - 0.015 * dt, 0, 100);
   }
 
   // --- The jar evaporates: tea level drops, visually too -------------------
-  m.volumeMl = clamp(m.volumeMl - (sleeping ? 0.45 : 0.8) * (dt / 60), 300, 5000);
+  // Переполненная банка теряет объём быстрее (лишнее стекает по стеклу),
+  // сухая — медленнее: последние капли испаряются неохотно.
+  const lossPerHour = jarLossPerHour(m.volumeMl, { sleeping });
+  m.volumeMl = clamp(m.volumeMl - (lossPerHour * hours), JAR_MIN_ML, JAR_CAPACITY_ML);
 
   // --- Dust & film settle on the glass ------------------------------------
   cleanliness = clamp(cleanliness - (sleeping ? 0.5 : 1.8) * hours, 0, 100);
@@ -1196,7 +1278,7 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
   let toxicity = clamp(Number(m.toxicity ?? 0), 0, 100);
   const starving = m.sugarGrams <= 0 || m.fermentation >= 100;
 
-  if (neglected > 3) toxicity += Math.min(0.9, ((neglected - 3) / 24) * 0.9) * hours;
+  if (neglected > 3) toxicity += Math.min(0.9, ((neglected - 3) / 24) * 0.9) * hours * (spoil > 1 ? spoil : 1);
   if (starving) toxicity += 0.5 * hours;
   if (cleanliness < 30) toxicity += ((30 - cleanliness) / 30) * 0.5 * hours;
   if (m.health > 55 && m.happiness > 60 && m.sugarGrams > 5 && m.fermentation < 90 && cleanliness > 55) {
@@ -1208,6 +1290,11 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
   const moodTarget = toxicity >= TOXIC_AT ? 28 : cleanliness < 35 ? 44 : energy < 25 ? 48 : 64;
   m.happiness = clamp(m.happiness + (moodTarget - m.happiness) * Math.min(1, 0.008 * dt), 0, 100);
 
+  // Сушь: без воды гриб сохнет и в конце концов погибает.
+  if (m.volumeMl < JAR_DRY_ML) {
+    const severity = m.volumeMl < JAR_DYING_ML ? 2.4 : 1;
+    m.health = clamp(m.health - 0.12 * hours * severity, 0, 100);
+  }
   if (m.fermentation >= 100) {
     m.health = clamp(m.health - 0.045 * dt, 0, 100);
   } else if (m.sugarGrams <= 0) {
@@ -1219,6 +1306,17 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
   }
   if (toxicity > TOXIC_AT) {
     m.health = clamp(m.health - ((toxicity - TOXIC_AT) / 40) * 0.18 * hours, 0, 100);
+  }
+
+  // Перелив: культура потеет и киснет, пока не сольют лишнее.
+  if (m.volumeMl >= JAR_CAPACITY_ML) {
+    m.health = clamp(m.health - 0.5 * hours, 0, 100);
+  }
+
+  // Смерть: здоровье вышло в ноль — гриб засох. Дальше он не растёт, пока его
+  // не отпоят (долить чая + лечение), поэтому ставим отметку один раз.
+  if (m.health <= 0 && !m.diedAt) {
+    m.diedAt = new Date().toISOString();
   }
 
   m.toxicity = Math.round(toxicity);
@@ -1239,9 +1337,16 @@ export function applyDeltas(m: VitalsTarget, deltas: Record<string, number> | nu
   for (const [key, raw] of Object.entries(deltas)) {
     const d = Number(raw) || 0;
     switch (key) {
-      case "health":
+      case "health": {
+        const wasDead = Number(m.health) <= 0 || Boolean(m.diedAt);
         m.health = clamp(Math.round(m.health + d), 0, 100);
+        // Отпоили — гриб оживает, но теряет форму: часть роста сгорела.
+        if (wasDead && m.health > 0) {
+          m.growth = clamp(Math.round((m.growth - 6) * 10) / 10, 0, 100);
+          m.diedAt = null;
+        }
         break;
+      }
       case "happiness":
         m.happiness = clamp(Math.round(m.happiness + d), 0, 100);
         break;
@@ -1254,9 +1359,15 @@ export function applyDeltas(m: VitalsTarget, deltas: Record<string, number> | nu
       case "sugarGrams":
         m.sugarGrams = clamp(Math.round(m.sugarGrams + d), 0, 500);
         break;
-      case "volumeMl":
-        m.volumeMl = clamp(Math.round(m.volumeMl + d), 100, 5000);
+      case "volumeMl": {
+        const before = Number(m.volumeMl);
+        const raw = Math.round(before + d);
+        // Банка — 3 литра. Лишнее выливается через край и портит культуру:
+        // чай на стекле, пена, ускоренное протухание.
+        m.volumeMl = clamp(raw, JAR_MIN_ML, JAR_CAPACITY_ML);
+        if (raw > JAR_CAPACITY_ML) m.volumeMl = JAR_CAPACITY_ML;
         break;
+      }
       case "toxicity":
         m.toxicity = clamp(Math.round(Number(m.toxicity ?? 0) + d), 0, 100);
         break;
