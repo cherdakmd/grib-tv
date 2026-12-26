@@ -10,6 +10,7 @@ import { getSession } from "@/lib/auth";
 import { listEventRows, toEventDTO } from "@/lib/server";
 import { cn, formatAmount, stageMeta, TEA_TYPES } from "@/lib/game";
 import MushroomTank from "@/components/MushroomTank";
+import { ailmentsOf, petVitalsOf } from "@/lib/game";
 import EventFeed from "@/components/EventFeed";
 import { ActiveToggle, DeleteButton } from "@/components/controls";
 
@@ -86,6 +87,12 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
               stage={m.stage}
               mutation={m.mutation}
               look={m}
+              volumeMl={m.volumeMl}
+              cleanliness={m.cleanliness}
+              sleeping={m.sleeping}
+              hatchProgress={petVitalsOf(m).hatchProgress}
+              ageDays={petVitalsOf(m).ageDays}
+              ailments={ailmentsOf(m).map((a) => a.id)}
               className="h-auto w-full drop-shadow-2xl"
             />
           </div>

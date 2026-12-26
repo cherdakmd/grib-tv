@@ -114,6 +114,7 @@ export default function TankStage({
             sleeping={mushroom.sleeping}
             hatchProgress={mushroom.hatchProgress}
             ageDays={mushroom.ageDays}
+            ailments={mushroom.ailments.map((a) => a.id)}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
 

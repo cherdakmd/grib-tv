@@ -15,6 +15,7 @@ const ACTIONS: Record<string, string> = {
   sleep: "sleep",
   wake: "wake",
   soothe: "soothe",
+  heal: "heal",
 };
 
 export async function POST(req: Request) {

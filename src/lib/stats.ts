@@ -1,7 +1,7 @@
 import { gte } from "drizzle-orm";
 import { db } from "@/db";
 import { donations, influenceEvents, mushrooms } from "@/db/schema";
-import { moodOf, type Mood } from "./game";
+import { CARE_CODES, moodOf, type Mood } from "./game";
 
 // ===========================================================================
 // stats.ts — статистика эфира без внешней аналитики.
@@ -27,10 +27,22 @@ export type StatsDTO = {
   daily: Array<{ date: string; label: string; commands: number; donations: number; donationSum: number }>;
   topActors: Array<{ name: string; actions: number; donations: number; donationSum: number }>;
   topDonors: Array<{ name: string; total: number; count: number }>;
+  /** Топ нянек: кто больше всех заботился о питомце (CARE_CODES). */
+  topNannies: Array<{ name: string; care: number; actions: number; level: string }>;
   mood: { toxicity: number; mood: Mood; toxicShare: number };
 };
 
 const PASSIVE = new Set(["chat", "help", "cooldowns"]);
+const CARE = new Set(CARE_CODES as string[]);
+
+/** Уровень няньки по количеству дел заботы за период. */
+export function nannyLevel(care: number): string {
+  if (care >= 40) return "Легенда заботы";
+  if (care >= 20) return "Хранитель";
+  if (care >= 10) return "Няня";
+  if (care >= 4) return "Помощник";
+  return "Зритель";
+}
 const DAY = 86_400_000;
 
 function dayKey(d: Date): string {
@@ -75,6 +87,7 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
   }
 
   const actorMap = new Map<string, { name: string; actions: number; donations: number; donationSum: number }>();
+  const careMap = new Map<string, { name: string; care: number; actions: number }>();
   let commands = 0;
   let mutations = 0;
   let toxicEvents = 0;
@@ -91,6 +104,13 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
     const actor = actorMap.get(name.toLowerCase()) ?? { name, actions: 0, donations: 0, donationSum: 0 };
     actor.actions += 1;
     actorMap.set(name.toLowerCase(), actor);
+
+    if (CARE.has(event.effectCode)) {
+      const nanny = careMap.get(name.toLowerCase()) ?? { name, care: 0, actions: 0 };
+      nanny.care += 1;
+      nanny.actions += 1;
+      careMap.set(name.toLowerCase(), nanny);
+    }
   }
 
   const donorMap = new Map<string, { name: string; total: number; count: number }>();
@@ -141,6 +161,11 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
     .slice(0, 5)
     .map((d) => ({ ...d, total: Math.round(d.total) }));
 
+  const topNannies = Array.from(careMap.values())
+    .sort((a, b) => b.care - a.care || b.actions - a.actions)
+    .slice(0, 5)
+    .map((n) => ({ ...n, level: nannyLevel(n.care) }));
+
   const uniqueActors = new Set(events.filter((e) => !PASSIVE.has(e.effectCode)).map((e) => e.actorName.toLowerCase())).size;
 
   return {
@@ -158,6 +183,7 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
     daily,
     topActors,
     topDonors,
+    topNannies,
     mood: {
       toxicity: mushroom?.toxicity ?? 0,
       mood: moodOf(mushroom ?? {}),

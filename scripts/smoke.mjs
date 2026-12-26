@@ -484,6 +484,35 @@ try {
     `stage=${hatchedBody?.mushroom?.stage}`,
   );
 
+  // 4p. болезни и лечение: питомец отдаёт список болезней, heal поднимает чистоту
+  const activeJson = await (await fetch(`${base}/api/mushrooms/active`)).json().catch(() => ({}));
+  check(
+    "бандл питомца → ailments и возраст",
+    Array.isArray(activeJson?.mushroom?.ailments) && typeof activeJson?.mushroom?.ageDays === "number",
+    `ailments=${activeJson?.mushroom?.ailments?.length ?? "?"}`,
+  );
+
+  const healRes = await fetch(`${base}/api/care`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ action: "heal" }),
+  });
+  const healBody = await healRes.json().catch(() => ({}));
+  check(
+    "POST /api/care heal → лечение применяется",
+    healRes.status === 200 && healBody?.event?.effectCode === "heal" && healBody?.mushroom?.cleanliness > 0,
+    `cleanliness=${healBody?.mushroom?.cleanliness}, effect=${healBody?.event?.effectCode ?? healBody?.error}`,
+  );
+
+  // 4q. статистика: топ нянек питомца
+  const nannyRes = await fetch(`${base}/api/stats?days=7`);
+  const nannyBody = await nannyRes.json().catch(() => ({}));
+  check(
+    "GET /api/stats → топ нянек с уровнями",
+    nannyRes.status === 200 && Array.isArray(nannyBody?.topNannies) && (nannyBody.topNannies.length === 0 || typeof nannyBody.topNannies[0].level === "string"),
+    `nannies=${nannyBody?.topNannies?.length ?? "?"}`,
+  );
+
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();

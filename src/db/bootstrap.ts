@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS "mushrooms" (
 	"sleeping" boolean DEFAULT false NOT NULL,
 	"hatch_at" timestamp with time zone,
 	"hatched_at" timestamp with time zone,
+	"ailment" text DEFAULT '' NOT NULL,
 	"stage" text DEFAULT 'young' NOT NULL,
 	"mutation" integer DEFAULT 0 NOT NULL,
 	"is_active" boolean DEFAULT false NOT NULL,
@@ -221,6 +222,7 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "sleeping" boolean DEFAULT false NOT NULL;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatch_at" timestamp with time zone;`,
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "hatched_at" timestamp with time zone;`,
+  `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "ailment" text DEFAULT '' NOT NULL;`,
   // Старые грибы уже вылупились — иначе они бы разом превратились в споры.
   `UPDATE "mushrooms" SET "hatched_at" = "created_at" WHERE "hatched_at" IS NULL AND "hatch_at" IS NULL AND "stage" <> 'spore';`,
 ];

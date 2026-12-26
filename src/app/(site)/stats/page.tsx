@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, Coins, Crown, Dna, MessageSquareText, Moon, Target, Users } from "lucide-react";
+import { Activity, Coins, Crown, Dna, Heart, MessageSquareText, Moon, Target, Users } from "lucide-react";
 import { cn, formatAmount, formatNumber, MOOD_META, TOXIC_AT } from "@/lib/game";
 import { getStats, normalizeRange } from "@/lib/stats";
 import ToxicityMeter from "@/components/ToxicityMeter";
@@ -174,6 +174,32 @@ export default async function StatsPage({
           </ul>
         </div>
 
+        <div className="grib-card p-5">
+          <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
+            <Heart size={16} className="text-rose-500" /> Топ нянек питомца
+          </p>
+          <p className="mt-1 text-[0.72rem] font-semibold text-tea-900/55">
+            Забота — это чай, сахар, поглаживания, игры, мытьё, сон и лечение. Уровень растёт с числом дел.
+          </p>
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {stats.topNannies.length === 0 && (
+              <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">
+                Пока никто не ухаживал — позовите зрителей командой !чай.
+              </li>
+            )}
+            {stats.topNannies.map((n, i) => (
+              <li key={`${n.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.6rem] font-black", i === 0 ? "bg-rose-400 text-white" : "bg-tea-700/12 text-tea-800")}>{i + 1}</span>
+                <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{n.name}</span>
+                <span className="ml-auto shrink-0 rounded-full bg-rose-400/15 px-2 py-0.5 text-[0.62rem] font-black text-[#a13a5b]">{n.level}</span>
+                <span className="shrink-0 text-[0.68rem] font-black tabular-nums text-tea-800/60">{formatNumber(n.care)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div className="mt-5">
         <div className="grib-card flex flex-col justify-between p-5">
           <div>
             <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">

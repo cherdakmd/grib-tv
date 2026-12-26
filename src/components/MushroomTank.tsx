@@ -55,6 +55,8 @@ export type MushroomTankProps = {
   sleeping?: boolean;
   hatchProgress?: number;
   ageDays?: number;
+  /** Болезни: mold | sour | dry — рисуем признаки прямо на банке. */
+  ailments?: string[];
 };
 
 function Star({ cx, cy, r, fill, opacity = 1 }: { cx: number; cy: number; r: number; fill: string; opacity?: number }) {
@@ -225,6 +227,7 @@ export default function MushroomTank({
   sleeping = false,
   hatchProgress = 1,
   ageDays = 0,
+  ailments = [],
 }: MushroomTankProps) {
   const l = normalizeLook(look);
   const shape = JAR_SHAPES[l.jarShape] ?? JAR_SHAPES.classic;
@@ -241,6 +244,9 @@ export default function MushroomTank({
   const spore = stage === "spore" && hatchProgress < 1;
   const dirty = clamp(cleanliness, 0, 100) < 60;
   const filth = clamp(1 - clamp(cleanliness, 0, 100) / 60, 0, 1);
+  const moldy = ailments.includes("mold");
+  const sour = ailments.includes("sour");
+  const dryJar = ailments.includes("dry");
   const teaLabel = TEA_TYPES[teaType]?.label ?? "Домашний чай";
   const safeName = name.length > 13 ? `${name.slice(0, 12)}…` : name;
   const accent = MUTATION_PALETTE[mutation % MUTATION_PALETTE.length];
@@ -310,6 +316,21 @@ export default function MushroomTank({
         <rect x="0" y={teaY + 90} width="320" height="200" fill="#2A1206" opacity="0.16" />
         <ellipse cx="160" cy={teaY} rx={shape.w / 2 - 2} ry="9.5" fill={liquidColor} />
         <ellipse cx="160" cy={teaY - 1.5} rx={shape.w / 2 - 8} ry="6.5" fill="#FFFFFF" opacity="0.16" />
+
+        {/* перекис: уксусный оттенок и острые пузыри */}
+        {sour && (
+          <g>
+            <rect x="0" y={teaY} width="320" height={Math.max(0, 400 - teaY)} fill="#7A3B12" opacity="0.22" />
+            {[0.18, 0.36, 0.62, 0.8].map((k, i) => (
+              <path
+                key={`sour-${i}`}
+                d={`M${shape.x + shape.w * k} ${teaY + 60 + i * 26} l6 -14 l6 14 z`}
+                fill="#FFD9A0"
+                opacity="0.35"
+              />
+            ))}
+          </g>
+        )}
 
         {/* налёт и муть: чем грязнее банка, тем гуще плёнка */}
         {filth > 0 && (
@@ -398,6 +419,35 @@ export default function MushroomTank({
               SPOTS.map((s, i) => (
                 <circle key={`m${i}`} cx={s.x} cy={s.y} r={s.r} fill={MUTATION_PALETTE[(mutation + i) % MUTATION_PALETTE.length]} opacity="0.85" />
               ))}
+
+            {/* плесень: пушистые пятна */}
+            {moldy && (
+              <g>
+                {[
+                  { x: -58, y: -14, r: 13 },
+                  { x: 48, y: 10, r: 15 },
+                  { x: -20, y: -22, r: 10 },
+                ].map((p, i) => (
+                  <g key={`mold-${i}`}>
+                    <circle cx={p.x} cy={p.y} r={p.r} fill="#8FAE5A" opacity="0.55" />
+                    <circle cx={p.x + 3} cy={p.y - 2} r={p.r * 0.55} fill="#B7CE7A" opacity="0.7" />
+                    {[0, 60, 120, 180, 240, 300].map((deg) => (
+                      <line
+                        key={deg}
+                        x1={p.x}
+                        y1={p.y}
+                        x2={p.x + Math.cos((deg * Math.PI) / 180) * (p.r + 5)}
+                        y2={p.y + Math.sin((deg * Math.PI) / 180) * (p.r + 5)}
+                        stroke="#7E9C4B"
+                        strokeWidth="1.4"
+                        opacity="0.6"
+                        strokeLinecap="round"
+                      />
+                    ))}
+                  </g>
+                ))}
+              </g>
+            )}
 
             {/* blush */}
             <ellipse cx="-34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
@@ -502,6 +552,15 @@ export default function MushroomTank({
           )}
         </g>
       </g>
+
+      {/* пересыхание: трещины по стеклу */}
+      {dryJar && (
+        <g stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" fill="none" strokeLinecap="round">
+          <path d={`M${shape.x + 30} ${shape.y + shape.h - 40} l10 -16 l-6 -14`} />
+          <path d={`M${shape.x + shape.w - 34} ${shape.y + shape.h - 60} l-12 -14 l4 -12`} />
+          <path d={`M${shape.x + shape.w * 0.5} ${shape.y + shape.h - 22} l8 -12 l-4 -10`} />
+        </g>
+      )}
 
       {/* glass outline + highlights */}
       {shape.path ? (

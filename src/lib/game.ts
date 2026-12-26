@@ -44,6 +44,77 @@ export function neglectHours(lastCareAt: string | Date | null | undefined, now =
 }
 
 // ---------------------------------------------------------------------------
+// Болезни питомца — выводятся из его же показателей, а не из таймера.
+// ---------------------------------------------------------------------------
+export type AilmentId = "mold" | "sour" | "dry";
+
+export type Ailment = {
+  id: AilmentId;
+  label: string;
+  emoji: string;
+  hint: string;
+  severity: 1 | 2 | 3;
+};
+
+export const AILMENT_META: Record<AilmentId, { label: string; emoji: string; hint: string; cure: string }> = {
+  mold: {
+    label: "Плесень",
+    emoji: "🦠",
+    hint: "Грязь плюс токсичность — на SCOBY завёлся пушок.",
+    cure: "Промыть (!помыть) и полечить (!лечить), затем поддерживать чистоту.",
+  },
+  sour: {
+    label: "Перекис",
+    emoji: "🧪",
+    hint: "Брожение зашкалило: закваска стала уксусной.",
+    cure: "Подлить чая (!чай) и полечить (!лечить), чтобы сбить брожение.",
+  },
+  dry: {
+    label: "Пересыхает",
+    emoji: "🏜️",
+    hint: "Чай почти испарился, грибу негде жить.",
+    cure: "Подлить чая (!чай) — объём вернётся выше 600 мл.",
+  },
+};
+
+/** Все болезни сейчас: пусто — питомец здоров. */
+export function ailmentsOf(m: {
+  toxicity?: number | null;
+  cleanliness?: number | null;
+  fermentation?: number | null;
+  volumeMl?: number | null;
+}): Ailment[] {
+  const out: Ailment[] = [];
+  const toxicity = Number(m.toxicity ?? 0);
+  const cleanliness = Number(m.cleanliness ?? 80);
+  const fermentation = Number(m.fermentation ?? 0);
+  const volume = Number(m.volumeMl ?? 1200);
+
+  if (volume < 600) {
+    out.push({
+      id: "dry",
+      ...AILMENT_META.dry,
+      severity: volume < 420 ? 3 : 2,
+    });
+  }
+  if (fermentation >= 92) {
+    out.push({
+      id: "sour",
+      ...AILMENT_META.sour,
+      severity: fermentation >= 99 ? 3 : 2,
+    });
+  }
+  if (toxicity >= TOXIC_AT && cleanliness < 55) {
+    out.push({
+      id: "mold",
+      ...AILMENT_META.mold,
+      severity: toxicity >= 85 ? 3 : 2,
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // DTOs (plain serializable shapes sent over the API / into client components)
 // ---------------------------------------------------------------------------
 export type MushroomDTO = {
@@ -73,6 +144,7 @@ export type MushroomDTO = {
   ageHours: number;
   lifePhase: LifePhase;
   satiety: number;
+  ailments: Ailment[];
   mutation: number;
   isActive: boolean;
   isPublic: boolean;
@@ -289,6 +361,7 @@ export type PetVitals = {
   health: number;
   sleeping: boolean;
   mood: Mood;
+  ailments: Ailment[];
 };
 
 /** Всё, что нужно панели питомца и оверлею. */
@@ -338,6 +411,7 @@ export function petVitalsOf(m: {
     health: clamp(Math.round(Number(m.health ?? 50)), 0, 100),
     sleeping: Boolean(m.sleeping),
     mood: moodOf(m),
+    ailments: ailmentsOf(m),
   };
 }
 
@@ -597,6 +671,19 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
     deltas: { toxicity: -26, health: 4, happiness: 3, fermentation: -6, cleanliness: 40 },
   },
   {
+    code: "heal",
+    label: "Полечить гриб",
+    description: "Лечебная закваска: снимает токсичность, чистит банку и поднимает здоровье.",
+    icon: "Stethoscope",
+    source: "free",
+    minAmount: 0,
+    cooldownSeconds: 60,
+    globalCooldownSeconds: 20,
+    sortOrder: 38,
+    deltas: { health: 7, toxicity: -20, cleanliness: 22, happiness: -2 },
+    special: "heal",
+  },
+  {
     code: "soothe",
     label: "Помириться с грибом",
     description: "Извинения и добрые слова: снижают токсичность и возвращают настроение.",
@@ -725,6 +812,7 @@ const EFFECT_ALIASES: Array<{ code: string; aliases: string[] }> = [
   { code: "wash", aliases: ["!помыть", "!wash", "!промыть", "!чистить", "!помой"] },
   { code: "play", aliases: ["!играть", "!play", "!поиграть", "!игрушка"] },
   { code: "sleep", aliases: ["!спать", "!сон", "!баиньки", "!уложить"] },
+  { code: "heal", aliases: ["!лечить", "!heal", "!лекарство", "!полечить"] },
   { code: "wake", aliases: ["!будить", "!встать", "!просыпайся", "!проснись"] },
   { code: "soothe", aliases: ["!помириться", "!soothe", "!извинись", "!прости"] },
   { code: "shake", aliases: ["!трясти", "!shake", "!встряска", "тряси"] },
@@ -746,12 +834,12 @@ export const COMMAND_ALIASES: Record<string, string[]> = Object.fromEntries(
 );
 
 /** Codes that count as "care" — they refresh lastCareAt and calm toxicity. */
-export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "play", "sleep", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
+export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "play", "sleep", "heal", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
 
-export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!играть", "!спать", "!будить", "!помириться", "!кд", "!имя"];
+export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!играть", "!спать", "!будить", "!лечить", "!помириться", "!кд", "!имя"];
 
 export const HELP_TEXT =
-  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность и грязь), !играть, !спать, !будить, !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
+  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность и грязь), !играть, !спать, !будить, !лечить (болезни), !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
 
 /**
  * Dynamic !help built from the effect catalog: every command that actually
@@ -1018,6 +1106,11 @@ const REACTIONS: Record<string, string[]> = {
     "Ты подбросил меня? Я же гриб, а не мячик… но весело!",
     "Игрища! Мои споры прыгают от счастья.",
   ],
+  heal: [
+    "Ох… лечебная закваска. Пушок отступает, дышать легче!",
+    "Горько, но полезно. Плесень, тебе здесь не место.",
+    "Спасибо, доктор. Кажется, я снова гриб, а не плесневая лужа.",
+  ],
   sleep: [
     "Ммм… ухожу в дрёму. Разбудишь — попрошу чая.",
     "Спокойной ночи, банка. Снюсь пузырьками.",
@@ -1090,11 +1183,25 @@ const TOXIC_REACTIONS: Record<string, string[]> = {
 // These effects always keep their own voice, even when the mushroom is sour.
 const OWN_VOICE_CODES = new Set(["wash", "soothe", "restore", "feast_combo", "toxin", "rename", "help", "cooldowns"]);
 
-export function reactionFor(code: string, ctx?: { name?: string; mood?: Mood }): string {
+/** Голос зависит от стадии: младенец лепечет, старик ворчит. */
+const STAGE_FLAVOR: Record<string, string[]> = {
+  spore: ["(из споры доносится тихое «буль…»)", "(спора дрожит от тепла)"],
+  hatchling: ["— я… я только вылупился!", "— буль? буль!", "(малыш растерянно пускает пузырь)"],
+  baby: ["— буль-буль-буль!", "— а можно ещё?", "(малыш довольно покачивается)"],
+  young: ["— я расту, ты видишь?", "— эй, чат, я тут!", "(юный гриб пузырится с вызовом)"],
+  mature: ["— уважайте старшего, я солидный SCOBY.", "— всё под контролем, чат."],
+  elder: ["— в мои годы такое видали…", "— эх, молодёжь.", "(старожил банки ворчит, но доволен)"],
+  mythic: ["— СМЕРТНЫЕ, Я ВАС СЛЫШУ.", "— легенда не стареет, легенда бродит.", "(корона мифического гриба сияет)"],
+};
+
+export function reactionFor(code: string, ctx?: { name?: string; mood?: Mood; stage?: string | null }): string {
   const toxic = ctx?.mood === "toxic" && !OWN_VOICE_CODES.has(code);
   const pool = (toxic ? TOXIC_REACTIONS[code] ?? TOXIC_REACTIONS.chat : REACTIONS[code]) ?? REACTIONS.chat;
-  const line = pool[Math.floor(Math.random() * pool.length)];
-  return ctx?.name ? line.replace("{name}", ctx.name) : line;
+  let line = pool[Math.floor(Math.random() * pool.length)];
+  if (ctx?.name) line = line.replace("{name}", ctx.name);
+  const flavor = ctx?.stage ? STAGE_FLAVOR[ctx.stage] : undefined;
+  if (flavor && Math.random() < 0.35) line += ` ${flavor[Math.floor(Math.random() * flavor.length)]}`;
+  return line;
 }
 
 // ---------------------------------------------------------------------------

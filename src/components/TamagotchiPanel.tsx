@@ -1,12 +1,12 @@
 "use client";
 
-import { Heart, Loader2, MoonStar, Play, Sparkles, Sun, Candy, Droplets, HandHeart, CupSoda } from "lucide-react";
+import { Heart, Loader2, MoonStar, Play, Sparkles, Stethoscope, Sun, Candy, Droplets, HandHeart, CupSoda } from "lucide-react";
 import { cn, MOOD_META, type MushroomDTO } from "@/lib/game";
 
 // Панель питомца: возраст, стадия, вылупление и четыре шкалы тамагочи.
 // Кнопки работают без кулдаунов — это пульт владельца канала, а не чат.
 
-export type CareAction = "feed" | "sugar" | "pet" | "play" | "wash" | "sleep" | "wake";
+export type CareAction = "feed" | "sugar" | "pet" | "play" | "wash" | "sleep" | "wake" | "heal";
 
 const CARE_BUTTONS: Array<{ action: CareAction; label: string; icon: React.ReactNode; hint: string; tone: string }> = [
   { action: "feed", label: "Чай", icon: <CupSoda size={14} />, hint: "Подлить заварки", tone: "from-tea-500 to-tea-700" },
@@ -14,6 +14,7 @@ const CARE_BUTTONS: Array<{ action: CareAction; label: string; icon: React.React
   { action: "pet", label: "Гладить", icon: <HandHeart size={14} />, hint: "Тёплое внимание", tone: "from-rose-400 to-rose-600" },
   { action: "play", label: "Играть", icon: <Play size={14} />, hint: "Настроение +, бодрость −", tone: "from-violet-400 to-violet-600" },
   { action: "wash", label: "Мыть", icon: <Droplets size={14} />, hint: "Смыть грязь", tone: "from-sky-400 to-sky-600" },
+  { action: "heal", label: "Лечить", icon: <Stethoscope size={14} />, hint: "Снять токсичность и болезни", tone: "from-emerald-500 to-teal-700" },
 ];
 
 function Bar({ label, value, tone, hint }: { label: string; value: number; tone: string; hint?: string }) {
@@ -78,6 +79,25 @@ export default function TamagotchiPanel({
             className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-leaf"
             style={{ width: `${Math.round(mushroom.hatchProgress * 100)}%` }}
           />
+        </div>
+      )}
+
+      {mushroom.ailments.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {mushroom.ailments.map((a) => (
+            <span
+              key={a.id}
+              title={a.hint}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.66rem] font-black uppercase tracking-wider",
+                a.severity >= 3 ? "bg-berry/15 text-berry" : "bg-amber-400/20 text-[#8a6208]",
+              )}
+            >
+              <span aria-hidden>{a.emoji}</span>
+              {a.label}
+              <span className="rounded-full bg-black/10 px-1.5 text-[0.58rem]">−{a.severity * 1}% здоровья</span>
+            </span>
+          ))}
         </div>
       )}
 

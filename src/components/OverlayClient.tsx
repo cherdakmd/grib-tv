@@ -131,6 +131,12 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               stage={m.stage}
               mutation={m.mutation}
               look={m}
+              volumeMl={m.volumeMl}
+              cleanliness={m.cleanliness}
+              sleeping={m.sleeping}
+              hatchProgress={m.hatchProgress}
+              ageDays={m.ageDays}
+              ailments={m.ailments.map((a) => a.id)}
               className="h-auto w-full drop-shadow-[0_18px_30px_rgba(0,0,0,0.45)]"
             />
 

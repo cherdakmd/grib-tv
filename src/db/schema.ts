@@ -63,6 +63,9 @@ export const mushrooms = pgTable("mushrooms", {
   // cheering, feeding and washing speed the timer up. NULL — already hatched.
   hatchAt: timestamp("hatch_at", { withTimezone: true }),
   hatchedAt: timestamp("hatched_at", { withTimezone: true }),
+  // Текущие болезни («mold», «sour,dry», пусто — здоров). Нужен только чтобы
+  // написать в журнал момент, когда питомец заболел или вылечился.
+  ailment: text("ailment").notNull().default(""),
   // Evolution / appearance state.
   stage: text("stage").notNull().default("young"), // spore | hatchling | baby | young | mature | elder | mythic
   mutation: integer("mutation").notNull().default(0), // increments on mythic donations, shifts palette

@@ -8,6 +8,7 @@ import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { cn, formatAmount, stageMeta, TEA_TYPES } from "@/lib/game";
 import MushroomTank from "@/components/MushroomTank";
+import { ailmentsOf, petVitalsOf } from "@/lib/game";
 import { ActiveToggle, DeleteButton } from "@/components/controls";
 import Reveal from "@/components/Reveal";
 
@@ -130,6 +131,12 @@ export default async function MushroomsPage() {
                       stage={m.stage}
                       mutation={m.mutation}
                       look={m}
+                      volumeMl={m.volumeMl}
+                      cleanliness={m.cleanliness}
+                      sleeping={m.sleeping}
+                      hatchProgress={petVitalsOf(m).hatchProgress}
+                      ageDays={petVitalsOf(m).ageDays}
+                      ailments={ailmentsOf(m).map((a) => a.id)}
                       className="mx-auto h-auto w-full max-w-[190px] transition-transform duration-500 group-hover:scale-[1.04]"
                     />
                   </Link>

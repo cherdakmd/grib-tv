@@ -16,8 +16,10 @@ import { ensureSeed } from "./seed";
 import { donationStats } from "./donations-stats";
 import { refreshGoals } from "./goals";
 import {
+  AILMENT_META,
   CARE_CODES,
   COMMAND_ALIASES,
+  ailmentsOf,
   DEFAULT_EFFECTS,
   buildHelpText,
   applyDeltas,
@@ -109,6 +111,7 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     ageHours: Math.round(vitals.ageDays * 24 * 10) / 10,
     lifePhase: vitals.phase,
     satiety: vitals.satiety,
+    ailments: vitals.ailments,
     mutation: m.mutation,
     isActive: m.isActive,
     isPublic: m.isPublic,
@@ -249,6 +252,39 @@ async function logSystemEvent(
   }
 }
 
+/** Болезни: сравнить с прошлым состоянием и отметить изменения в журнале. */
+async function syncAilments(m: MushroomRow): Promise<void> {
+  const current = ailmentsOf(m)
+    .map((a) => a.id)
+    .sort()
+    .join(",");
+  const previous = m.ailment ?? "";
+  if (current === previous) return;
+  m.ailment = current;
+  await db.update(mushrooms).set({ ailment: current, updatedAt: new Date() }).where(eq(mushrooms.id, m.id));
+
+  if (current && !previous) {
+    const first = ailmentsOf(m)[0];
+    await logSystemEvent(m.id, "illness", `Заболевание: ${first.label}`, `${first.emoji} ${first.label}: ${first.hint} Лечение: ${AILMENT_META[first.id].cure}`, {
+      health: -1,
+    });
+  } else if (!current && previous) {
+    await logSystemEvent(m.id, "recovered", "Гриб вылечился", "✨ Питомец снова здоров: болезни отступили, можно жить дальше.", {
+      health: 1,
+    });
+  } else if (current && previous) {
+    const ids = current.split(",");
+    const oldIds = previous.split(",");
+    const added = ids.filter((id) => !oldIds.includes(id));
+    if (added.length > 0) {
+      const meta = AILMENT_META[added[0] as keyof typeof AILMENT_META];
+      if (meta) {
+        await logSystemEvent(m.id, "illness", `Новое заболевание: ${meta.label}`, `${meta.emoji} ${meta.label}: ${meta.hint}`, { health: -1 });
+      }
+    }
+  }
+}
+
 /** Спора вылупляется, когда истекает её таймер (забота его ускоряет). */
 async function hatchIfReady(m: MushroomRow): Promise<boolean> {
   if (!m.hatchAt || m.hatchedAt) return false;
@@ -296,6 +332,7 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
       .where(eq(mushrooms.id, m.id));
   }
   await hatchIfReady(m);
+  await syncAilments(m);
   if (m.stage !== prevStage && prevStage !== "spore" && m.stage !== "spore") {
     const meta = stageMeta(m.stage);
     await logSystemEvent(m.id, "stage_up", `Новая стадия: ${meta.label}`, `${meta.emoji} Гриб вырос: ${meta.label}. ${meta.hint}`, {
@@ -621,7 +658,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   let reaction =
     code === "help" && helpCatalog
       ? buildHelpText(helpCatalog)
-      : reactionFor(code, { name: mushroom.name, mood: moodOf(mushroom) });
+      : reactionFor(code, { name: mushroom.name, mood: moodOf(mushroom), stage: mushroom.stage });
   reaction += comboNote + streakNote;
   if (pendingRename && code !== "rename") {
     reaction += ` Кстати, новое имя — «${mushroom.name}».`;
@@ -652,6 +689,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
     .where(eq(mushrooms.id, mushroom.id));
 
   await hatchIfReady(mushroom);
+  await syncAilments(mushroom);
 
   const [eventRow] = await db
     .insert(influenceEvents)
