@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   chatterFor,
   cn,
@@ -11,6 +11,7 @@ import {
   type BundleDTO,
   type EventDTO,
 } from "@/lib/game";
+import { lookOf } from "@/lib/game";
 import { type OverlayConfig, type StatMetricId } from "@/lib/overlay";
 import MushroomTank from "./MushroomTank";
 import GoalBar from "./GoalBar";
@@ -155,6 +156,18 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
   }, [data?.events.length]);
 
   const m = data?.mushroom;
+
+  // Стиль сцены: в пресете оверлея можно закрепить оформление (например,
+  // «неоновый» для хоррор-сцены), не меняя сохранённый вид питомца.
+  const sceneLook = useMemo(() => {
+    const base = lookOf(m ?? undefined);
+    return {
+      ...base,
+      art: config.art === "auto" ? base.art : config.art,
+      pixelPalette: config.pixelPalette === "auto" ? base.pixelPalette : config.pixelPalette,
+      neonAccent: config.neonAccent === "auto" ? base.neonAccent : config.neonAccent,
+    };
+  }, [m, config.art, config.pixelPalette, config.neonAccent]);
   const scale = config.scale / 100;
   const font = config.fontScale / 100;
   const tankWidth = Math.round(config.width * scale);
@@ -228,7 +241,7 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
               happiness={m.happiness}
               stage={m.stage}
               mutation={m.mutation}
-              look={m}
+              look={sceneLook}
               volumeMl={m.volumeMl}
               cleanliness={m.cleanliness}
               sleeping={m.sleeping}

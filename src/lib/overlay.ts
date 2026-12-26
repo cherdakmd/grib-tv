@@ -7,6 +7,8 @@
 // сохраняется пресетами в базе.
 // ===========================================================================
 
+import { ART_STYLES, NEON_ACCENTS, PIXEL_PALETTES } from "./game";
+
 export type OverlayPos = "tl" | "tc" | "tr" | "bl" | "bc" | "br";
 
 export const OVERLAY_POSITIONS: Array<{ id: OverlayPos; label: string }> = [
@@ -62,6 +64,10 @@ export type OverlayConfig = {
   fontScale: number;
   shadow: boolean;
   background: OverlayBackground;
+  // --- стиль сцены: можно переопределить оформление гриба прямо в OBS ---
+  art: string; // auto | real | toon | pixel | neon | watercolor
+  pixelPalette: string; // auto | modern | gameboy | nes | c64
+  neonAccent: string; // auto | cyan | magenta | lime | gold | blood
 };
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
@@ -90,6 +96,9 @@ export const DEFAULT_OVERLAY: OverlayConfig = {
   radius: 18,
   fontScale: 100,
   shadow: true,
+  art: "auto",
+  pixelPalette: "auto",
+  neonAccent: "auto",
   background: "transparent",
 };
 
@@ -161,6 +170,15 @@ export function parseOverlayConfig(params: Record<string, string | string[] | un
   const bg = get("bg");
   if (bg === "dark" || bg === "cream" || bg === "transparent") cfg.background = bg;
 
+  const artRaw = get("art");
+  if (artRaw && (artRaw === "auto" || ART_STYLES[artRaw])) cfg.art = artRaw;
+
+  const palRaw = get("pal");
+  if (palRaw && (palRaw === "auto" || PIXEL_PALETTES[palRaw])) cfg.pixelPalette = palRaw;
+
+  const neonRaw = get("neon");
+  if (neonRaw && (neonRaw === "auto" || NEON_ACCENTS[neonRaw])) cfg.neonAccent = neonRaw;
+
   const metrics = get("metrics");
   if (metrics) {
     const wanted = metrics.split(",").filter((id): id is StatMetricId => STAT_METRICS.some((m) => m.id === id));
@@ -188,6 +206,9 @@ export function overlayQuery(config: OverlayConfig): string {
   if (config.accent !== DEFAULT_OVERLAY.accent) q.set("accent", config.accent.replace("#", ""));
   if (config.textColor !== DEFAULT_OVERLAY.textColor) q.set("text", config.textColor.replace("#", ""));
   if (config.background !== DEFAULT_OVERLAY.background) q.set("bg", config.background);
+  if (config.art !== DEFAULT_OVERLAY.art) q.set("art", config.art);
+  if (config.pixelPalette !== DEFAULT_OVERLAY.pixelPalette) q.set("pal", config.pixelPalette);
+  if (config.neonAccent !== DEFAULT_OVERLAY.neonAccent) q.set("neon", config.neonAccent);
   const defaultMetrics = DEFAULT_OVERLAY.statsMetrics.join(",");
   if (config.statsMetrics.join(",") !== defaultMetrics) q.set("metrics", config.statsMetrics.join(","));
   return q.toString();
@@ -203,10 +224,13 @@ export function normalizeOverlayConfig(input: unknown): OverlayConfig {
   if (!input || typeof input !== "object") return { ...DEFAULT_OVERLAY };
   const raw = input as Record<string, unknown>;
   const params: Record<string, string> = {};
+  // длинные имена полей конфига ↔ короткие ключи query
+  const alias: Record<string, string> = { pixelPalette: "pal", neonAccent: "neon" };
   for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === "boolean") params[key] = value ? "1" : "0";
-    else if (typeof value === "number") params[key] = String(value);
-    else if (typeof value === "string") params[key] = value;
+    const k = alias[key] ?? key;
+    if (typeof value === "boolean") params[k] = value ? "1" : "0";
+    else if (typeof value === "number") params[k] = String(value);
+    else if (typeof value === "string") params[k] = value;
     else if (Array.isArray(value) && key === "statsMetrics") params.metrics = value.join(",");
   }
   return parseOverlayConfig(params);

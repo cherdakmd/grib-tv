@@ -1,4 +1,4 @@
-import { ACCESSORIES, JAR_SHAPES, MUTATION_PALETTE, SCOBY_TONES, TEA_TYPES, clamp, normalizeLook, stageMeta } from "@/lib/game";
+import { ACCESSORIES, JAR_SHAPES, MUTATION_PALETTE, NEON_ACCENTS, SCOBY_TONES, TEA_TYPES, clamp, normalizeLook, stageMeta } from "@/lib/game";
 import { mix, rndSeq, round, seedOf } from "./shapes";
 import type { TankProps } from "./types";
 
@@ -8,10 +8,6 @@ import type { TankProps } from "./types";
 // <defs>, а на холст выводится дважды: размытая копия для свечения и резкая
 // сверху. Так что фильтров всего два, а не по одному на элемент.
 // ===========================================================================
-
-const CYAN = "#3ef2ff";
-const MAGENTA = "#ff54d8";
-const LIME = "#a8ff60";
 
 export default function NeonTank({
   name,
@@ -48,6 +44,11 @@ export default function NeonTank({
   const teaLabel = TEA_TYPES[teaType]?.label ?? "Домашний чай";
   const safeName = name.length > 12 ? `${name.slice(0, 11)}…` : name;
   const accent = MUTATION_PALETTE[mutation % MUTATION_PALETTE.length];
+  // Палитра трубок: пользователь выбирает акцент в студии.
+  const pal = NEON_ACCENTS[l.neonAccent] ?? NEON_ACCENTS.cyan;
+  const CYAN = pal.tube;
+  const MAGENTA = pal.sign;
+  const LIME = pal.warm;
   const stageInfo = stageMeta(stage);
   const accessory = l.accessory === "none" && elder && l.eyeStyle === "dot" ? "glasses" : l.accessory;
 
@@ -163,7 +164,7 @@ export default function NeonTank({
               </g>
 
               {/* лицо */}
-              <g transform="translate(0 0)" clipPath={`url(#${uid}-face)`}>
+              <g clipPath={`url(#${uid}-face)`}>
                 {sleeping || sad || l.eyeStyle === "sleepy" ? (
                   <g stroke={CYAN} strokeWidth="2">
                     <path d={`M${round(-eyeDX - eyeR)} ${round(eyeDY)} q${round(eyeR)} ${round(eyeR * 0.7)} ${round(eyeR * 2)} 0`} />
@@ -345,11 +346,13 @@ export default function NeonTank({
           );
         })}
 
-        {/* сканлайн */}
+        {/* сканлайн (можно отключить в студии) */}
+        {l.neonScan && (
         <g className="neon-scan">
           <rect x={shape.x} y={teaY} width={shape.w} height="2" fill={CYAN} opacity="0.25" />
           <rect x={shape.x} y={teaY + 4} width={shape.w} height="1" fill={CYAN} opacity="0.12" />
         </g>
+        )}
 
         {/* заливка желе */}
         {!spore && (

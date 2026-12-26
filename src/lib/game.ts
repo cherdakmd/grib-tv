@@ -169,8 +169,11 @@ export type MushroomDTO = {
   accessory: string;
   pattern: string;
   fizz: number;
-  /** Стиль отрисовки банки: real | toon. */
+  /** Стиль отрисовки банки: real | toon | pixel | neon | watercolor. */
   art: string;
+  neonAccent: string;
+  neonScan: boolean;
+  pixelPalette: string;
   lastCareAt: string;
   notes: string | null;
   createdAt: string;
@@ -438,7 +441,7 @@ export function petVitalsOf(m: {
 // ---------------------------------------------------------------------------
 export type MushroomLook = {
   tagline: string;
-  /** Графика сцены: realistic — объёмный гриб в стекле, toon — рисованный. */
+  /** Графика сцены: real | toon | pixel | neon | watercolor. */
   art: string;
   jarShape: string;
   scobyTone: string;
@@ -446,6 +449,12 @@ export type MushroomLook = {
   accessory: string;
   pattern: string;
   fizz: number;
+  /** Акцент неонового стиля: cyan | magenta | lime | gold | blood. */
+  neonAccent: string;
+  /** Сканлайн внутри стекла — только для неона. */
+  neonScan: boolean;
+  /** Палитра пиксельного стиля: modern | gameboy | nes | c64. */
+  pixelPalette: string;
 };
 
 export const ART_STYLES: Record<string, { label: string; hint: string; icon: string }> = {
@@ -453,6 +462,24 @@ export const ART_STYLES: Record<string, { label: string; hint: string; icon: str
   toon: { label: "Мультяшный", hint: "Прежний рисованный вид с толстым контуром", icon: "✎" },
   pixel: { label: "Пиксельный", hint: "8-бит: сетка 4×4, дизеринг и пошаговые анимации", icon: "▦" },
   neon: { label: "Неоновый", hint: "Тёмный корпус, светящиеся трубки и сканлайн — для тёмных сцен", icon: "✧" },
+  watercolor: { label: "Акварельный", hint: "Бумага, размытые пятна чая, тушь и мягкие затёки", icon: "❀" },
+};
+
+/** Акценты неона: пара «трубки» + «вывеска». */
+export const NEON_ACCENTS: Record<string, { label: string; hint: string; tube: string; sign: string; warm: string }> = {
+  cyan: { label: "Циан", hint: "Классический киберпанк: циан и маджента", tube: "#3ef2ff", sign: "#ff54d8", warm: "#a8ff60" },
+  magenta: { label: "Маджента", hint: "Розовый неон и фиолетовые трубки", tube: "#ff54d8", sign: "#a06bff", warm: "#ffd166" },
+  lime: { label: "Лайм", hint: "Кислотный зелёный и бирюза", tube: "#a8ff60", sign: "#3ef2ff", warm: "#ffe066" },
+  gold: { label: "Золото", hint: "Тёплый янтарный неон, лаунж-бар", tube: "#ffcf6b", sign: "#ff8a3d", warm: "#a8ff60" },
+  blood: { label: "Кровь", hint: "Красный неон для хоррор-сцен", tube: "#ff4d4d", sign: "#ff2f6d", warm: "#ffd166" },
+};
+
+/** Палитры пиксельного стиля. */
+export const PIXEL_PALETTES: Record<string, { label: string; hint: string; ink: string; paper: string; tea: string; glass: string; accent: string }> = {
+  modern: { label: "Современная", hint: "Тёплый чай, голубое стекло", ink: "#2b1c12", paper: "#f6ead3", tea: "#b8742c", glass: "#cbe7f5", accent: "#7cb342" },
+  gameboy: { label: "Game Boy", hint: "Четыре оттенка зелёного", ink: "#0f380f", paper: "#9bbc0f", tea: "#8bac0f", glass: "#e0f8d0", accent: "#306230" },
+  nes: { label: "NES", hint: "Яркая 8-битная палитра", ink: "#000000", paper: "#fcfcfc", tea: "#d82800", glass: "#a4e4fc", accent: "#00a800" },
+  c64: { label: "C64", hint: "Синий и фиолетовый, как на Commodore", ink: "#1b1b4b", paper: "#8b8bd6", tea: "#6c5eb5", glass: "#b0b0e8", accent: "#7cbb5c" },
 };
 
 export const SCOBY_TONES: Record<string, { label: string; light: string; mid: string; dark: string; edge: string }> = {
@@ -510,7 +537,7 @@ export const LOOK_PRESETS: Array<{
   hint: string;
   /** Пресет-«образ» переключает и стиль графики, а не только форму и тон. */
   switchArt?: boolean;
-  look: MushroomLook;
+  look: Partial<MushroomLook>;
 }> = [
   {
     id: "classic",
@@ -557,11 +584,21 @@ export const LOOK_PRESETS: Array<{
     switchArt: true,
     look: { art: "neon", tagline: "Брожу в неоне", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "glasses", pattern: "rings", fizz: 8 },
   },
+  {
+    id: "sketch",
+    label: "Этюд",
+    hint: "Акварельный стиль: бумага, тушь и пятна чая",
+    switchArt: true,
+    look: { art: "watercolor", tagline: "Нарисован с натуры", jarShape: "round", scobyTone: "honey", eyeStyle: "dot", accessory: "flower", pattern: "spots", fizz: 4 },
+  },
 ];
 
 export const DEFAULT_LOOK: MushroomLook = {
   tagline: "",
   art: "real",
+  neonAccent: "cyan",
+  neonScan: true,
+  pixelPalette: "modern",
   jarShape: "classic",
   scobyTone: "cream",
   eyeStyle: "dot",
@@ -581,6 +618,9 @@ export function normalizeLook(input?: Partial<MushroomLook> | null): MushroomLoo
     accessory: ACCESSORIES[raw.accessory ?? ""] ? (raw.accessory as string) : "none",
     pattern: PATTERNS[raw.pattern ?? ""] ? (raw.pattern as string) : "plain",
     fizz: clamp(Math.round(Number(raw.fizz ?? 5) || 5), 1, 10),
+    neonAccent: NEON_ACCENTS[raw.neonAccent ?? ""] ? (raw.neonAccent as string) : "cyan",
+    neonScan: raw.neonScan === undefined ? true : Boolean(raw.neonScan),
+    pixelPalette: PIXEL_PALETTES[raw.pixelPalette ?? ""] ? (raw.pixelPalette as string) : "modern",
   };
 }
 

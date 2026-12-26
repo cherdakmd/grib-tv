@@ -716,6 +716,42 @@ select.field-input {
   animation: neon-scan 6.5s linear infinite;
 }
 
+
+/* ===========================================================================
+   Акварельный стиль: желе «плывёт» как на мокрой бумаге, пигмент расходится.
+   =========================================================================== */
+@keyframes wc-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.5deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(0.5deg);
+  }
+}
+.wc-sway {
+  animation: wc-sway 7.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes wc-bloom {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+}
+.wc-bloom {
+  animation: wc-bloom 6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

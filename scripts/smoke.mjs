@@ -333,7 +333,7 @@ try {
     // стиль графики: все четыре рендера переключаются и сохраняются
     const artSeen = [];
     let artOk = true;
-    for (const art of ["toon", "pixel", "neon", "real"]) {
+    for (const art of ["toon", "pixel", "neon", "watercolor", "real"]) {
       const res = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", cookie },
@@ -343,7 +343,34 @@ try {
       artSeen.push(`${art}→${body?.mushroom?.art ?? res.status}`);
       if (!(res.status === 200 && body?.mushroom?.art === art)) artOk = false;
     }
-    check("PATCH /api/mushrooms/:id → четыре стиля графики (real/toon/pixel/neon)", artOk, artSeen.join(" "));
+    check("PATCH /api/mushrooms/:id → пять стилей графики (real/toon/pixel/neon/watercolor)", artOk, artSeen.join(" "));
+
+    const styleRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ art: "neon", neonAccent: "gold", neonScan: false, pixelPalette: "gameboy" }),
+    });
+    const styleBody = await styleRes.json().catch(() => ({}));
+    check(
+      "PATCH /api/mushrooms/:id → цвет неона, сканлайн и палитра пикселей",
+      styleRes.status === 200 &&
+        styleBody?.mushroom?.neonAccent === "gold" &&
+        styleBody?.mushroom?.neonScan === false &&
+        styleBody?.mushroom?.pixelPalette === "gameboy",
+      `accent=${styleBody?.mushroom?.neonAccent} scan=${styleBody?.mushroom?.neonScan} pal=${styleBody?.mushroom?.pixelPalette}`,
+    );
+
+    const junkStyle = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ neonAccent: "rainbow-3000", pixelPalette: "vga" }),
+    });
+    const junkBody = await junkStyle.json().catch(() => ({}));
+    check(
+      "неизвестный акцент и палитра откатываются к дефолтам",
+      junkStyle.status === 200 && junkBody?.mushroom?.neonAccent === "cyan" && junkBody?.mushroom?.pixelPalette === "modern",
+      `accent=${junkBody?.mushroom?.neonAccent} pal=${junkBody?.mushroom?.pixelPalette}`,
+    );
 
     const badArt = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
       method: "PATCH",
@@ -365,14 +392,14 @@ try {
   // HTTP (SVG рисуется в браузере), зато можно проверить исходники.
   const tankDir = join(root, "src", "components", "mushroom");
   const tankSrc = {};
-  for (const name of ["RealTank", "ToonTank", "PixelTank", "NeonTank"]) {
+  for (const name of ["RealTank", "ToonTank", "PixelTank", "NeonTank", "WatercolorTank"]) {
     const file = join(tankDir, `${name}.tsx`);
     tankSrc[name] = existsSync(file) ? readFileSync(file, "utf8") : "";
   }
   const css = readFileSync(join(root, "src", "app", "globals.css"), "utf8");
 
   check(
-    "четыре рендера на месте и рисуют один и тот же холст 320×400",
+    "пять рендеров на месте и рисуют один и тот же холст 320×400",
     Object.values(tankSrc).every((src) => src.includes('viewBox="0 0 320 400"')),
     Object.entries(tankSrc)
       .map(([n, src]) => `${n}:${src ? "ok" : "нет файла"}`)
@@ -430,17 +457,51 @@ try {
   );
   check(
     "пресеты-образы переключают стиль, остальные его не отбирают",
-    /switchArt: true/.test(presetBlock) && /art: preset\.switchArt \? preset\.look\.art : f\.art/.test(
+    /switchArt: true/.test(presetBlock) && /art: preset\.switchArt \? \(?preset\.look\.art/.test(
       readFileSync(join(root, "src", "components", "MushroomStudio.tsx"), "utf8"),
     ),
     `${(presetBlock.match(/switchArt: true/g) ?? []).length} пресета-образа`,
   );
 
+  const stylePresetsRes = await fetch(`${base}/api/overlay-presets`);
+  const stylePresetsBody = await stylePresetsRes.json().catch(() => ({}));
+  check(
+    "оверлей: в конфиге есть стиль графики сцены (art/palette/neon)",
+    stylePresetsBody?.defaults?.art === "auto" &&
+      stylePresetsBody?.defaults?.pixelPalette === "auto" &&
+      stylePresetsBody?.defaults?.neonAccent === "auto",
+    `art=${stylePresetsBody?.defaults?.art} pal=${stylePresetsBody?.defaults?.pixelPalette} neon=${stylePresetsBody?.defaults?.neonAccent}`,
+  );
+
+  const sceneOverlay = await fetch(`${base}/overlay?art=neon&neon=gold&pal=gameboy`);
+  check("GET /overlay со стилем сцены → 200", sceneOverlay.status === 200, `HTTP ${sceneOverlay.status}`);
+
   const dispatcherSrc = readFileSync(join(root, "src", "components", "MushroomTank.tsx"), "utf8");
   check(
-    "диспетчер знает все четыре стиля",
-    ["RealTank", "ToonTank", "PixelTank", "NeonTank"].every((n) => dispatcherSrc.includes(n)),
+    "диспетчер знает все пять стилей",
+    ["RealTank", "ToonTank", "PixelTank", "NeonTank", "WatercolorTank"].every((n) => dispatcherSrc.includes(n)),
     "MushroomTank.tsx",
+  );
+
+  const wcSrc = tankSrc.WatercolorTank;
+  check(
+    "акварельный стиль: размытый край пятна и бумажное зерно",
+    wcSrc.includes("feDisplacementMap") && wcSrc.includes("feTurbulence") && wcSrc.includes("-grain"),
+    wcSrc.length ? "источник прочитан" : "нет файла",
+  );
+
+  // clipPath считается в системе координат элемента: сочетать его с translate
+  // на одном теге нельзя — гриб уезжает из кадра (проверено в акварели).
+  const clipTransform = [];
+  for (const [name, src] of Object.entries(tankSrc)) {
+    for (const line of src.split("\n")) {
+      if (line.includes("clipPath=") && /\stransform[={]/.test(line)) clipTransform.push(`${name}: ${line.trim().slice(0, 56)}`);
+    }
+  }
+  check(
+    "clipPath не стоит на одном теге с transform",
+    clipTransform.length === 0,
+    clipTransform[0] ?? "чисто",
   );
 
   const backupSrc = readFileSync(join(root, "src", "lib", "backup.ts"), "utf8");

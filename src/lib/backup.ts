@@ -191,6 +191,9 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
         fizz: Number(row.fizz ?? 5),
         // любое известное оформление переживает бэкап; мусор сводим к "real"
         art: normalizeLook({ art: typeof row.art === "string" ? row.art : undefined }).art,
+        neonAccent: normalizeLook({ neonAccent: typeof row.neonAccent === "string" ? row.neonAccent : undefined }).neonAccent,
+        neonScan: typeof row.neonScan === "boolean" ? row.neonScan : true,
+        pixelPalette: normalizeLook({ pixelPalette: typeof row.pixelPalette === "string" ? row.pixelPalette : undefined }).pixelPalette,
         notes: row.notes ? String(row.notes).slice(0, 500) : null,
         lastTickAt: toDate(row.lastTickAt) ?? new Date(),
         lastCareAt: toDate(row.lastCareAt) ?? new Date(),

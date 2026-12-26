@@ -1,6 +1,7 @@
 import {
   ACCESSORIES,
   JAR_SHAPES,
+  PIXEL_PALETTES,
   MUTATION_PALETTE,
   SCOBY_TONES,
   TEA_TYPES,
@@ -109,7 +110,19 @@ export default function PixelTank({
 }: TankProps) {
   const l = normalizeLook(look);
   const shape = JAR_SHAPES[l.jarShape] ?? JAR_SHAPES.classic;
-  const tone = SCOBY_TONES[l.scobyTone] ?? SCOBY_TONES.cream;
+  // Палитра 8-битной сцены: своя у каждой «консоли».
+  const pal = PIXEL_PALETTES[l.pixelPalette] ?? PIXEL_PALETTES.modern;
+  const baseTone = SCOBY_TONES[l.scobyTone] ?? SCOBY_TONES.cream;
+  const palShift = l.pixelPalette === "modern" ? 0 : 0.45;
+  const tone = palShift
+    ? {
+        ...baseTone,
+        light: mix(baseTone.light, pal.paper, palShift),
+        mid: mix(baseTone.mid, pal.accent, palShift),
+        dark: mix(baseTone.dark, pal.ink, palShift),
+        edge: mix(baseTone.edge, pal.ink, palShift),
+      }
+    : baseTone;
 
   const growthPct = clamp(growth, 0, 100);
   const happy = happiness >= 66;
@@ -148,12 +161,14 @@ export default function PixelTank({
   const uid = `px-${l.jarShape}-${l.scobyTone}-${l.eyeStyle}-${l.pattern}-${l.accessory}-${mutation}-${Math.round(growthPct)}`;
   const seed = seedOf(uid);
 
-  const teaLight = mix(liquidColor, "#fff3d6", 0.4);
-  const teaDark = mix(liquidColor, "#2a1206", 0.45);
-  const ink = "#241206";
-  const glassLight = "#ddf3ff";
-  const glassMid = "#a9d9ec";
-  const glassDark = "#6fa8c0";
+  // В ретро-палитрах чай берём из палитры: иначе коричневый чай «выпадает» из 4 оттенков.
+  const teaBase = l.pixelPalette === "modern" ? liquidColor : pal.tea;
+  const teaLight = mix(teaBase, pal.paper, 0.42);
+  const teaDark = mix(teaBase, pal.ink, 0.45);
+  const ink = pal.ink;
+  const glassLight = mix(pal.glass, "#ffffff", 0.45);
+  const glassMid = pal.glass;
+  const glassDark = mix(pal.glass, pal.ink, 0.35);
 
   const labelW = q(Math.min(150, w0 - 26));
   const labelH = l.tagline ? 64 : 48;
@@ -182,7 +197,7 @@ export default function PixelTank({
     >
       <defs>
         <pattern id={`${uid}-dither`} width={CELL * 2} height={CELL * 2} patternUnits="userSpaceOnUse">
-          <rect width={CELL * 2} height={CELL * 2} fill={liquidColor} />
+          <rect width={CELL * 2} height={CELL * 2} fill={teaBase} opacity="0" />
           <rect width={CELL} height={CELL} fill={teaDark} opacity="0.28" />
           <rect x={CELL} y={CELL} width={CELL} height={CELL} fill={teaDark} opacity="0.28" />
         </pattern>
@@ -204,7 +219,7 @@ export default function PixelTank({
 
       <g clipPath={`url(#${uid}-clip)`}>
         {/* чай: плотный тон, дизеринг только в глубине */}
-        <rect x={x0} y={teaY} width={w0} height={bottom - teaY} fill={liquidColor} />
+        <rect x={x0} y={teaY} width={w0} height={bottom - teaY} fill={teaBase} />
         <rect x={x0} y={q(teaY + (bottom - teaY) * 0.45)} width={w0} height={q((bottom - teaY) * 0.55)} fill={`url(#${uid}-dither)`} opacity="0.55" />
         <rect x={x0} y={q(bottom - CELL * 3)} width={w0} height={CELL * 3} fill={teaDark} opacity="0.35" />
         <rect x={x0} y={teaY} width={w0} height={CELL * 2} fill={teaLight} />

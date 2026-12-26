@@ -20,6 +20,8 @@ import {
 import {
   ACCESSORIES,
   ART_STYLES,
+  NEON_ACCENTS,
+  PIXEL_PALETTES,
   EYE_STYLES,
   JAR_SHAPES,
   LOOK_PRESETS,
@@ -61,6 +63,9 @@ type FormState = {
   accessory: string;
   pattern: string;
   fizz: number;
+  neonAccent: string;
+  neonScan: boolean;
+  pixelPalette: string;
   isActive: boolean;
   isPublic: boolean;
   notes: string;
@@ -96,6 +101,9 @@ function fromMushroom(m?: MushroomDTO | null): FormState {
     accessory: look.accessory,
     pattern: look.pattern,
     fizz: look.fizz,
+    neonAccent: look.neonAccent,
+    neonScan: look.neonScan,
+    pixelPalette: look.pixelPalette,
     isActive: m?.isActive ?? false,
     isPublic: m?.isPublic ?? true,
     notes: m?.notes ?? "",
@@ -180,6 +188,15 @@ function OptionChips<T extends { label: string; hint?: string }>({
   );
 }
 
+// Фон миниатюр в галерее стилей: неону нужен тёмный, акварели — бумажный.
+const ART_GALLERY_BG: Record<string, string> = {
+  real: "bg-[#2a1909]",
+  toon: "bg-[#f2e6cf]",
+  pixel: "bg-[#f6ead3]",
+  neon: "bg-[#08060f]",
+  watercolor: "bg-[#f8f1e4]",
+};
+
 // Плашки-иконки для «Стиля графики»: у каждого рендера свой характер.
 const ART_ICON: Record<string, string> = {
   real: "radial-gradient(circle at 35% 30%, #fff3d0, #d9b47c 60%, #8b6236)",
@@ -213,8 +230,23 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
       accessory: form.accessory,
       pattern: form.pattern,
       fizz: form.fizz,
+      neonAccent: form.neonAccent,
+      neonScan: form.neonScan,
+      pixelPalette: form.pixelPalette,
     }),
-    [form.tagline, form.art, form.jarShape, form.scobyTone, form.eyeStyle, form.accessory, form.pattern, form.fizz],
+    [
+      form.tagline,
+      form.art,
+      form.jarShape,
+      form.scobyTone,
+      form.eyeStyle,
+      form.accessory,
+      form.pattern,
+      form.fizz,
+      form.neonAccent,
+      form.neonScan,
+      form.pixelPalette,
+    ],
   );
 
   const previewStage = stageForGrowth(form.growth);
@@ -223,7 +255,7 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
   const applyPreset = (preset: (typeof LOOK_PRESETS)[number]) => {
     // Обычный пресет меняет внешность, но не отбирает выбранный стиль графики;
     // пресеты-«образы» (Аркада, Киберпанк) переключают и сам стиль.
-    setForm((f) => ({ ...f, ...preset.look, art: preset.switchArt ? preset.look.art : f.art }));
+    setForm((f) => ({ ...f, ...preset.look, art: preset.switchArt ? (preset.look.art ?? f.art) : f.art }));
     setSaved(false);
   };
 
@@ -333,7 +365,7 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
                     : "border-tea-700/15 bg-cream-50 text-tea-800 hover:border-tea-400 hover:bg-cream-100",
                 )}
               >
-                {p.switchArt && <span aria-hidden>{ART_STYLES[p.look.art]?.icon}</span>}
+                {p.switchArt && p.look.art && <span aria-hidden>{ART_STYLES[p.look.art]?.icon}</span>}
                 {p.label}
               </button>
             ))}
@@ -506,7 +538,7 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
           <div className="flex flex-col gap-5">
             <div>
               <p className="field-label">Стиль графики</p>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {Object.entries(ART_STYLES).map(([key, art]) => {
                   const active = key === form.art;
                   return (
@@ -515,31 +547,90 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
                       type="button"
                       onClick={() => set("art", key)}
                       aria-pressed={active}
+                      title={art.hint}
                       className={cn(
-                        "flex flex-col items-start gap-1 rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.98]",
-                        active ? "border-tea-500/60 bg-tea-500/10 ring-2 ring-tea-500/25" : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400/50",
+                        "group overflow-hidden rounded-2xl border text-left transition active:scale-[0.98]",
+                        active
+                          ? "border-tea-500/70 ring-2 ring-tea-500/30"
+                          : "border-tea-700/12 hover:border-tea-400/60",
                       )}
                     >
-                      <span className="flex items-center gap-2 text-[0.82rem] font-extrabold text-tea-950">
-                        <span
-                          className="grid h-6 w-6 place-items-center rounded-full text-[0.7rem]"
-                          style={{
-                            background:
-                              ART_ICON[key] ??
-                              "linear-gradient(160deg,#fff3d0,#e8c89a)",
-                            color: key === "neon" ? "#3ef2ff" : undefined,
-                          }}
-                        >
-                          {art.icon}
-                        </span>
-                        {art.label}
+                      <span className={cn("flex h-[112px] items-end justify-center overflow-hidden", ART_GALLERY_BG[key] ?? "bg-cream-100")}>
+                        <MushroomTank
+                          name={form.name.trim() || "Гриб"}
+                          teaType={form.teaType}
+                          liquidColor={form.liquidColor}
+                          growth={form.growth}
+                          happiness={form.happiness}
+                          stage={previewStage}
+                          mutation={initial?.mutation ?? 0}
+                          look={{ ...look, art: key }}
+                          className="h-[150px] w-auto shrink-0"
+                        />
                       </span>
-                      <span className="text-[0.7rem] font-semibold leading-snug text-tea-800/65">{art.hint}</span>
+                      <span className="flex items-center gap-1.5 bg-cream-50/80 px-2 py-1.5">
+                        <span aria-hidden className="text-[0.72rem]">{art.icon}</span>
+                        <span className="truncate text-[0.72rem] font-extrabold text-tea-950">{art.label}</span>
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              <p className="mt-1.5 text-[0.68rem] font-semibold leading-relaxed text-tea-900/50">
+                {ART_STYLES[form.art]?.hint ?? "Выберите, как рисовать сцену."}
+              </p>
             </div>
+
+            {form.art === "pixel" && (
+              <div>
+                <p className="field-label">Палитра 8-битной сцены</p>
+                <OptionChips
+                  options={PIXEL_PALETTES}
+                  value={form.pixelPalette}
+                  onChange={(v) => set("pixelPalette", v)}
+                  renderSwatch={(key) => (
+                    <span className="flex shrink-0 gap-0.5">
+                      {[PIXEL_PALETTES[key].ink, PIXEL_PALETTES[key].tea, PIXEL_PALETTES[key].glass, PIXEL_PALETTES[key].paper].map((c) => (
+                        <span key={c} className="h-4 w-1.5 rounded-[2px] ring-1 ring-black/10" style={{ background: c }} />
+                      ))}
+                    </span>
+                  )}
+                />
+              </div>
+            )}
+
+            {form.art === "neon" && (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <p className="field-label">Цвет неона</p>
+                  <OptionChips
+                    options={NEON_ACCENTS}
+                    value={form.neonAccent}
+                    onChange={(v) => set("neonAccent", v)}
+                    renderSwatch={(key) => (
+                      <span
+                        className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/20"
+                        style={{ background: `linear-gradient(135deg, ${NEON_ACCENTS[key].tube}, ${NEON_ACCENTS[key].sign})` }}
+                      />
+                    )}
+                  />
+                </div>
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+                  <span className="text-[0.78rem] font-extrabold text-tea-900">
+                    Сканлайн в чае
+                    <span className="mt-0.5 block text-[0.66rem] font-semibold text-tea-800/60">
+                      Бегущая световая полоса внутри банки
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={form.neonScan}
+                    onChange={(e) => set("neonScan", e.target.checked)}
+                    className="h-5 w-5 accent-tea-600"
+                  />
+                </label>
+              </div>
+            )}
 
             <div>
               <p className="field-label">Форма сосуда</p>

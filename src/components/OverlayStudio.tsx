@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Eye, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
-import { cn } from "@/lib/game";
+import { ART_STYLES, NEON_ACCENTS, PIXEL_PALETTES, cn } from "@/lib/game";
 import {
   DEFAULT_OVERLAY,
   OVERLAY_POSITIONS,
@@ -251,6 +251,99 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             <Slider label="Прозрачность панелей" value={config.panel} min={0} max={100} suffix="%" onChange={(v) => set("panel", v)} />
             <Slider label="Радиус" value={config.radius} min={0} max={48} suffix=" px" onChange={(v) => set("radius", v)} />
             <Slider label="Шрифт" value={config.fontScale} min={60} max={200} suffix="%" onChange={(v) => set("fontScale", v)} />
+          </div>
+
+          <div className="mt-4 border-t border-tea-700/10 pt-4">
+            <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Стиль графики в сцене</p>
+            <p className="mt-1 text-[0.7rem] font-semibold leading-relaxed text-tea-900/55">
+              «Как у гриба» — берёт оформление из студии SCOBY. Выберите другое — и эта сцена в OBS будет рисовать
+              гриба иначе, не меняя самого питомца. Настройки сохраняются в пресете.
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {[{ id: "auto", label: "Как у гриба", icon: "↺" }, ...Object.entries(ART_STYLES).map(([id, art]) => ({ id, label: art.label, icon: art.icon }))].map(
+                (opt) => {
+                  const active = config.art === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => set("art", opt.id)}
+                      aria-pressed={active}
+                      className={
+                        active
+                          ? "flex items-center gap-1.5 rounded-xl border border-tea-500/60 bg-tea-500/10 px-2 py-1.5 text-[0.72rem] font-extrabold text-tea-900 ring-2 ring-tea-500/20"
+                          : "flex items-center gap-1.5 rounded-xl border border-tea-700/12 bg-cream-50/70 px-2 py-1.5 text-[0.72rem] font-extrabold text-tea-800 hover:border-tea-400/50"
+                      }
+                    >
+                      <span aria-hidden>{opt.icon}</span>
+                      {opt.label}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+
+            {config.art === "neon" && (
+              <div className="mt-2">
+                <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Цвет неона</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(NEON_ACCENTS).map(([id, a]) => ({ id, label: a.label, tube: a.tube, sign: a.sign }))].map((opt) => {
+                    const active = config.neonAccent === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => set("neonAccent", opt.id)}
+                        aria-pressed={active}
+                        className={
+                          active
+                            ? "inline-flex items-center gap-1.5 rounded-full border border-tea-500/60 bg-tea-500/10 px-2 py-1 text-[0.7rem] font-extrabold text-tea-900"
+                            : "inline-flex items-center gap-1.5 rounded-full border border-tea-700/12 bg-cream-50 px-2 py-1 text-[0.7rem] font-extrabold text-tea-800 hover:border-tea-400/50"
+                        }
+                      >
+                        {"tube" in opt && opt.tube && (
+                          <span className="h-3 w-3 rounded-full" style={{ background: `linear-gradient(135deg, ${opt.tube}, ${opt.sign})` }} />
+                        )}
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {config.art === "pixel" && (
+              <div className="mt-2">
+                <p className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/50">Палитра</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {[{ id: "auto", label: "Как у гриба" }, ...Object.entries(PIXEL_PALETTES).map(([id, p]) => ({ id, label: p.label, ink: p.ink, tea: p.tea, glass: p.glass }))].map((opt) => {
+                    const active = config.pixelPalette === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => set("pixelPalette", opt.id)}
+                        aria-pressed={active}
+                        className={
+                          active
+                            ? "inline-flex items-center gap-1.5 rounded-full border border-tea-500/60 bg-tea-500/10 px-2 py-1 text-[0.7rem] font-extrabold text-tea-900"
+                            : "inline-flex items-center gap-1.5 rounded-full border border-tea-700/12 bg-cream-50 px-2 py-1 text-[0.7rem] font-extrabold text-tea-800 hover:border-tea-400/50"
+                        }
+                      >
+                        {"ink" in opt && opt.ink && (
+                          <span className="flex gap-0.5">
+                            {[opt.ink, opt.tea, opt.glass].map((c) => (
+                              <span key={c} className="h-3 w-1 rounded-[1px]" style={{ background: c }} />
+                            ))}
+                          </span>
+                        )}
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

@@ -105,7 +105,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     body.eyeStyle !== undefined ||
     body.accessory !== undefined ||
     body.pattern !== undefined ||
-    body.fizz !== undefined
+    body.fizz !== undefined ||
+    body.neonAccent !== undefined ||
+    body.neonScan !== undefined ||
+    body.pixelPalette !== undefined
   ) {
     const look = normalizeLook({
       tagline: body.tagline === undefined ? existing.tagline : str(body.tagline),
@@ -116,6 +119,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       accessory: body.accessory === undefined ? existing.accessory : str(body.accessory),
       pattern: body.pattern === undefined ? existing.pattern : str(body.pattern),
       fizz: body.fizz === undefined ? existing.fizz : Number(body.fizz),
+      neonAccent: body.neonAccent === undefined ? existing.neonAccent : str(body.neonAccent),
+      neonScan: body.neonScan === undefined ? existing.neonScan : Boolean(body.neonScan),
+      pixelPalette: body.pixelPalette === undefined ? existing.pixelPalette : str(body.pixelPalette),
     });
     patch.tagline = look.tagline;
     patch.art = look.art;
@@ -125,6 +131,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     patch.accessory = look.accessory;
     patch.pattern = look.pattern;
     patch.fizz = look.fizz;
+    patch.neonAccent = look.neonAccent;
+    patch.neonScan = look.neonScan;
+    patch.pixelPalette = look.pixelPalette;
   }
   if (body.notes !== undefined) patch.notes = body.notes === null ? null : str(body.notes).slice(0, 500);
   if (body.isActive !== undefined) {

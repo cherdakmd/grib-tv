@@ -34,6 +34,9 @@ export async function POST(req: Request) {
     accessory: str(body.accessory),
     pattern: str(body.pattern),
     fizz: Number(body.fizz ?? 5),
+    neonAccent: str(body.neonAccent, "cyan"),
+    neonScan: body.neonScan === undefined ? true : Boolean(body.neonScan),
+    pixelPalette: str(body.pixelPalette, "modern"),
   });
 
   if (isActive) await db.update(mushrooms).set({ isActive: false });
@@ -65,6 +68,9 @@ export async function POST(req: Request) {
       pattern: look.pattern,
       fizz: look.fizz,
       art: look.art,
+      neonAccent: look.neonAccent,
+      neonScan: look.neonScan,
+      pixelPalette: look.pixelPalette,
       notes: body.notes ? str(body.notes).slice(0, 500) : null,
     })
     .returning();

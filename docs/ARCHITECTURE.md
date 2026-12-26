@@ -42,7 +42,7 @@
 | Память питомца | `src/lib/memory.ts` (`pet_memory`) | kindness/harm по зрителям, тон реплик |
 | Конфиг оверлея | `src/lib/overlay.ts` | разбор/сборка URL, пресеты, нормализация стиля |
 | Студия оверлея | `src/components/OverlayStudio.tsx`, `/overlay-studio` | живой предпросмотр + сохранение пресетов |
-| Отрисовка банки | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
+| Отрисовка банки | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
 | Анимации сцены | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`) | только transform/opacity, отключаются при `prefers-reduced-motion` |
 | Болезни и лечение | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`) | состояния выводятся из показателей, переходы пишутся в журнал |
 | Забота с пульта | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx` | кнопки ухода без кулдаунов чата |
@@ -91,7 +91,7 @@
 | Таблица | Назначение | Ключевые поля |
 | --- | --- | --- |
 | `users` | стримеры и зрители | `email`, `username`, `password_hash`, `role`, `twitch_channel` |
-| `mushrooms` | культуры SCOBY | характеристики, `stage`, `mutation`, `liquid_color`, `is_active`; внешность: `jar_shape`, `scoby_tone`, `eye_style`, `accessory`, `pattern`, `fizz`, `art` (стиль графики: `real`/`toon`/`pixel`/`neon`), `tagline` |
+| `mushrooms` | культуры SCOBY | характеристики, `stage`, `mutation`, `liquid_color`, `is_active`; внешность: `jar_shape`, `scoby_tone`, `eye_style`, `accessory`, `pattern`, `fizz`, `art` (стиль графики: `real`/`toon`/`pixel`/`neon`/`watercolor`), `neon_accent`, `neon_scan`, `pixel_palette`, `tagline` |
 | `effects` | каталог воздействий (CRUD) | `code`, `source`, `min_amount`, `cooldown_seconds`, `deltas` (jsonb), `special` |
 | `influence_events` | журнал эфира | `source`, `actor_name`, `effect_code`, `deltas`, `reaction`, `created_at` |
 | `donations` | нормализованные донаты | `external_id` (уникальный), `amount`, `currency`, `status` |
