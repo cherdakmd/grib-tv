@@ -252,7 +252,11 @@ export default function ToonTank({
   const innerLeft = shape.x + 18;
   const innerWidth = shape.w - 36;
 
-  const clip = shape.path ? <path d={shape.path} /> : <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />;
+  const clip = shape.path ? (
+    <path d={shape.path} />
+  ) : (
+    <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />
+  );
 
   return (
     <svg
@@ -318,13 +322,20 @@ export default function ToonTank({
         {/* налёт и муть: чем грязнее банка, тем гуще плёнка */}
         {filth > 0 && (
           <g>
-            <rect x="0" y={teaY} width="320" height={Math.max(0, 400 - teaY)} fill="#6B5230" opacity={0.12 + filth * 0.28} />
+            <rect
+              x="0"
+              y={teaY}
+              width="320"
+              height={Math.max(0, 400 - teaY)}
+              fill="#6B5230"
+              opacity={0.12 + filth * 0.28}
+            />
             <ellipse cx="160" cy={teaY + 6} rx={shape.w / 2 - 6} ry="9" fill="#7C6A3A" opacity={0.25 + filth * 0.35} />
             {[0.22, 0.42, 0.62, 0.8, 0.34, 0.7].map((k, i) => (
               <circle
                 key={`dirt-${i}`}
-                cx={shape.x + 22 + ((shape.w - 44) * k)}
-                cy={teaY + 40 + ((shape.h * 0.5) * ((i % 3) + 1)) / 3}
+                cx={shape.x + 22 + (shape.w - 44) * k}
+                cy={teaY + 40 + (shape.h * 0.5 * ((i % 3) + 1)) / 3}
                 r={2 + filth * 2.4}
                 fill="#4E3B1C"
                 opacity={0.18 + filth * 0.35}
@@ -337,8 +348,21 @@ export default function ToonTank({
         {BUBBLES.slice(0, bubbleCount).map((b, i) => {
           const cx = innerLeft + ((b.cx - 92) / 130) * innerWidth;
           return (
-            <circle key={`${uid}-b${i}`} cx={cx} cy={teaY + 168} r={b.r * (0.85 + fizz * 0.03)} fill="#FFE9C2" opacity="0">
-              <animate attributeName="cy" values={`${teaY + 172};${teaY + 8}`} dur={`${b.dur * speed}s`} begin={`${b.begin}s`} repeatCount="indefinite" />
+            <circle
+              key={`${uid}-b${i}`}
+              cx={cx}
+              cy={teaY + 168}
+              r={b.r * (0.85 + fizz * 0.03)}
+              fill="#FFE9C2"
+              opacity="0"
+            >
+              <animate
+                attributeName="cy"
+                values={`${teaY + 172};${teaY + 8}`}
+                dur={`${b.dur * speed}s`}
+                begin={`${b.begin}s`}
+                repeatCount="indefinite"
+              />
               <animate
                 attributeName="opacity"
                 values="0;0.85;0.55;0"
@@ -359,14 +383,28 @@ export default function ToonTank({
               <ellipse cx="0" cy="0" rx="46" ry="52" fill={`url(#${uid}-scoby)`} stroke={tone.edge} strokeWidth="2.6" />
               <ellipse cx="-14" cy="-18" rx="14" ry="18" fill="#FFFFFF" opacity="0.28" />
               {/* трещины появляются по мере созревания */}
-              <g stroke={tone.dark} strokeWidth="2.2" strokeLinecap="round" opacity={0.35 + hatchProgress * 0.5} fill="none">
+              <g
+                stroke={tone.dark}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                opacity={0.35 + hatchProgress * 0.5}
+                fill="none"
+              >
                 <path d={`M-10 ${-26 + hatchProgress * 8} l6 12 l-5 10`} />
                 <path d={`M12 ${-22 + hatchProgress * 6} l-4 14 l7 8`} />
               </g>
               <circle cx="-13" cy="4" r="3" fill={ink} opacity={Math.max(0, hatchProgress - 0.5) * 2} />
               <circle cx="13" cy="4" r="3" fill={ink} opacity={Math.max(0, hatchProgress - 0.5) * 2} />
             </g>
-            <text x="160" y={teaY - 26} textAnchor="middle" fontSize="13" fontWeight="800" fill="#FFE9C2" opacity="0.85">
+            <text
+              x="160"
+              y={teaY - 26}
+              textAnchor="middle"
+              fontSize="13"
+              fontWeight="800"
+              fill="#FFE9C2"
+              opacity="0.85"
+            >
               {Math.round(hatchProgress * 100)}%
             </text>
           </g>
@@ -374,116 +412,146 @@ export default function ToonTank({
 
         {/* SCOBY character */}
         {!spore && (
-        <g className="scoby-bob">
-          <g transform={`translate(160 ${teaY - 4}) scale(${scobyScale})`}>
-            <ellipse cx="0" cy="18" rx="80" ry="11" fill="#3A1E0D" opacity="0.18" />
-            <path
-              d="M-82 2 C-82 -20 -58 -30 0 -30 C58 -30 82 -20 82 2 C82 24 58 32 0 32 C-58 32 -82 24 -82 2 Z"
-              fill={`url(#${uid}-scoby)`}
-              stroke={tone.edge}
-              strokeWidth="2.4"
-            />
-            <path d="M-78 9 C-50 27 50 27 78 9 C74 25 52 31 0 31 C-52 31 -74 25 -78 9 Z" fill={tone.dark} opacity="0.55" />
+          <g className="scoby-bob">
+            <g transform={`translate(160 ${teaY - 4}) scale(${scobyScale})`}>
+              <ellipse cx="0" cy="18" rx="80" ry="11" fill="#3A1E0D" opacity="0.18" />
+              <path
+                d="M-82 2 C-82 -20 -58 -30 0 -30 C58 -30 82 -20 82 2 C82 24 58 32 0 32 C-58 32 -82 24 -82 2 Z"
+                fill={`url(#${uid}-scoby)`}
+                stroke={tone.edge}
+                strokeWidth="2.4"
+              />
+              <path
+                d="M-78 9 C-50 27 50 27 78 9 C74 25 52 31 0 31 C-52 31 -74 25 -78 9 Z"
+                fill={tone.dark}
+                opacity="0.55"
+              />
 
-            {/* patterns */}
-            <Pattern kind={l.pattern} edge={tone.edge} toneDark={tone.dark} accent={accent} />
+              {/* patterns */}
+              <Pattern kind={l.pattern} edge={tone.edge} toneDark={tone.dark} accent={accent} />
 
-            {/* возрастные складки */}
-            {(old || elder) && (
-              <g stroke={tone.edge} strokeWidth="1.4" opacity={elder ? 0.5 : 0.32} fill="none">
-                <path d="M-46 -6 q10 6 20 0" />
-                <path d="M24 -8 q10 6 20 0" />
-                <path d="M-28 20 q12 5 24 0" />
-              </g>
-            )}
+              {/* возрастные складки */}
+              {(old || elder) && (
+                <g stroke={tone.edge} strokeWidth="1.4" opacity={elder ? 0.5 : 0.32} fill="none">
+                  <path d="M-46 -6 q10 6 20 0" />
+                  <path d="M24 -8 q10 6 20 0" />
+                  <path d="M-28 20 q12 5 24 0" />
+                </g>
+              )}
 
-            {/* mutation spots */}
-            {mutation > 0 &&
-              SPOTS.map((s, i) => (
-                <circle key={`m${i}`} cx={s.x} cy={s.y} r={s.r} fill={MUTATION_PALETTE[(mutation + i) % MUTATION_PALETTE.length]} opacity="0.85" />
-              ))}
-
-            {/* плесень: пушистые пятна */}
-            {moldy && (
-              <g className="mold-spread">
-                {[
-                  { x: -58, y: -14, r: 13 },
-                  { x: 48, y: 10, r: 15 },
-                  { x: -20, y: -22, r: 10 },
-                ].map((p, i) => (
-                  <g key={`mold-${i}`}>
-                    <circle cx={p.x} cy={p.y} r={p.r} fill="#8FAE5A" opacity="0.55" />
-                    <circle cx={p.x + 3} cy={p.y - 2} r={p.r * 0.55} fill="#B7CE7A" opacity="0.7" />
-                    {[0, 60, 120, 180, 240, 300].map((deg) => (
-                      <line
-                        key={deg}
-                        x1={p.x}
-                        y1={p.y}
-                        x2={p.x + Math.cos((deg * Math.PI) / 180) * (p.r + 5)}
-                        y2={p.y + Math.sin((deg * Math.PI) / 180) * (p.r + 5)}
-                        stroke="#7E9C4B"
-                        strokeWidth="1.4"
-                        opacity="0.6"
-                        strokeLinecap="round"
-                      />
-                    ))}
-                  </g>
+              {/* mutation spots */}
+              {mutation > 0 &&
+                SPOTS.map((s, i) => (
+                  <circle
+                    key={`m${i}`}
+                    cx={s.x}
+                    cy={s.y}
+                    r={s.r}
+                    fill={MUTATION_PALETTE[(mutation + i) % MUTATION_PALETTE.length]}
+                    opacity="0.85"
+                  />
                 ))}
-              </g>
-            )}
 
-            {/* blush */}
-            <ellipse cx="-34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
-            <ellipse cx="34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
+              {/* плесень: пушистые пятна */}
+              {moldy && (
+                <g className="mold-spread">
+                  {[
+                    { x: -58, y: -14, r: 13 },
+                    { x: 48, y: 10, r: 15 },
+                    { x: -20, y: -22, r: 10 },
+                  ].map((p, i) => (
+                    <g key={`mold-${i}`}>
+                      <circle cx={p.x} cy={p.y} r={p.r} fill="#8FAE5A" opacity="0.55" />
+                      <circle cx={p.x + 3} cy={p.y - 2} r={p.r * 0.55} fill="#B7CE7A" opacity="0.7" />
+                      {[0, 60, 120, 180, 240, 300].map((deg) => (
+                        <line
+                          key={deg}
+                          x1={p.x}
+                          y1={p.y}
+                          x2={p.x + Math.cos((deg * Math.PI) / 180) * (p.r + 5)}
+                          y2={p.y + Math.sin((deg * Math.PI) / 180) * (p.r + 5)}
+                          stroke="#7E9C4B"
+                          strokeWidth="1.4"
+                          opacity="0.6"
+                          strokeLinecap="round"
+                        />
+                      ))}
+                    </g>
+                  ))}
+                </g>
+              )}
 
-            <Eyes style={sleeping || sad ? "sleepy" : l.eyeStyle} happy={happy && !sleeping} ink={ink} />
+              {/* blush */}
+              <ellipse cx="-34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
+              <ellipse cx="34" cy="9" rx="7.5" ry="4.6" fill="#EF8F8F" opacity="0.5" />
 
-            <Accessory kind={accessory} edge={tone.edge} />
+              <Eyes style={sleeping || sad ? "sleepy" : l.eyeStyle} happy={happy && !sleeping} ink={ink} />
 
-            {/* mouth */}
-            {happy ? (
-              <>
-                <path d="M-13 9 Q0 25 13 9 Z" fill="#7A3B2E" />
-                <ellipse cx="0" cy="16.5" rx="5" ry="3.4" fill="#EF8F8F" />
-              </>
-            ) : sad ? (
-              <path d="M-12 18 Q0 8 12 18" stroke="#4D2A12" strokeWidth="3.4" fill="none" strokeLinecap="round" />
-            ) : (
-              <path d="M-11 13 Q0 20 11 13" stroke="#4D2A12" strokeWidth="3.2" fill="none" strokeLinecap="round" />
-            )}
+              <Accessory kind={accessory} edge={tone.edge} />
 
-            {/* baby sprout */}
-            {baby && (
-              <g>
-                <path d="M0 -30 V-42" stroke="#5F8F3E" strokeWidth="3" strokeLinecap="round" />
-                <path d="M0 -40 C-10 -42 -14 -50 -13 -55 C-6 -54 0 -49 0 -40 Z" fill="#7CB342" />
-                <path d="M0 -42 C10 -45 15 -53 14 -58 C7 -57 1 -51 0 -42 Z" fill="#9BD15F" />
-              </g>
-            )}
+              {/* mouth */}
+              {happy ? (
+                <>
+                  <path d="M-13 9 Q0 25 13 9 Z" fill="#7A3B2E" />
+                  <ellipse cx="0" cy="16.5" rx="5" ry="3.4" fill="#EF8F8F" />
+                </>
+              ) : sad ? (
+                <path d="M-12 18 Q0 8 12 18" stroke="#4D2A12" strokeWidth="3.4" fill="none" strokeLinecap="round" />
+              ) : (
+                <path d="M-11 13 Q0 20 11 13" stroke="#4D2A12" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+              )}
 
-            {/* mythic crown */}
-            {mythic && accessory !== "hat" && (
-              <g transform="translate(0 -32)">
-                <path
-                  d="M-23 2 L-23 -15 L-9 -5 L0 -22 L9 -5 L23 -15 L23 2 Z"
-                  fill={`url(#${uid}-crown)`}
-                  stroke="#A9740F"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                />
-                <circle cx="-11.5" cy="-5" r="2.8" fill="#FF5A2C" />
-                <circle cx="0" cy="-11" r="3.2" fill="#9146FF" />
-                <circle cx="11.5" cy="-5" r="2.8" fill="#3FC978" />
-              </g>
-            )}
+              {/* baby sprout */}
+              {baby && (
+                <g>
+                  <path d="M0 -30 V-42" stroke="#5F8F3E" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M0 -40 C-10 -42 -14 -50 -13 -55 C-6 -54 0 -49 0 -40 Z" fill="#7CB342" />
+                  <path d="M0 -42 C10 -45 15 -53 14 -58 C7 -57 1 -51 0 -42 Z" fill="#9BD15F" />
+                </g>
+              )}
+
+              {/* mythic crown */}
+              {mythic && accessory !== "hat" && (
+                <g transform="translate(0 -32)">
+                  <path
+                    d="M-23 2 L-23 -15 L-9 -5 L0 -22 L9 -5 L23 -15 L23 2 Z"
+                    fill={`url(#${uid}-crown)`}
+                    stroke="#A9740F"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="-11.5" cy="-5" r="2.8" fill="#FF5A2C" />
+                  <circle cx="0" cy="-11" r="3.2" fill="#9146FF" />
+                  <circle cx="11.5" cy="-5" r="2.8" fill="#3FC978" />
+                </g>
+              )}
+            </g>
           </g>
-        </g>
         )}
 
         {/* paper label */}
         <g>
-          <rect x={labelX} y={labelY} width={labelW} height={labelH} rx="12" fill="#F9EEDA" stroke="#CBB184" strokeWidth="1.6" />
-          <rect x={labelX + 6} y={labelY + 6} width={labelW - 12} height={labelH - 12} rx="8" fill="none" stroke="#E3D3AE" strokeWidth="1" strokeDasharray="3 4" />
+          <rect
+            x={labelX}
+            y={labelY}
+            width={labelW}
+            height={labelH}
+            rx="12"
+            fill="#F9EEDA"
+            stroke="#CBB184"
+            strokeWidth="1.6"
+          />
+          <rect
+            x={labelX + 6}
+            y={labelY + 6}
+            width={labelW - 12}
+            height={labelH - 12}
+            rx="8"
+            fill="none"
+            stroke="#E3D3AE"
+            strokeWidth="1"
+            strokeDasharray="3 4"
+          />
           <text
             x="160"
             y={labelY + 25}
@@ -538,10 +606,14 @@ export default function ToonTank({
 
       {/* пересыхание: трещины по стеклу */}
       {dryJar && (
-        <g className="dry-crack" stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" fill="none" strokeLinecap="round">
-          <path d={`M${shape.x + 30} ${shape.y + shape.h - 40} l10 -16 l-6 -14`} />
-          <path d={`M${shape.x + shape.w - 34} ${shape.y + shape.h - 60} l-12 -14 l4 -12`} />
-          <path d={`M${shape.x + shape.w * 0.5} ${shape.y + shape.h - 22} l8 -12 l-4 -10`} />
+        <g className="dry-crack" stroke="rgba(255,255,255,0.55)" strokeWidth="1.6" fill="none" strokeLinecap="round">
+          {/* просевшая кромка чая */}
+          <path
+            d={`M${shape.x + 5} ${teaY + (shape.y + shape.h - teaY) * 0.42} q${shape.w * 0.25} 7 ${shape.w * 0.5} 0 q${shape.w * 0.25} -7 ${shape.w * 0.5} 0`}
+            opacity="0.6"
+          />
+          <path d={`M${shape.x + shape.w * 0.26} ${teaY + (shape.y + shape.h - teaY) * 0.62} l10 -16 l-6 -14`} />
+          <path d={`M${shape.x + shape.w * 0.72} ${teaY + (shape.y + shape.h - teaY) * 0.52} l-12 -14 l4 -12`} />
         </g>
       )}
 
@@ -549,9 +621,26 @@ export default function ToonTank({
       {shape.path ? (
         <path d={shape.path} fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth="3" />
       ) : (
-        <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth="3" />
+        <rect
+          x={shape.x}
+          y={shape.y}
+          width={shape.w}
+          height={shape.h}
+          rx={shape.rx}
+          fill="none"
+          stroke="rgba(255,255,255,0.65)"
+          strokeWidth="3"
+        />
       )}
-      <rect x={shape.x + 16} y={shape.y + 20} width="15" height={shape.h * 0.79} rx="7.5" fill="#FFFFFF" opacity="0.2" />
+      <rect
+        x={shape.x + 16}
+        y={shape.y + 20}
+        width="15"
+        height={shape.h * 0.79}
+        rx="7.5"
+        fill="#FFFFFF"
+        opacity="0.2"
+      />
       <rect x={shape.x + 20} y={shape.y + 26} width="5" height={shape.h * 0.2} rx="2.5" fill="#FFFFFF" opacity="0.38" />
       {[0.19, 0.29, 0.39, 0.49, 0.59].map((k) => (
         <line
@@ -580,9 +669,15 @@ export default function ToonTank({
       {/* сон: пузырьки «z z z» */}
       {sleeping && (
         <g fill="#FFE9C2" opacity="0.9" style={{ fontFamily: "var(--font-display)" }} fontWeight="800">
-          <text x={shape.x + shape.w - 6} y={shape.y + 52} fontSize="16">z</text>
-          <text x={shape.x + shape.w + 8} y={shape.y + 34} fontSize="12">z</text>
-          <text x={shape.x + shape.w + 20} y={shape.y + 20} fontSize="9">z</text>
+          <text x={shape.x + shape.w - 6} y={shape.y + 52} fontSize="16">
+            z
+          </text>
+          <text x={shape.x + shape.w + 8} y={shape.y + 34} fontSize="12">
+            z
+          </text>
+          <text x={shape.x + shape.w + 20} y={shape.y + 20} fontSize="9">
+            z
+          </text>
         </g>
       )}
 

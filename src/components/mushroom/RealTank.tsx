@@ -82,9 +82,7 @@ function RealEye({
           opacity="0.75"
         />
         <path
-          d={`M${round(x - r * 0.7)} ${round(y + r * 0.55)} q${round(r * 0.7)} ${round(r * 0.35)} ${round(
-            r * 1.4,
-          )} 0`}
+          d={`M${round(x - r * 0.7)} ${round(y + r * 0.55)} q${round(r * 0.7)} ${round(r * 0.35)} ${round(r * 1.4)} 0`}
           fill="none"
           stroke={tone.edge}
           strokeWidth={0.9}
@@ -163,7 +161,9 @@ function RealEye({
         transform={`rotate(-24 ${round(x - rr * 0.32)} ${round(y - rr * 0.42)})`}
       />
       <circle cx={round(x + rr * 0.38)} cy={round(y + rr * 0.4)} r={round(rr * 0.16)} fill="#fff" opacity="0.55" />
-      {big && <circle cx={round(x - rr * 0.1)} cy={round(y + rr * 0.6)} r={round(rr * 0.1)} fill="#fff" opacity="0.4" />}
+      {big && (
+        <circle cx={round(x - rr * 0.1)} cy={round(y + rr * 0.6)} r={round(rr * 0.1)} fill="#fff" opacity="0.4" />
+      )}
       {/* веко для моргания */}
       <g className="eye-lid" style={{ transform: "scaleY(0)", animationDelay: `${lidDelay}s` }}>
         <circle cx={round(x)} cy={round(y)} r={round(rr * 1.04)} fill={tone.mid} />
@@ -203,7 +203,14 @@ function RealAccessory({
       const r = eyeR * 1.75;
       return (
         <g>
-          <ellipse cx="0" cy={round(eyeR * 0.2)} rx={round(eyeDX + r)} ry={round(r * 0.5)} fill="#3a1e0d" opacity="0.12" />
+          <ellipse
+            cx="0"
+            cy={round(eyeR * 0.2)}
+            rx={round(eyeDX + r)}
+            ry={round(r * 0.5)}
+            fill="#3a1e0d"
+            opacity="0.12"
+          />
           {[-eyeDX, eyeDX].map((gx) => (
             <g key={gx}>
               <circle cx={round(gx)} cy={round(eyeR * -0.35)} r={round(r)} fill="#ffffff" opacity="0.07" />
@@ -278,7 +285,12 @@ function RealAccessory({
           <ellipse cx="0" cy="10" rx="38" ry="7" fill="#3a1e0d" opacity="0.22" />
           <path d="M-42 4 Q0 -12 42 4 Q0 16 -42 4 Z" fill="#3a2a4a" stroke="#241a30" strokeWidth="1.6" />
           <path d="M-42 4 Q0 15 42 4 Q0 9 -42 4 Z" fill="#241a30" opacity="0.55" />
-          <path d="M-26 3 L-24 -34 Q0 -42 24 -34 L26 3 Q0 9 -26 3 Z" fill={`url(#${uid}-felt)`} stroke="#241a30" strokeWidth="1.4" />
+          <path
+            d="M-26 3 L-24 -34 Q0 -42 24 -34 L26 3 Q0 9 -26 3 Z"
+            fill={`url(#${uid}-felt)`}
+            stroke="#241a30"
+            strokeWidth="1.4"
+          />
           <path d="M-26 3 L-26 -6 Q0 1 26 -6 L26 3 Q0 9 -26 3 Z" fill="#7d2740" />
           <rect x="-25" y="-8" width="50" height="3" rx="1.5" fill="#9c3553" opacity="0.75" />
           {[-16, -6, 6, 16].map((sx) => (
@@ -311,7 +323,12 @@ function RealAccessory({
       return (
         <g transform={`translate(0 ${round(-pry * 1.02)}) rotate(-4)`}>
           <ellipse cx="0" cy="8" rx="34" ry="6" fill="#3a1e0d" opacity="0.2" />
-          <path d="M-32 4 C-34 -26 34 -26 32 4 Q0 10 -32 4 Z" fill={`url(#${uid}-cap)`} stroke="#2f5aae" strokeWidth="1.4" />
+          <path
+            d="M-32 4 C-34 -26 34 -26 32 4 Q0 10 -32 4 Z"
+            fill={`url(#${uid}-cap)`}
+            stroke="#2f5aae"
+            strokeWidth="1.4"
+          />
           <path d="M30 2 C50 -2 60 3 58 8 C44 12 33 9 30 2 Z" fill="#2f5aae" stroke="#264a90" strokeWidth="1.2" />
           <path d="M0 -24 L0 4" stroke="#dce8ff" strokeWidth="1.4" opacity="0.5" />
           <path d="M-16 -22 Q-2 -8 0 4" fill="none" stroke="#dce8ff" strokeWidth="1" opacity="0.4" />
@@ -368,7 +385,14 @@ function SurfacePattern({
             const r = 2.4 + rnd() * 3.4;
             return (
               <g key={`spot-${i}`}>
-                <ellipse cx={round(cx)} cy={round(cy)} rx={round(r)} ry={round(r * 0.7)} fill={tone.light} opacity="0.75" />
+                <ellipse
+                  cx={round(cx)}
+                  cy={round(cy)}
+                  rx={round(r)}
+                  ry={round(r * 0.7)}
+                  fill={tone.light}
+                  opacity="0.75"
+                />
                 <ellipse
                   cx={round(cx)}
                   cy={round(cy)}
@@ -515,7 +539,11 @@ export default function RealTank({
 
   const liquidTop = mix(liquidColor, "#ffffff", 0.26);
   const liquidDeep = mix(liquidColor, "#2a1206", 0.42);
-  const clip = shape.path ? <path d={shape.path} /> : <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />;
+  const clip = shape.path ? (
+    <path d={shape.path} />
+  ) : (
+    <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />
+  );
   // Ткань на горле: ширина зависит от формы сосуда (у колбы и круглой банки
   // горло узкое), с волнистым подолом и мягкими складками.
   const mouthFactor = l.jarShape === "flask" ? 0.7 : l.jarShape === "round" ? 0.68 : l.jarShape === "pot" ? 0.88 : 1;
@@ -577,7 +605,14 @@ export default function RealTank({
           <stop offset="68%" stopColor={tone.mid} />
           <stop offset="100%" stopColor={tone.dark} />
         </radialGradient>
-        <linearGradient id={`${uid}-pellside`} x1="0" y1={-pellThick} x2="0" y2={pellThick * 1.6} gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${uid}-pellside`}
+          x1="0"
+          y1={-pellThick}
+          x2="0"
+          y2={pellThick * 1.6}
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor={tone.light} />
           <stop offset="48%" stopColor={tone.mid} />
           <stop offset="100%" stopColor={tone.dark} />
@@ -602,7 +637,14 @@ export default function RealTank({
           <stop offset="58%" stopColor="#f4e6ca" />
           <stop offset="100%" stopColor="#e6d3ad" />
         </linearGradient>
-        <linearGradient id={`${uid}-cloth`} x1="0" y1={clothTop - 30} x2="0" y2={clothTop + 30} gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${uid}-cloth`}
+          x1="0"
+          y1={clothTop - 30}
+          x2="0"
+          y2={clothTop + 30}
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor="#fbf3e2" />
           <stop offset="52%" stopColor="#efe0c4" />
           <stop offset="100%" stopColor="#dcc6a0" />
@@ -663,9 +705,34 @@ export default function RealTank({
       </defs>
 
       {/* ---------- стол: мягкая тень + отражённый свет ---------- */}
-      <ellipse cx={cx + 8} cy={bottom + 9} rx={shape.w * 0.47} ry={17} fill="#2a1406" opacity="0.4" filter={`url(#${uid}-blur-m)`} />
-      <ellipse cx={cx - 4} cy={bottom + 4} rx={shape.w * 0.3} ry={7} fill="#ffcf8a" opacity="0.18" filter={`url(#${uid}-blur-m)`} className="caustic-soft" />
-      <ellipse cx={cx + shape.w * 0.14} cy={bottom + 10} rx={shape.w * 0.13} ry={3} fill="#fff0c8" opacity="0.2" filter={`url(#${uid}-blur-s)`} />
+      <ellipse
+        cx={cx + 8}
+        cy={bottom + 9}
+        rx={shape.w * 0.47}
+        ry={17}
+        fill="#2a1406"
+        opacity="0.4"
+        filter={`url(#${uid}-blur-m)`}
+      />
+      <ellipse
+        cx={cx - 4}
+        cy={bottom + 4}
+        rx={shape.w * 0.3}
+        ry={7}
+        fill="#ffcf8a"
+        opacity="0.18"
+        filter={`url(#${uid}-blur-m)`}
+        className="caustic-soft"
+      />
+      <ellipse
+        cx={cx + shape.w * 0.14}
+        cy={bottom + 10}
+        rx={shape.w * 0.13}
+        ry={3}
+        fill="#fff0c8"
+        opacity="0.2"
+        filter={`url(#${uid}-blur-s)`}
+      />
 
       <g clipPath={`url(#${uid}-clip)`}>
         {/* ---------- задняя стенка ---------- */}
@@ -678,7 +745,15 @@ export default function RealTank({
           fill={`url(#${uid}-tea)`}
         />
         {/* подсветка на просвет */}
-        <ellipse cx={cx} cy={teaY + (bottom - teaY) * 0.62} rx={shape.w * 0.34} ry={(bottom - teaY) * 0.32} fill="#ffd9a0" opacity="0.2" filter={`url(#${uid}-blur-l)`} />
+        <ellipse
+          cx={cx}
+          cy={teaY + (bottom - teaY) * 0.62}
+          rx={shape.w * 0.34}
+          ry={(bottom - teaY) * 0.32}
+          fill="#ffd9a0"
+          opacity="0.2"
+          filter={`url(#${uid}-blur-l)`}
+        />
         {/* косой луч света слева сверху */}
         <path
           d={`M${shape.x + 16} ${teaY + 6} L${shape.x + 64} ${teaY + 6} L${shape.x + 132} ${bottom - 6} L${shape.x + 52} ${bottom - 6} Z`}
@@ -688,8 +763,24 @@ export default function RealTank({
         />
 
         {/* осадок */}
-        <ellipse cx={cx} cy={bottom - 8} rx={shape.w * 0.42} ry="13" fill={liquidDeep} opacity="0.7" filter={`url(#${uid}-blur-m)`} />
-        <ellipse cx={cx - shape.w * 0.12} cy={bottom - 11} rx={shape.w * 0.2} ry="7" fill={mix(liquidColor, "#000000", 0.3)} opacity="0.45" filter={`url(#${uid}-blur-s)`} />
+        <ellipse
+          cx={cx}
+          cy={bottom - 8}
+          rx={shape.w * 0.42}
+          ry="13"
+          fill={liquidDeep}
+          opacity="0.7"
+          filter={`url(#${uid}-blur-m)`}
+        />
+        <ellipse
+          cx={cx - shape.w * 0.12}
+          cy={bottom - 11}
+          rx={shape.w * 0.2}
+          ry="7"
+          fill={mix(liquidColor, "#000000", 0.3)}
+          opacity="0.45"
+          filter={`url(#${uid}-blur-s)`}
+        />
 
         {/* чаинки и волокна дрожжей */}
         <g stroke={mix(liquidColor, "#2a1206", 0.5)} fill="none" opacity="0.3" strokeLinecap="round">
@@ -722,7 +813,14 @@ export default function RealTank({
         {/* перекис: зелёная муть и злые пузыри */}
         {sour && (
           <g className="sour-fizz">
-            <rect x={shape.x} y={teaY} width={shape.w} height={Math.max(0, bottom - teaY)} fill="#7a6a1c" opacity="0.18" />
+            <rect
+              x={shape.x}
+              y={teaY}
+              width={shape.w}
+              height={Math.max(0, bottom - teaY)}
+              fill="#7a6a1c"
+              opacity="0.18"
+            />
             {[0.2, 0.42, 0.66, 0.84].map((k, i) => (
               <circle
                 key={`sour-${i}`}
@@ -740,12 +838,19 @@ export default function RealTank({
         {/* муть от грязи */}
         {filth > 0 && (
           <g>
-            <rect x={shape.x} y={teaY} width={shape.w} height={Math.max(0, bottom - teaY)} fill="#6b5230" opacity={0.1 + filth * 0.24} />
+            <rect
+              x={shape.x}
+              y={teaY}
+              width={shape.w}
+              height={Math.max(0, bottom - teaY)}
+              fill="#6b5230"
+              opacity={0.1 + filth * 0.24}
+            />
             {[0.24, 0.46, 0.62, 0.78, 0.36, 0.7].map((k, i) => (
               <circle
                 key={`silt-${i}`}
                 cx={shape.x + 20 + (shape.w - 40) * k}
-                cy={teaY + 50 + ((shape.h * 0.42) * ((i % 3) + 1)) / 3}
+                cy={teaY + 50 + (shape.h * 0.42 * ((i % 3) + 1)) / 3}
                 r={2 + filth * 2.6}
                 fill="#4e3b1c"
                 opacity={0.16 + filth * 0.3}
@@ -761,7 +866,13 @@ export default function RealTank({
           return (
             <g key={`bub-${i}`}>
               <circle cx={round(bx)} cy={teaY + 150} r={b.r * (0.85 + fizz * 0.035)} fill="#ffe9c2" opacity="0">
-                <animate attributeName="cy" values={`${teaY + 154};${teaY + 6}`} dur={`${b.dur * 0.9}s`} begin={`${b.begin}s`} repeatCount="indefinite" />
+                <animate
+                  attributeName="cy"
+                  values={`${teaY + 154};${teaY + 6}`}
+                  dur={`${b.dur * 0.9}s`}
+                  begin={`${b.begin}s`}
+                  repeatCount="indefinite"
+                />
                 <animate
                   attributeName="opacity"
                   values="0;0.8;0.5;0"
@@ -772,7 +883,13 @@ export default function RealTank({
                 />
               </circle>
               <circle cx={round(bx)} cy={teaY + 150} r={b.r * (0.85 + fizz * 0.035) * 0.34} fill="#ffffff" opacity="0">
-                <animate attributeName="cy" values={`${teaY + 152};${teaY + 8}`} dur={`${b.dur * 0.9}s`} begin={`${b.begin}s`} repeatCount="indefinite" />
+                <animate
+                  attributeName="cy"
+                  values={`${teaY + 152};${teaY + 8}`}
+                  dur={`${b.dur * 0.9}s`}
+                  begin={`${b.begin}s`}
+                  repeatCount="indefinite"
+                />
                 <animate
                   attributeName="opacity"
                   values="0;0.7;0.35;0"
@@ -805,8 +922,25 @@ export default function RealTank({
         {/* поверхность чая */}
         <g className="meniscus-wave">
           <ellipse cx={cx} cy={teaY} rx={Math.max(6, span / 2 - 2)} ry="8.5" fill={mix(liquidColor, "#fff6e2", 0.16)} />
-          <ellipse cx={cx} cy={teaY} rx={Math.max(6, span / 2 - 2)} ry="8.5" fill="none" stroke="#ffe9c2" strokeWidth="0.9" opacity="0.4" />
-          <ellipse cx={cx - span * 0.16} cy={teaY - 2} rx={span * 0.2} ry="3" fill="#ffffff" opacity="0.22" filter={`url(#${uid}-blur-s)`} />
+          <ellipse
+            cx={cx}
+            cy={teaY}
+            rx={Math.max(6, span / 2 - 2)}
+            ry="8.5"
+            fill="none"
+            stroke="#ffe9c2"
+            strokeWidth="0.9"
+            opacity="0.4"
+          />
+          <ellipse
+            cx={cx - span * 0.16}
+            cy={teaY - 2}
+            rx={span * 0.2}
+            ry="3"
+            fill="#ffffff"
+            opacity="0.22"
+            filter={`url(#${uid}-blur-s)`}
+          />
         </g>
 
         {/* ---------- спора ---------- */}
@@ -822,11 +956,44 @@ export default function RealTank({
                 {/* подсветка на просвет снизу-справа */}
                 <ellipse cx="14" cy="18" rx="20" ry="24" fill="#fff8e0" opacity="0.4" filter={`url(#${uid}-blur-m)`} />
                 {/* зародыш внутри просвечивает */}
-                <path d={blobPath(seed + 21, 22, 26, 0.09, 22)} fill={mix(tone.dark, "#8a5a24", 0.4)} opacity="0.32" filter={`url(#${uid}-blur-s)`} />
-                <ellipse cx="-13" cy="-18" rx="11" ry="14" fill="#ffffff" opacity="0.3" filter={`url(#${uid}-blur-m)`} />
-                <ellipse cx="-16" cy="-24" rx="4" ry="5.5" fill="#ffffff" opacity="0.75" filter={`url(#${uid}-blur-s)`} />
-                <path d={blobPath(seed + 11, 43, 49, 0.055, 28)} fill="none" stroke={tone.edge} strokeWidth="1.2" opacity="0.55" />
-                <g stroke={mix(tone.dark, "#7a4a1e", 0.4)} strokeWidth="1.6" strokeLinecap="round" opacity={0.3 + hatchProgress * 0.5} fill="none">
+                <path
+                  d={blobPath(seed + 21, 22, 26, 0.09, 22)}
+                  fill={mix(tone.dark, "#8a5a24", 0.4)}
+                  opacity="0.32"
+                  filter={`url(#${uid}-blur-s)`}
+                />
+                <ellipse
+                  cx="-13"
+                  cy="-18"
+                  rx="11"
+                  ry="14"
+                  fill="#ffffff"
+                  opacity="0.3"
+                  filter={`url(#${uid}-blur-m)`}
+                />
+                <ellipse
+                  cx="-16"
+                  cy="-24"
+                  rx="4"
+                  ry="5.5"
+                  fill="#ffffff"
+                  opacity="0.75"
+                  filter={`url(#${uid}-blur-s)`}
+                />
+                <path
+                  d={blobPath(seed + 11, 43, 49, 0.055, 28)}
+                  fill="none"
+                  stroke={tone.edge}
+                  strokeWidth="1.2"
+                  opacity="0.55"
+                />
+                <g
+                  stroke={mix(tone.dark, "#7a4a1e", 0.4)}
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  opacity={0.3 + hatchProgress * 0.5}
+                  fill="none"
+                >
                   <path d={`M-11 ${-22 + hatchProgress * 9} l5 10 l-4 9`} />
                   <path d={`M12 ${-18 + hatchProgress * 7} l-4 12 l6 7`} />
                   <path d={`M2 ${22 - hatchProgress * 6} l7 -8 l-2 -8`} />
@@ -840,7 +1007,17 @@ export default function RealTank({
               </g>
               {/* табличка прогресса */}
               <g transform="translate(0 -74)">
-                <rect x="-31" y="-10" width="62" height="19" rx="9.5" fill="#fff6e2" opacity="0.92" stroke="#e3cfa8" strokeWidth="1" />
+                <rect
+                  x="-31"
+                  y="-10"
+                  width="62"
+                  height="19"
+                  rx="9.5"
+                  fill="#fff6e2"
+                  opacity="0.92"
+                  stroke="#e3cfa8"
+                  strokeWidth="1"
+                />
                 <text
                   x="0"
                   y="4"
@@ -865,13 +1042,27 @@ export default function RealTank({
                 их на одном элементе нельзя: желе уедет в угол холста. */}
             <g className="jelly-sway">
               {/* тень на поверхности чая */}
-              <ellipse cx="0" cy={round(pry * 0.62)} rx={round(prx * 0.96)} ry={round(pry * 0.8)} fill="#2a1206" opacity="0.07" filter={`url(#${uid}-blur-m)`} />
+              <ellipse
+                cx="0"
+                cy={round(pry * 0.62)}
+                rx={round(prx * 0.96)}
+                ry={round(pry * 0.8)}
+                fill="#2a1206"
+                opacity="0.07"
+                filter={`url(#${uid}-blur-m)`}
+              />
 
               {/* толщина плёнки (виден «бок» диска) */}
               <g transform={`translate(0 ${round(pellThick)})`} opacity={0.45 + grown * 0.4}>
                 <path d={pellBlob} fill={`url(#${uid}-pellside)`} />
                 <path d={pellBlob} fill={liquidColor} opacity="0.2" />
-                <path d={pellBlob} fill="none" stroke={mix(tone.dark, liquidColor, 0.55)} strokeWidth="0.9" opacity="0.5" />
+                <path
+                  d={pellBlob}
+                  fill="none"
+                  stroke={mix(tone.dark, liquidColor, 0.55)}
+                  strokeWidth="0.9"
+                  opacity="0.5"
+                />
               </g>
 
               {/* верхняя поверхность */}
@@ -879,7 +1070,15 @@ export default function RealTank({
                 <path d={pellBlob} fill={liquidColor} opacity="0.12" />
                 <path d={pellBlob} fill={`url(#${uid}-pell)`} opacity={round(pellOpacity)} />
                 {/* тёплое свечение внутри желе — свет проходит сквозь плёнку */}
-                <ellipse cx={round(-prx * 0.05)} cy={round(pry * 0.1)} rx={round(prx * 0.6)} ry={round(pry * 0.6)} fill="#fff3d2" opacity="0.22" filter={`url(#${uid}-blur-m)`} />
+                <ellipse
+                  cx={round(-prx * 0.05)}
+                  cy={round(pry * 0.1)}
+                  rx={round(prx * 0.6)}
+                  ry={round(pry * 0.6)}
+                  fill="#fff3d2"
+                  opacity="0.22"
+                  filter={`url(#${uid}-blur-m)`}
+                />
                 {/* подводная часть — «мокрая», с линией воды */}
                 <g clipPath={`url(#${uid}-under)`}>
                   <path d={pellBlob} fill={liquidColor} opacity="0.3" />
@@ -899,7 +1098,13 @@ export default function RealTank({
                 <g fill="none" stroke={tone.edge} opacity={0.14 + grown * 0.12}>
                   {Array.from({ length: layers }).map((_, i) => {
                     const k = 0.94 - (i / Math.max(1, layers)) * 0.7;
-                    return <path key={`ring-${i}`} d={blobPath(seed + i * 13, prx * k, pry * k, 0.045, 26)} strokeWidth={1.05 - i * 0.08} />;
+                    return (
+                      <path
+                        key={`ring-${i}`}
+                        d={blobPath(seed + i * 13, prx * k, pry * k, 0.045, 26)}
+                        strokeWidth={1.05 - i * 0.08}
+                      />
+                    );
                   })}
                 </g>
 
@@ -942,7 +1147,13 @@ export default function RealTank({
                   ].map(([kx, ky, r], i) => (
                     <g key={`jelly-bub-${i}`}>
                       <circle cx={round(kx * prx)} cy={round(ky * pry * 1.3)} r={r} />
-                      <circle cx={round(kx * prx - r * 0.3)} cy={round(ky * pry * 1.3 - r * 0.3)} r={round(r * 0.35)} fill="#fff" opacity="0.8" />
+                      <circle
+                        cx={round(kx * prx - r * 0.3)}
+                        cy={round(ky * pry * 1.3 - r * 0.3)}
+                        r={round(r * 0.35)}
+                        fill="#fff"
+                        opacity="0.8"
+                      />
                     </g>
                   ))}
                 </g>
@@ -985,19 +1196,19 @@ export default function RealTank({
                       <g key={`mold-${i}`}>
                         <circle cx={round(kx * prx)} cy={round(ky * pry * 1.6)} r={r} fill={`url(#${uid}-mold)`} />
                         <g className="mold-hyphae">
-                        {[0, 52, 104, 156, 208, 260, 312].map((deg) => (
-                          <line
-                            key={deg}
-                            x1={round(kx * prx)}
-                            y1={round(ky * pry * 1.6)}
-                            x2={round(kx * prx + Math.cos((deg * Math.PI) / 180) * (r + 4))}
-                            y2={round(ky * pry * 1.6 + Math.sin((deg * Math.PI) / 180) * (r + 4))}
-                            stroke="#7e9c4b"
-                            strokeWidth="1"
-                            opacity="0.4"
-                            strokeLinecap="round"
-                          />
-                        ))}
+                          {[0, 52, 104, 156, 208, 260, 312].map((deg) => (
+                            <line
+                              key={deg}
+                              x1={round(kx * prx)}
+                              y1={round(ky * pry * 1.6)}
+                              x2={round(kx * prx + Math.cos((deg * Math.PI) / 180) * (r + 4))}
+                              y2={round(ky * pry * 1.6 + Math.sin((deg * Math.PI) / 180) * (r + 4))}
+                              stroke="#7e9c4b"
+                              strokeWidth="1"
+                              opacity="0.4"
+                              strokeLinecap="round"
+                            />
+                          ))}
                         </g>
                       </g>
                     ))}
@@ -1007,20 +1218,50 @@ export default function RealTank({
                 {/* возрастные складки */}
                 {(elder || ageDays >= 8) && (
                   <g fill="none" stroke={tone.edge} opacity={elder ? 0.4 : 0.24} strokeLinecap="round">
-                    <path d={`M${round(-prx * 0.5)} ${round(-pry * 0.62)} q${round(prx * 0.12)} ${round(pry * 0.16)} ${round(prx * 0.24)} 0`} strokeWidth="1.1" />
-                    <path d={`M${round(prx * 0.3)} ${round(-pry * 0.66)} q${round(prx * 0.1)} ${round(pry * 0.14)} ${round(prx * 0.2)} 0`} strokeWidth="1" />
-                    <path d={`M${round(-prx * 0.18)} ${round(pry * 0.68)} q${round(prx * 0.12)} ${round(pry * 0.1)} ${round(prx * 0.24)} 0`} strokeWidth="0.9" />
+                    <path
+                      d={`M${round(-prx * 0.5)} ${round(-pry * 0.62)} q${round(prx * 0.12)} ${round(pry * 0.16)} ${round(prx * 0.24)} 0`}
+                      strokeWidth="1.1"
+                    />
+                    <path
+                      d={`M${round(prx * 0.3)} ${round(-pry * 0.66)} q${round(prx * 0.1)} ${round(pry * 0.14)} ${round(prx * 0.2)} 0`}
+                      strokeWidth="1"
+                    />
+                    <path
+                      d={`M${round(-prx * 0.18)} ${round(pry * 0.68)} q${round(prx * 0.12)} ${round(pry * 0.1)} ${round(prx * 0.24)} 0`}
+                      strokeWidth="0.9"
+                    />
                   </g>
                 )}
 
                 {/* лицо */}
                 <g>
                   {/* мягкие тени под глазами */}
-                  <ellipse cx={round(-eyeDX)} cy={round(eyeDY + eyeR * 0.7)} rx={round(eyeR * 1.3)} ry={round(eyeR * 0.55)} fill={tone.dark} opacity="0.2" filter={`url(#${uid}-blur-s)`} />
-                  <ellipse cx={round(eyeDX)} cy={round(eyeDY + eyeR * 0.7)} rx={round(eyeR * 1.3)} ry={round(eyeR * 0.55)} fill={tone.dark} opacity="0.2" filter={`url(#${uid}-blur-s)`} />
+                  <ellipse
+                    cx={round(-eyeDX)}
+                    cy={round(eyeDY + eyeR * 0.7)}
+                    rx={round(eyeR * 1.3)}
+                    ry={round(eyeR * 0.55)}
+                    fill={tone.dark}
+                    opacity="0.2"
+                    filter={`url(#${uid}-blur-s)`}
+                  />
+                  <ellipse
+                    cx={round(eyeDX)}
+                    cy={round(eyeDY + eyeR * 0.7)}
+                    rx={round(eyeR * 1.3)}
+                    ry={round(eyeR * 0.55)}
+                    fill={tone.dark}
+                    opacity="0.2"
+                    filter={`url(#${uid}-blur-s)`}
+                  />
 
                   {/* брови */}
-                  <g stroke={mix(tone.edge, "#2a1206", 0.45)} strokeLinecap="round" fill="none" opacity={sad ? 0.46 : 0.3}>
+                  <g
+                    stroke={mix(tone.edge, "#2a1206", 0.45)}
+                    strokeLinecap="round"
+                    fill="none"
+                    opacity={sad ? 0.46 : 0.3}
+                  >
                     <path
                       d={
                         sad
@@ -1048,8 +1289,20 @@ export default function RealTank({
                   </g>
 
                   {/* румянец */}
-                  <ellipse cx={round(-(eyeDX + eyeR * 1.45))} cy={round(eyeDY + eyeR * 1.55)} rx={round(eyeR * 1.25)} ry={round(eyeR * 0.7)} fill={`url(#${uid}-blush)`} />
-                  <ellipse cx={round(eyeDX + eyeR * 1.45)} cy={round(eyeDY + eyeR * 1.55)} rx={round(eyeR * 1.25)} ry={round(eyeR * 0.7)} fill={`url(#${uid}-blush)`} />
+                  <ellipse
+                    cx={round(-(eyeDX + eyeR * 1.45))}
+                    cy={round(eyeDY + eyeR * 1.55)}
+                    rx={round(eyeR * 1.25)}
+                    ry={round(eyeR * 0.7)}
+                    fill={`url(#${uid}-blush)`}
+                  />
+                  <ellipse
+                    cx={round(eyeDX + eyeR * 1.45)}
+                    cy={round(eyeDY + eyeR * 1.55)}
+                    rx={round(eyeR * 1.25)}
+                    ry={round(eyeR * 0.7)}
+                    fill={`url(#${uid}-blush)`}
+                  />
 
                   <RealEye
                     x={-eyeDX}
@@ -1081,7 +1334,14 @@ export default function RealTank({
                         )} Q0 ${round(mouthY - mouthW * 0.12)} ${round(-mouthW)} ${round(mouthY)} Z`}
                         fill="#5b2a1c"
                       />
-                      <ellipse cx="0" cy={round(mouthY + mouthW * 0.42)} rx={round(mouthW * 0.52)} ry={round(mouthW * 0.3)} fill="#d0697a" opacity="0.75" />
+                      <ellipse
+                        cx="0"
+                        cy={round(mouthY + mouthW * 0.42)}
+                        rx={round(mouthW * 0.52)}
+                        ry={round(mouthW * 0.3)}
+                        fill="#d0697a"
+                        opacity="0.75"
+                      />
                       <path
                         d={`M${round(-mouthW * 0.86)} ${round(mouthY + 0.5)} Q0 ${round(mouthY + mouthW * 0.5)} ${round(
                           mouthW * 0.86,
@@ -1118,7 +1378,13 @@ export default function RealTank({
                   {/* младенческий росток */}
                   {baby && (
                     <g>
-                      <path d={`M0 ${round(-pry * 0.92)} q-3 ${round(-pry * 0.3)} 0 ${round(-pry * 0.44)}`} fill="none" stroke="#5f8f3e" strokeWidth="2.4" strokeLinecap="round" />
+                      <path
+                        d={`M0 ${round(-pry * 0.92)} q-3 ${round(-pry * 0.3)} 0 ${round(-pry * 0.44)}`}
+                        fill="none"
+                        stroke="#5f8f3e"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
                       <path
                         d={`M0 ${round(-pry * 1.3)} C${round(-prx * 0.16)} ${round(-pry * 1.4)} ${round(-prx * 0.2)} ${round(-pry * 1.72)} ${round(
                           -prx * 0.18,
@@ -1221,8 +1487,27 @@ export default function RealTank({
             opacity="0.18"
             filter={`url(#${uid}-blur-s)`}
           />
-          <rect x={labelX} y={labelY} width={labelW} height={labelH} rx="10" fill={`url(#${uid}-paper)`} stroke="#d8c197" strokeWidth="1.2" />
-          <rect x={labelX + 5} y={labelY + 5} width={labelW - 10} height={labelH - 10} rx="7" fill="none" stroke="#dccaa4" strokeWidth="0.9" strokeDasharray="3 3" />
+          <rect
+            x={labelX}
+            y={labelY}
+            width={labelW}
+            height={labelH}
+            rx="10"
+            fill={`url(#${uid}-paper)`}
+            stroke="#d8c197"
+            strokeWidth="1.2"
+          />
+          <rect
+            x={labelX + 5}
+            y={labelY + 5}
+            width={labelW - 10}
+            height={labelH - 10}
+            rx="7"
+            fill="none"
+            stroke="#dccaa4"
+            strokeWidth="0.9"
+            strokeDasharray="3 3"
+          />
           <text
             x={cx}
             y={labelY + 26}
@@ -1272,19 +1557,59 @@ export default function RealTank({
               {l.tagline.length > 30 ? `${l.tagline.slice(0, 29)}…` : l.tagline}
             </text>
           )}
-          <path d={`M${labelX + 10} ${labelY + labelH - 9} q${labelW * 0.3} -3 ${labelW - 20} 0`} fill="none" stroke="#e3d3ae" strokeWidth="0.8" opacity="0.7" />
+          <path
+            d={`M${labelX + 10} ${labelY + labelH - 9} q${labelW * 0.3} -3 ${labelW - 20} 0`}
+            fill="none"
+            stroke="#e3d3ae"
+            strokeWidth="0.8"
+            opacity="0.7"
+          />
         </g>
       </g>
 
       {/* ---------- контровой свет по правой кромке ---------- */}
       <g clipPath={`url(#${uid}-clip)`} pointerEvents="none">
-        <rect x={shape.x + shape.w - 22} y={shape.y + 10} width="20" height={shape.h - 20} rx="10" fill="#fff4d6" opacity="0.3" filter={`url(#${uid}-blur-m)`} />
-        <rect x={shape.x + shape.w - 9} y={shape.y + 26} width="3" height={shape.h * 0.5} rx="1.5" fill="#ffffff" opacity="0.5" />
-        <rect x={shape.x + 4} y={shape.y + 26} width="4" height={shape.h * 0.42} rx="2" fill="#3a1e0d" opacity="0.18" filter={`url(#${uid}-blur-s)`} />
+        <rect
+          x={shape.x + shape.w - 22}
+          y={shape.y + 10}
+          width="20"
+          height={shape.h - 20}
+          rx="10"
+          fill="#fff4d6"
+          opacity="0.3"
+          filter={`url(#${uid}-blur-m)`}
+        />
+        <rect
+          x={shape.x + shape.w - 9}
+          y={shape.y + 26}
+          width="3"
+          height={shape.h * 0.5}
+          rx="1.5"
+          fill="#ffffff"
+          opacity="0.5"
+        />
+        <rect
+          x={shape.x + 4}
+          y={shape.y + 26}
+          width="4"
+          height={shape.h * 0.42}
+          rx="2"
+          fill="#3a1e0d"
+          opacity="0.18"
+          filter={`url(#${uid}-blur-s)`}
+        />
       </g>
 
       {/* каустика на столе — свет, прошедший сквозь банку */}
-      <ellipse cx={cx + shape.w * 0.16} cy={bottom + 6} rx={shape.w * 0.2} ry="4.5" fill="#ffdf9e" opacity="0.16" filter={`url(#${uid}-blur-m)`} />
+      <ellipse
+        cx={cx + shape.w * 0.16}
+        cy={bottom + 6}
+        rx={shape.w * 0.2}
+        ry="4.5"
+        fill="#ffdf9e"
+        opacity="0.16"
+        filter={`url(#${uid}-blur-m)`}
+      />
 
       {/* ---------- переднее стекло ---------- */}
       <g clipPath={`url(#${uid}-clip)`} pointerEvents="none">
@@ -1292,16 +1617,56 @@ export default function RealTank({
 
         {/* движущийся блик по стеклу */}
         <g className="glass-sweep">
-          <rect x={shape.x - 40} y={shape.y - 60} width="34" height={shape.h + 120} fill={`url(#${uid}-sweep)`} transform={`rotate(9 ${shape.x} ${shape.y})`} />
+          <rect
+            x={shape.x - 40}
+            y={shape.y - 60}
+            width="34"
+            height={shape.h + 120}
+            fill={`url(#${uid}-sweep)`}
+            transform={`rotate(9 ${shape.x} ${shape.y})`}
+          />
         </g>
 
         {/* широкий и узкий блики слева */}
-        <rect x={shape.x + 13} y={shape.y + 18} width="17" height={shape.h * 0.8} rx="8.5" fill="#ffffff" opacity="0.16" filter={`url(#${uid}-blur-m)`} />
-        <rect x={shape.x + 18} y={shape.y + 26} width="5" height={shape.h * 0.24} rx="2.5" fill="#ffffff" opacity="0.4" />
-        <rect x={shape.x + 18} y={shape.y + shape.h * 0.58} width="4" height={shape.h * 0.16} rx="2" fill="#ffffff" opacity="0.22" />
+        <rect
+          x={shape.x + 13}
+          y={shape.y + 18}
+          width="17"
+          height={shape.h * 0.8}
+          rx="8.5"
+          fill="#ffffff"
+          opacity="0.16"
+          filter={`url(#${uid}-blur-m)`}
+        />
+        <rect
+          x={shape.x + 18}
+          y={shape.y + 26}
+          width="5"
+          height={shape.h * 0.24}
+          rx="2.5"
+          fill="#ffffff"
+          opacity="0.4"
+        />
+        <rect
+          x={shape.x + 18}
+          y={shape.y + shape.h * 0.58}
+          width="4"
+          height={shape.h * 0.16}
+          rx="2"
+          fill="#ffffff"
+          opacity="0.22"
+        />
 
         {/* правая кромка */}
-        <rect x={shape.x + shape.w - 16} y={shape.y + 24} width="6" height={shape.h * 0.74} rx="3" fill="#ffffff" opacity="0.14" />
+        <rect
+          x={shape.x + shape.w - 16}
+          y={shape.y + 24}
+          width="6"
+          height={shape.h * 0.74}
+          rx="3"
+          fill="#ffffff"
+          opacity="0.14"
+        />
         {[0.3, 0.52].map((k) => (
           <line
             key={k}
@@ -1320,22 +1685,65 @@ export default function RealTank({
         <g>
           {DROPS.map((d, i) => (
             <g key={`drop-${i}`} opacity={0.55 - (i % 3) * 0.1}>
-              <ellipse cx={cx + d.ox * shape.w} cy={shape.y + shape.h * d.oy} rx={d.r} ry={d.r * 1.25} fill="#ffffff" opacity="0.32" />
-              <ellipse cx={cx + d.ox * shape.w - d.r * 0.3} cy={shape.y + shape.h * d.oy - d.r * 0.4} rx={d.r * 0.28} ry={d.r * 0.34} fill="#ffffff" opacity="0.75" />
+              <ellipse
+                cx={cx + d.ox * shape.w}
+                cy={shape.y + shape.h * d.oy}
+                rx={d.r}
+                ry={d.r * 1.25}
+                fill="#ffffff"
+                opacity="0.32"
+              />
+              <ellipse
+                cx={cx + d.ox * shape.w - d.r * 0.3}
+                cy={shape.y + shape.h * d.oy - d.r * 0.4}
+                rx={d.r * 0.28}
+                ry={d.r * 0.34}
+                fill="#ffffff"
+                opacity="0.75"
+              />
             </g>
           ))}
           <g className="droplet-slide">
-            <ellipse cx={shape.x + shape.w * 0.72} cy={shape.y + shape.h * 0.34} rx="2.6" ry="3.4" fill="#ffffff" opacity="0.4" />
+            <ellipse
+              cx={shape.x + shape.w * 0.72}
+              cy={shape.y + shape.h * 0.34}
+              rx="2.6"
+              ry="3.4"
+              fill="#ffffff"
+              opacity="0.4"
+            />
           </g>
         </g>
 
         {/* пыль и отпечатки */}
         {dirty && (
           <g opacity={0.2 + filth * 0.35}>
-            <ellipse cx={shape.x + shape.w * 0.62} cy={shape.y + shape.h * 0.5} rx="22" ry="30" fill="#d8c39a" opacity="0.5" filter={`url(#${uid}-blur-m)`} />
-            <ellipse cx={shape.x + shape.w * 0.3} cy={shape.y + shape.h * 0.3} rx="16" ry="22" fill="#cdb98e" opacity="0.4" filter={`url(#${uid}-blur-m)`} />
+            <ellipse
+              cx={shape.x + shape.w * 0.62}
+              cy={shape.y + shape.h * 0.5}
+              rx="22"
+              ry="30"
+              fill="#d8c39a"
+              opacity="0.5"
+              filter={`url(#${uid}-blur-m)`}
+            />
+            <ellipse
+              cx={shape.x + shape.w * 0.3}
+              cy={shape.y + shape.h * 0.3}
+              rx="16"
+              ry="22"
+              fill="#cdb98e"
+              opacity="0.4"
+              filter={`url(#${uid}-blur-m)`}
+            />
             {[0.12, 0.38, 0.58, 0.8, 0.9].map((k, i) => (
-              <circle key={`dust-${i}`} cx={shape.x + shape.w * k} cy={shape.y + 26 + i * 24} r={1.4 + (i % 2)} fill="#b9a074" />
+              <circle
+                key={`dust-${i}`}
+                cx={shape.x + shape.w * k}
+                cy={shape.y + 26 + i * 24}
+                r={1.4 + (i % 2)}
+                fill="#b9a074"
+              />
             ))}
           </g>
         )}
@@ -1351,16 +1759,36 @@ export default function RealTank({
               opacity="0.35"
               strokeLinecap="round"
             />
-            <g className="dry-crack" stroke="#ffffff" strokeWidth="1.1" fill="none" strokeLinecap="round" opacity="0.4">
-              <path d={`M${shape.x + 30} ${bottom - 42} l9 -15 l-5 -13`} />
-              <path d={`M${shape.x + shape.w - 36} ${bottom - 64} l-11 -13 l4 -11`} />
-              <path d={`M${cx - 6} ${bottom - 24} l7 -11 l-4 -9`} />
+            <g
+              className="dry-crack"
+              stroke="#ffffff"
+              strokeWidth="1.1"
+              fill="none"
+              strokeLinecap="round"
+              opacity="0.45"
+            >
+              {/* просевшая кромка чая — видно, что жидкости стало меньше */}
+              <path
+                d={`M${shape.x + 4} ${teaY + (bottom - teaY) * 0.42} q${shape.w * 0.25} 7 ${shape.w * 0.5} 0 q${shape.w * 0.25} -7 ${shape.w * 0.5} 0`}
+                opacity="0.55"
+              />
+              <path d={`M${shape.x + shape.w * 0.24} ${teaY + (bottom - teaY) * 0.62} l10 -16 l-6 -13`} />
+              <path d={`M${shape.x + shape.w * 0.72} ${teaY + (bottom - teaY) * 0.54} l-11 -13 l4 -12`} />
+              <path d={`M${cx - 4} ${teaY + (bottom - teaY) * 0.8} l7 -12 l-4 -9`} />
             </g>
           </g>
         )}
 
         {/* нижнее стекло — толщина дна */}
-        <ellipse cx={cx} cy={bottom - 5} rx={shape.w / 2 - 10} ry="10" fill="#ffffff" opacity="0.1" filter={`url(#${uid}-blur-s)`} />
+        <ellipse
+          cx={cx}
+          cy={bottom - 5}
+          rx={shape.w / 2 - 10}
+          ry="10"
+          fill="#ffffff"
+          opacity="0.1"
+          filter={`url(#${uid}-blur-s)`}
+        />
         <path
           d={`M${shape.x + 8} ${bottom - 3} q${shape.w / 2 - 8} 14 ${shape.w - 16} 0`}
           fill="none"
@@ -1385,7 +1813,16 @@ export default function RealTank({
           strokeWidth="2.6"
         />
       )}
-      <ellipse cx={cx} cy={shape.y + 5} rx={Math.max(8, clothW / 2)} ry="8" fill="none" stroke="#ffffff" strokeWidth="2" opacity="0.35" />
+      <ellipse
+        cx={cx}
+        cy={shape.y + 5}
+        rx={Math.max(8, clothW / 2)}
+        ry="8"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="2"
+        opacity="0.35"
+      />
 
       {/* ---------- ткань на горле ---------- */}
       <g>
@@ -1405,7 +1842,13 @@ export default function RealTank({
         <g clipPath={`url(#${uid}-clothclip)`}>
           <g stroke="#c2a87e" strokeWidth="0.6" opacity="0.16">
             {[0.12, 0.28, 0.44, 0.6, 0.76, 0.92].map((k) => (
-              <line key={`wv-v-${k}`} x1={clothX + clothW * k} y1={clothTop - 16} x2={clothX + clothW * k - 5} y2={clothTop + 34} />
+              <line
+                key={`wv-v-${k}`}
+                x1={clothX + clothW * k}
+                y1={clothTop - 16}
+                x2={clothX + clothW * k - 5}
+                y2={clothTop + 34}
+              />
             ))}
           </g>
           {/* складки */}
@@ -1415,60 +1858,94 @@ export default function RealTank({
             <path d={`M${clothX + clothW - 26} ${clothTop - 8} q${-shape.w * 0.06} 18 ${-shape.w * 0.02} 32`} />
           </g>
           {/* блик сверху */}
-          <ellipse cx={cx - shape.w * 0.16} cy={clothTop - 4} rx={shape.w * 0.24} ry="7" fill="#fffaf0" opacity="0.35" filter={`url(#${uid}-blur-s)`} />
+          <ellipse
+            cx={cx - shape.w * 0.16}
+            cy={clothTop - 4}
+            rx={shape.w * 0.24}
+            ry="7"
+            fill="#fffaf0"
+            opacity="0.35"
+            filter={`url(#${uid}-blur-s)`}
+          />
           {/* затенение у подола */}
-          <rect x={clothX - 10} y={clothTop + 12} width={clothW + 20} height="18" fill="#a98c62" opacity="0.28" filter={`url(#${uid}-blur-s)`} />
+          <rect
+            x={clothX - 10}
+            y={clothTop + 12}
+            width={clothW + 20}
+            height="18"
+            fill="#a98c62"
+            opacity="0.28"
+            filter={`url(#${uid}-blur-s)`}
+          />
         </g>
 
         <g clipPath={`url(#${uid}-clothclip)`}>
-        {/* подол со строчкой */}
-        <path
-          d={`M${clothX + 2} ${clothTop + 14} q${shape.w * 0.1} 7 ${shape.w * 0.22} 1 q${shape.w * 0.1} 5 ${shape.w * 0.22} -1 q${shape.w * 0.1} 5 ${
-            shape.w * 0.22
-          } 0 q${shape.w * 0.1} 6 ${shape.w * 0.24} -1`}
-          fill="none"
-          stroke="#c9b088"
-          strokeWidth="1"
-          strokeDasharray="3 3"
-          opacity="0.65"
-        />
+          {/* подол со строчкой */}
+          <path
+            d={`M${clothX + 2} ${clothTop + 14} q${shape.w * 0.1} 7 ${shape.w * 0.22} 1 q${shape.w * 0.1} 5 ${shape.w * 0.22} -1 q${shape.w * 0.1} 5 ${
+              shape.w * 0.22
+            } 0 q${shape.w * 0.1} 6 ${shape.w * 0.24} -1`}
+            fill="none"
+            stroke="#c9b088"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+            opacity="0.65"
+          />
 
-        {/* резинка, которой ткань держится на банке */}
-        <path
-          d={`M${clothX + 3} ${clothTop + 11} q${clothW / 2 - 6} 12 ${clothW - 16} 0`}
-          fill="none"
-          stroke="#9c6a4a"
-          strokeWidth="3"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-        <path
-          d={`M${clothX + 3} ${clothTop + 12} q${clothW / 2 - 6} 12 ${clothW - 16} 0`}
-          fill="none"
-          stroke="#c99b74"
-          strokeWidth="1"
-          strokeLinecap="round"
-          opacity="0.5"
-        />
+          {/* резинка, которой ткань держится на банке */}
+          <path
+            d={`M${clothX + 3} ${clothTop + 11} q${clothW / 2 - 6} 12 ${clothW - 16} 0`}
+            fill="none"
+            stroke="#9c6a4a"
+            strokeWidth="3"
+            strokeLinecap="round"
+            opacity="0.85"
+          />
+          <path
+            d={`M${clothX + 3} ${clothTop + 12} q${clothW / 2 - 6} 12 ${clothW - 16} 0`}
+            fill="none"
+            stroke="#c99b74"
+            strokeWidth="1"
+            strokeLinecap="round"
+            opacity="0.5"
+          />
 
-        {/* узелок ткани сбоку */}
-        <g transform={`translate(${clothX + clothW * 0.82} ${clothTop + 16})`}>
-          <path d="M0 0 C-10 -7 -12 7 0 4 C10 7 11 -7 0 0 Z" fill="#e6d3ae" stroke="#c2a87e" strokeWidth="0.9" />
-          <circle cx="0" cy="2.4" r="2.6" fill="#d9c49c" stroke="#c2a87e" strokeWidth="0.7" />
-        </g>
+          {/* узелок ткани сбоку */}
+          <g transform={`translate(${clothX + clothW * 0.82} ${clothTop + 16})`}>
+            <path d="M0 0 C-10 -7 -12 7 0 4 C10 7 11 -7 0 0 Z" fill="#e6d3ae" stroke="#c2a87e" strokeWidth="0.9" />
+            <circle cx="0" cy="2.4" r="2.6" fill="#d9c49c" stroke="#c2a87e" strokeWidth="0.7" />
+          </g>
         </g>
       </g>
 
       {/* ---------- сон ---------- */}
       {sleeping && (
         <g fill="#ffe9c2" opacity="0.85" style={{ fontFamily: "var(--font-display)" }} fontWeight="800">
-          <text x={cx + shape.w * 0.28} y={shape.y + shape.h * 0.24} fontSize="15" className="zzz" style={{ animationDelay: "0s" }}>
+          <text
+            x={cx + shape.w * 0.28}
+            y={shape.y + shape.h * 0.24}
+            fontSize="15"
+            className="zzz"
+            style={{ animationDelay: "0s" }}
+          >
             z
           </text>
-          <text x={cx + shape.w * 0.36} y={shape.y + shape.h * 0.18} fontSize="11" className="zzz" style={{ animationDelay: "0.9s" }}>
+          <text
+            x={cx + shape.w * 0.36}
+            y={shape.y + shape.h * 0.18}
+            fontSize="11"
+            className="zzz"
+            style={{ animationDelay: "0.9s" }}
+          >
             z
           </text>
-          <text x={cx + shape.w * 0.43} y={shape.y + shape.h * 0.13} fontSize="8.5" className="zzz" style={{ animationDelay: "1.8s" }}>
+          <text
+            x={cx + shape.w * 0.43}
+            y={shape.y + shape.h * 0.13}
+            fontSize="8.5"
+            className="zzz"
+            style={{ animationDelay: "1.8s" }}
+          >
             z
           </text>
         </g>

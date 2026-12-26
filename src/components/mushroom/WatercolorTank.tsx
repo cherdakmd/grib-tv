@@ -1,4 +1,13 @@
-import { ACCESSORIES, JAR_SHAPES, MUTATION_PALETTE, SCOBY_TONES, TEA_TYPES, clamp, normalizeLook, stageMeta } from "@/lib/game";
+import {
+  ACCESSORIES,
+  JAR_SHAPES,
+  MUTATION_PALETTE,
+  SCOBY_TONES,
+  TEA_TYPES,
+  clamp,
+  normalizeLook,
+  stageMeta,
+} from "@/lib/game";
 import { blobPath, mix, rndSeq, round, seedOf } from "./shapes";
 import type { TankProps } from "./types";
 
@@ -147,7 +156,11 @@ export default function WatercolorTank({
           <stop offset="100%" stopColor={mix(liquidColor, "#3a1d08", 0.35)} stopOpacity="0.34" />
         </radialGradient>
         <clipPath id={`${uid}-clip`}>
-          {shape.path ? <path d={shape.path} /> : <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />}
+          {shape.path ? (
+            <path d={shape.path} />
+          ) : (
+            <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.rx} />
+          )}
         </clipPath>
       </defs>
 
@@ -160,18 +173,53 @@ export default function WatercolorTank({
       <g clipPath={`url(#${uid}-clip)`} filter={`url(#${uid}-rough)`}>
         <rect x={shape.x - 6} y={teaY} width={shape.w + 12} height={bottom - teaY + 6} fill={`url(#${uid}-wash)`} />
         {washes.map((w, i) => (
-          <circle key={`wash-${i}`} cx={w.x} cy={w.y} r={w.r} fill={mix(liquidColor, i % 2 ? "#8a3d12" : "#ffffff", 0.3)} opacity="0.16" />
+          <circle
+            key={`wash-${i}`}
+            cx={w.x}
+            cy={w.y}
+            r={w.r}
+            fill={mix(liquidColor, i % 2 ? "#8a3d12" : "#ffffff", 0.3)}
+            opacity="0.16"
+          />
         ))}
-        {sour && <rect x={shape.x - 6} y={teaY} width={shape.w + 12} height={bottom - teaY + 6} fill="#9bbf5a" opacity="0.14" />}
-        {filth > 0.2 && <rect x={shape.x - 6} y={teaY} width={shape.w + 12} height={bottom - teaY + 6} fill="#7a6242" opacity={filth * 0.16} />}
+        {sour && (
+          <rect
+            x={shape.x - 6}
+            y={teaY}
+            width={shape.w + 12}
+            height={bottom - teaY + 6}
+            fill="#9bbf5a"
+            opacity="0.14"
+          />
+        )}
+        {filth > 0.2 && (
+          <rect
+            x={shape.x - 6}
+            y={teaY}
+            width={shape.w + 12}
+            height={bottom - teaY + 6}
+            fill="#7a6242"
+            opacity={filth * 0.16}
+          />
+        )}
       </g>
 
       {/* ---------- стекло: тушь ---------- */}
       <g stroke={INK} fill="none" strokeLinecap="round" strokeLinejoin="round" filter={`url(#${uid}-edge)`}>
         <path d={jarPath} strokeWidth="1.9" opacity="0.8" />
         <path d={jarPath} strokeWidth="1.2" opacity="0.28" transform="translate(1.8 2.2)" />
-        <path d={`M${shape.x + 16} ${top + 34} q-3 ${shape.h * 0.3} 1 ${shape.h * 0.55}`} strokeWidth="3" opacity="0.3" stroke="#ffffff" />
-        <path d={`M${shape.x + shape.w - 18} ${top + 40} q-2 ${shape.h * 0.24} 0 ${shape.h * 0.44}`} strokeWidth="2" opacity="0.22" stroke="#ffffff" />
+        <path
+          d={`M${shape.x + 16} ${top + 34} q-3 ${shape.h * 0.3} 1 ${shape.h * 0.55}`}
+          strokeWidth="3"
+          opacity="0.3"
+          stroke="#ffffff"
+        />
+        <path
+          d={`M${shape.x + shape.w - 18} ${top + 40} q-2 ${shape.h * 0.24} 0 ${shape.h * 0.44}`}
+          strokeWidth="2"
+          opacity="0.22"
+          stroke="#ffffff"
+        />
         <path d={`M${spanX} ${teaY} q${span / 2} 5 ${span} 0`} strokeWidth="1.2" opacity="0.4" />
       </g>
 
@@ -203,7 +251,14 @@ export default function WatercolorTank({
           strokeLinecap="round"
         />
         {/* узелок сбоку */}
-        <path d={`M${cx + clothW * 0.42} ${top + 2} q9 12 -3 22`} fill="none" stroke={INK_SOFT} strokeWidth="1.2" opacity="0.5" strokeLinecap="round" />
+        <path
+          d={`M${cx + clothW * 0.42} ${top + 2} q9 12 -3 22`}
+          fill="none"
+          stroke={INK_SOFT}
+          strokeWidth="1.2"
+          opacity="0.5"
+          strokeLinecap="round"
+        />
       </g>
 
       {/* ---------- SCOBY ---------- */}
@@ -211,216 +266,306 @@ export default function WatercolorTank({
         // clipPath считается в системе координат самого элемента: обрезаем во
         // внешней группе, а translate держим внутри — иначе гриб уезжает из кадра.
         <g clipPath={`url(#${uid}-clip)`}>
-        <g transform={`translate(${round(cx)} ${round(pellY)})`}>
-          <g className="wc-sway">
-            <g filter={`url(#${uid}-edge)`}>
-              {/* тень-затёк под желе */}
-              <ellipse cx="0" cy={round(pry * 0.5)} rx={round(prx * 0.95)} ry={round(pry * 0.5)} fill={tone.edge} opacity="0.25" />
-              {/* основное пятно */}
-              <path d={blob} fill={tone.mid} opacity="0.92" />
-              {/* подсветка сверху */}
-              <path d={blob} transform={`translate(${round(-prx * 0.06)} ${round(-pry * 0.14)}) scale(0.86)`} fill={tone.light} opacity="0.85" />
-              {/* затёки пигмента */}
-              {Array.from({ length: 4 }).map((_, i) => {
-                const r2 = rndSeq(seed + 61 + i * 3);
-                const bx = (r2() - 0.5) * prx * 1.5;
-                const by = (r2() - 0.5) * pry * 1.2;
-                return <circle key={`bloom-${i}`} cx={round(bx)} cy={round(by)} r={round(4 + r2() * 7)} fill={tone.dark} opacity="0.16" />;
-              })}
-              {/* тёмный край снизу — «мокрый» контур */}
-              <path d={blob} fill="none" stroke={tone.edge} strokeWidth="1.6" opacity="0.5" />
-            </g>
-
-            <g filter={`url(#${uid}-rough)`}>
-              {/* узор поверх пятна */}
-              {l.pattern === "spots" &&
-                Array.from({ length: 5 }).map((_, i) => {
-                  const r2 = rndSeq(seed + 81 + i * 4);
+          <g transform={`translate(${round(cx)} ${round(pellY)})`}>
+            <g className="wc-sway">
+              <g filter={`url(#${uid}-edge)`}>
+                {/* тень-затёк под желе */}
+                <ellipse
+                  cx="0"
+                  cy={round(pry * 0.5)}
+                  rx={round(prx * 0.95)}
+                  ry={round(pry * 0.5)}
+                  fill={tone.edge}
+                  opacity="0.25"
+                />
+                {/* основное пятно */}
+                <path d={blob} fill={tone.mid} opacity="0.92" />
+                {/* подсветка сверху */}
+                <path
+                  d={blob}
+                  transform={`translate(${round(-prx * 0.06)} ${round(-pry * 0.14)}) scale(0.86)`}
+                  fill={tone.light}
+                  opacity="0.85"
+                />
+                {/* затёки пигмента */}
+                {Array.from({ length: 4 }).map((_, i) => {
+                  const r2 = rndSeq(seed + 61 + i * 3);
+                  const bx = (r2() - 0.5) * prx * 1.5;
+                  const by = (r2() - 0.5) * pry * 1.2;
                   return (
                     <circle
-                      key={`sp-${i}`}
-                      cx={round((r2() - 0.5) * prx * 1.5)}
-                      cy={round(pry * 0.45 + (r2() - 0.5) * pry * 0.6)}
-                      r={round(3 + r2() * 4)}
-                      fill={accent}
-                      opacity="0.2"
+                      key={`bloom-${i}`}
+                      cx={round(bx)}
+                      cy={round(by)}
+                      r={round(4 + r2() * 7)}
+                      fill={tone.dark}
+                      opacity="0.16"
                     />
                   );
                 })}
-              {/* слои пигмента — по одному за ~2 суток */}
-              {Array.from({ length: layers }).map((_, i) => {
-                const k = 0.95 - (i / (layers + 1)) * 0.66;
-                return (
-                  <ellipse
-                    key={`rg-${i}`}
-                    cx="0"
-                    cy={round(pry * 0.08)}
-                    rx={round(prx * k)}
-                    ry={round(pry * k)}
-                    fill="none"
-                    stroke={tone.edge}
-                    strokeWidth="1.1"
-                    opacity={0.24 - i * 0.02}
-                  />
-                );
-              })}
-              {l.pattern === "stripes" &&
-                [-0.5, 0, 0.5].map((k, i) => (
-                  <path
-                    key={`st-${i}`}
-                    d={`M${round(-prx * 0.8)} ${round(pry * k)} q${round(prx * 0.8)} ${round(pry * 0.25)} ${round(prx * 1.6)} 0`}
-                    fill="none"
-                    stroke={accent}
-                    strokeWidth="2.4"
-                    opacity="0.22"
-                    strokeLinecap="round"
-                  />
-                ))}
-              {l.pattern === "stars" &&
-                [-0.6, 0, 0.6].map((k, i) => (
-                  <g key={`sr-${i}`} transform={`translate(${round(prx * k * 0.85)} ${round(pry * 0.55 + k * 4)})`} fill={accent} opacity="0.3">
-                    <circle cx="0" cy="0" r={round(2.4 + i)} />
-                    <circle cx={round(4 + i)} cy={round(-3)} r={round(1.4 + i * 0.4)} />
-                  </g>
-                ))}
-              {/* плесень */}
-              {moldy &&
-                [0, 1, 2].map((i) => (
-                  <circle
-                    className={i === 0 ? "mold-spread" : undefined}
-                    key={`mold-${i}`}
-                    cx={round(-prx * 0.5 + i * prx * 0.5)}
-                    cy={round(-pry * 0.4 + i * pry * 0.25)}
-                    r={round(6 + i * 3)}
-                    fill="#8a9a4e"
-                    opacity="0.3"
-                  />
-                ))}
-            </g>
+                {/* тёмный край снизу — «мокрый» контур */}
+                <path d={blob} fill="none" stroke={tone.edge} strokeWidth="1.6" opacity="0.5" />
+              </g>
 
-            {/* лицо: тушь */}
-            <g stroke={INK} strokeWidth="1.6" fill="none" strokeLinecap="round">
-              {sleeping || sad || l.eyeStyle === "sleepy" ? (
-                <>
-                  <path d={`M${round(-eyeDX - eyeR)} ${round(eyeDY)} q${round(eyeR)} ${round(eyeR * 0.8)} ${round(eyeR * 2)} 0`} />
-                  <path d={`M${round(eyeDX - eyeR)} ${round(eyeDY)} q${round(eyeR)} ${round(eyeR * 0.8)} ${round(eyeR * 2)} 0`} />
-                </>
-              ) : l.eyeStyle === "heart" ? (
-                <>
-                  {[-1, 1].map((side) => (
+              <g filter={`url(#${uid}-rough)`}>
+                {/* узор поверх пятна */}
+                {l.pattern === "spots" &&
+                  Array.from({ length: 5 }).map((_, i) => {
+                    const r2 = rndSeq(seed + 81 + i * 4);
+                    return (
+                      <circle
+                        key={`sp-${i}`}
+                        cx={round((r2() - 0.5) * prx * 1.5)}
+                        cy={round(pry * 0.45 + (r2() - 0.5) * pry * 0.6)}
+                        r={round(3 + r2() * 4)}
+                        fill={accent}
+                        opacity="0.2"
+                      />
+                    );
+                  })}
+                {/* слои пигмента — по одному за ~2 суток */}
+                {Array.from({ length: layers }).map((_, i) => {
+                  const k = 0.95 - (i / (layers + 1)) * 0.66;
+                  return (
+                    <ellipse
+                      key={`rg-${i}`}
+                      cx="0"
+                      cy={round(pry * 0.08)}
+                      rx={round(prx * k)}
+                      ry={round(pry * k)}
+                      fill="none"
+                      stroke={tone.edge}
+                      strokeWidth="1.1"
+                      opacity={0.24 - i * 0.02}
+                    />
+                  );
+                })}
+                {l.pattern === "stripes" &&
+                  [-0.5, 0, 0.5].map((k, i) => (
                     <path
-                      key={side}
-                      d={`M${round(side * eyeDX)} ${round(eyeDY + eyeR * 0.7)} C${round(side * eyeDX - eyeR * 1.3)} ${round(eyeDY - eyeR * 0.5)} ${round(
-                        side * eyeDX - eyeR * 0.5,
-                      )} ${round(eyeDY - eyeR * 1.3)} ${round(side * eyeDX)} ${round(eyeDY - eyeR * 0.45)} C${round(side * eyeDX + eyeR * 0.5)} ${round(
-                        eyeDY - eyeR * 1.3,
-                      )} ${round(side * eyeDX + eyeR * 1.3)} ${round(eyeDY - eyeR * 0.5)} ${round(side * eyeDX)} ${round(eyeDY + eyeR * 0.7)}`}
-                      fill={mix(INK, "#b04a5a", 0.5)}
-                      stroke="none"
+                      key={`st-${i}`}
+                      d={`M${round(-prx * 0.8)} ${round(pry * k)} q${round(prx * 0.8)} ${round(pry * 0.25)} ${round(prx * 1.6)} 0`}
+                      fill="none"
+                      stroke={accent}
+                      strokeWidth="2.4"
+                      opacity="0.22"
+                      strokeLinecap="round"
                     />
                   ))}
-                </>
-              ) : l.eyeStyle === "star" ? (
-               [-1, 1].map((side) => (
-                  <g key={side} stroke="none" fill={INK}>
-                    <circle cx={round(side * eyeDX)} cy={round(eyeDY)} r={round(eyeR * 0.9)} />
-                    <circle cx={round(side * eyeDX - eyeR * 0.3)} cy={round(eyeDY - eyeR * 0.35)} r={round(eyeR * 0.28)} fill="#fdf8ee" />
-                  </g>
-                ))
-              ) : l.eyeStyle === "sparkle" ? (
-                [-1, 1].map((side) => (
-                  <g key={side}>
-                    <circle cx={round(side * eyeDX)} cy={round(eyeDY)} r={round(eyeR * 1.05)} fill={INK} stroke="none" />
-                    <circle cx={round(side * eyeDX + eyeR * 0.35)} cy={round(eyeDY - eyeR * 0.4)} r={round(eyeR * 0.3)} fill="#fdf8ee" stroke="none" />
-                    <circle cx={round(side * eyeDX - eyeR * 0.35)} cy={round(eyeDY + eyeR * 0.35)} r={round(eyeR * 0.18)} fill="#fdf8ee" stroke="none" />
-                  </g>
-                ))
-              ) : (
-                <g fill={INK} stroke="none">
-                  <ellipse cx={round(-eyeDX)} cy={round(eyeDY)} rx={round(eyeR * 0.8)} ry={round(eyeR)} fill={INK} />
-                  <ellipse cx={round(eyeDX)} cy={round(eyeDY)} rx={round(eyeR * 0.8)} ry={round(eyeR)} fill={INK} />
-                  <circle cx={round(-eyeDX + eyeR * 0.3)} cy={round(eyeDY - eyeR * 0.4)} r={round(eyeR * 0.26)} fill="#fdf8ee" />
-                  <circle cx={round(eyeDX + eyeR * 0.3)} cy={round(eyeDY - eyeR * 0.4)} r={round(eyeR * 0.26)} fill="#fdf8ee" />
-                </g>
-              )}
-
-              {!sleeping && (
-                <>
-                  {/* румянец — лёгкий затёк */}
-                  <ellipse cx={round(-eyeDX - eyeR * 1.6)} cy={round(eyeDY + eyeR * 1.5)} rx={round(eyeR * 0.9)} ry={round(eyeR * 0.55)} fill={mix(tone.edge, "#c06070", 0.6)} opacity="0.35" stroke="none" />
-                  <ellipse cx={round(eyeDX + eyeR * 1.6)} cy={round(eyeDY + eyeR * 1.5)} rx={round(eyeR * 0.9)} ry={round(eyeR * 0.55)} fill={mix(tone.edge, "#c06070", 0.6)} opacity="0.35" stroke="none" />
-                </>
-              )}
-
-              {sleeping ? null : happy ? (
-                <path
-                  d={`M${round(-mouthW)} ${round(mouthY)} Q0 ${round(mouthY + mouthW * 1.1)} ${round(mouthW)} ${round(mouthY)}`}
-                  strokeWidth="2"
-                />
-              ) : (
-                <path
-                  d={
-                    sad
-                      ? `M${round(-mouthW)} ${round(mouthY + mouthW * 0.5)} Q0 ${round(mouthY - mouthW * 0.3)} ${round(mouthW)} ${round(mouthY + mouthW * 0.5)}`
-                      : `M${round(-mouthW)} ${round(mouthY)} q${round(mouthW)} ${round(mouthW * 0.5)} ${round(mouthW * 2)} 0`
-                  }
-                  strokeWidth="1.6"
-                />
-              )}
-
-              {/* аксессуары */}
-              {accessory === "glasses" && (
-                <g strokeWidth="1.5">
-                  <circle cx={round(-eyeDX)} cy={round(eyeDY)} r={round(eyeR * 1.9)} />
-                  <circle cx={round(eyeDX)} cy={round(eyeDY)} r={round(eyeR * 1.9)} />
-                  <path d={`M${round(-eyeDX + eyeR * 1.9)} ${round(eyeDY)} h${round(eyeDX * 2 - eyeR * 3.8)}`} />
-                </g>
-              )}
-              {accessory === "bow" && (
-                <g transform={`translate(${round(-prx * 0.55)} ${round(-pry * 0.9)})`} strokeWidth="1.5">
-                  <path d="M0 0 L-14 -7 L-14 7 Z" fill={mix(INK, "#c06070", 0.6)} />
-                  <path d="M0 0 L14 -7 L14 7 Z" fill={mix(INK, "#c06070", 0.6)} />
-                  <circle cx="0" cy="0" r="2.4" fill={INK} />
-                </g>
-              )}
-              {accessory === "hat" && (
-                <g transform={`translate(0 ${round(-pry * 1.02)})`} strokeWidth="1.5">
-                  <path d="M-24 -6 h48" />
-                  <path d="M-15 -6 v-18 q15 -6 30 0 v18" />
-                  <path d="M-15 -16 h30" opacity="0.6" />
-                </g>
-              )}
-              {accessory === "flower" && (
-                <g transform={`translate(${round(prx * 0.5)} ${round(-pry * 0.92)})`} strokeWidth="1.3">
-                  {[0, 72, 144, 216, 288].map((deg) => (
-                    <ellipse key={deg} cx="0" cy="-6" rx="3.4" ry="6" transform={`rotate(${deg})`} fill={mix(tone.light, "#f0b6b6", 0.5)} />
+                {l.pattern === "stars" &&
+                  [-0.6, 0, 0.6].map((k, i) => (
+                    <g
+                      key={`sr-${i}`}
+                      transform={`translate(${round(prx * k * 0.85)} ${round(pry * 0.55 + k * 4)})`}
+                      fill={accent}
+                      opacity="0.3"
+                    >
+                      <circle cx="0" cy="0" r={round(2.4 + i)} />
+                      <circle cx={round(4 + i)} cy={round(-3)} r={round(1.4 + i * 0.4)} />
+                    </g>
                   ))}
-                  <circle cx="0" cy="0" r="2.6" fill="#e2a83c" stroke="none" />
-                </g>
-              )}
-              {accessory === "cap" && (
-                <g transform={`translate(0 ${round(-pry * 1.02)})`} strokeWidth="1.5">
-                  <path d="M-25 2 Q-20 -16 0 -16 Q20 -16 25 2 Z" fill={mix(accent, "#ffffff", 0.35)} />
-                  <path d="M22 0 q14 -3 16 4" />
-                </g>
-              )}
+                {/* плесень */}
+                {moldy &&
+                  [0, 1, 2].map((i) => (
+                    <circle
+                      className={i === 0 ? "mold-spread" : undefined}
+                      key={`mold-${i}`}
+                      cx={round(-prx * 0.5 + i * prx * 0.5)}
+                      cy={round(-pry * 0.4 + i * pry * 0.25)}
+                      r={round(6 + i * 3)}
+                      fill="#8a9a4e"
+                      opacity="0.3"
+                    />
+                  ))}
+              </g>
 
-              {mythic && accessory !== "hat" && (
-                <g transform={`translate(0 ${round(-Math.min(pry * 0.72, Math.max(10, pellY - (top + 30))))})`} strokeWidth="1.4">
-                  <path d="M-16 2 L-16 -9 L-7 -3 L0 -14 L7 -3 L16 -9 L16 2 Z" fill="#e8c66a" />
-                </g>
-              )}
+              {/* лицо: тушь */}
+              <g stroke={INK} strokeWidth="1.6" fill="none" strokeLinecap="round">
+                {sleeping || sad || l.eyeStyle === "sleepy" ? (
+                  <>
+                    <path
+                      d={`M${round(-eyeDX - eyeR)} ${round(eyeDY)} q${round(eyeR)} ${round(eyeR * 0.8)} ${round(eyeR * 2)} 0`}
+                    />
+                    <path
+                      d={`M${round(eyeDX - eyeR)} ${round(eyeDY)} q${round(eyeR)} ${round(eyeR * 0.8)} ${round(eyeR * 2)} 0`}
+                    />
+                  </>
+                ) : l.eyeStyle === "heart" ? (
+                  <>
+                    {[-1, 1].map((side) => (
+                      <path
+                        key={side}
+                        d={`M${round(side * eyeDX)} ${round(eyeDY + eyeR * 0.7)} C${round(side * eyeDX - eyeR * 1.3)} ${round(eyeDY - eyeR * 0.5)} ${round(
+                          side * eyeDX - eyeR * 0.5,
+                        )} ${round(eyeDY - eyeR * 1.3)} ${round(side * eyeDX)} ${round(eyeDY - eyeR * 0.45)} C${round(side * eyeDX + eyeR * 0.5)} ${round(
+                          eyeDY - eyeR * 1.3,
+                        )} ${round(side * eyeDX + eyeR * 1.3)} ${round(eyeDY - eyeR * 0.5)} ${round(side * eyeDX)} ${round(eyeDY + eyeR * 0.7)}`}
+                        fill={mix(INK, "#b04a5a", 0.5)}
+                        stroke="none"
+                      />
+                    ))}
+                  </>
+                ) : l.eyeStyle === "star" ? (
+                  [-1, 1].map((side) => (
+                    <g key={side} stroke="none" fill={INK}>
+                      <circle cx={round(side * eyeDX)} cy={round(eyeDY)} r={round(eyeR * 0.9)} />
+                      <circle
+                        cx={round(side * eyeDX - eyeR * 0.3)}
+                        cy={round(eyeDY - eyeR * 0.35)}
+                        r={round(eyeR * 0.28)}
+                        fill="#fdf8ee"
+                      />
+                    </g>
+                  ))
+                ) : l.eyeStyle === "sparkle" ? (
+                  [-1, 1].map((side) => (
+                    <g key={side}>
+                      <circle
+                        cx={round(side * eyeDX)}
+                        cy={round(eyeDY)}
+                        r={round(eyeR * 1.05)}
+                        fill={INK}
+                        stroke="none"
+                      />
+                      <circle
+                        cx={round(side * eyeDX + eyeR * 0.35)}
+                        cy={round(eyeDY - eyeR * 0.4)}
+                        r={round(eyeR * 0.3)}
+                        fill="#fdf8ee"
+                        stroke="none"
+                      />
+                      <circle
+                        cx={round(side * eyeDX - eyeR * 0.35)}
+                        cy={round(eyeDY + eyeR * 0.35)}
+                        r={round(eyeR * 0.18)}
+                        fill="#fdf8ee"
+                        stroke="none"
+                      />
+                    </g>
+                  ))
+                ) : (
+                  <g fill={INK} stroke="none">
+                    <ellipse cx={round(-eyeDX)} cy={round(eyeDY)} rx={round(eyeR * 0.8)} ry={round(eyeR)} fill={INK} />
+                    <ellipse cx={round(eyeDX)} cy={round(eyeDY)} rx={round(eyeR * 0.8)} ry={round(eyeR)} fill={INK} />
+                    <circle
+                      cx={round(-eyeDX + eyeR * 0.3)}
+                      cy={round(eyeDY - eyeR * 0.4)}
+                      r={round(eyeR * 0.26)}
+                      fill="#fdf8ee"
+                    />
+                    <circle
+                      cx={round(eyeDX + eyeR * 0.3)}
+                      cy={round(eyeDY - eyeR * 0.4)}
+                      r={round(eyeR * 0.26)}
+                      fill="#fdf8ee"
+                    />
+                  </g>
+                )}
 
-              {baby && (
-                <g transform={`translate(0 ${round(-pry * 0.95)})`} strokeWidth="1.4">
-                  <path d="M0 0 v-13" />
-                  <path d="M0 -9 q-8 -3 -10 -10" fill="#9bbf5a" />
-                  <path d="M0 -11 q8 -4 10 -11" fill="#9bbf5a" />
-                </g>
-              )}
+                {!sleeping && (
+                  <>
+                    {/* румянец — лёгкий затёк */}
+                    <ellipse
+                      cx={round(-eyeDX - eyeR * 1.6)}
+                      cy={round(eyeDY + eyeR * 1.5)}
+                      rx={round(eyeR * 0.9)}
+                      ry={round(eyeR * 0.55)}
+                      fill={mix(tone.edge, "#c06070", 0.6)}
+                      opacity="0.35"
+                      stroke="none"
+                    />
+                    <ellipse
+                      cx={round(eyeDX + eyeR * 1.6)}
+                      cy={round(eyeDY + eyeR * 1.5)}
+                      rx={round(eyeR * 0.9)}
+                      ry={round(eyeR * 0.55)}
+                      fill={mix(tone.edge, "#c06070", 0.6)}
+                      opacity="0.35"
+                      stroke="none"
+                    />
+                  </>
+                )}
+
+                {sleeping ? null : happy ? (
+                  <path
+                    d={`M${round(-mouthW)} ${round(mouthY)} Q0 ${round(mouthY + mouthW * 1.1)} ${round(mouthW)} ${round(mouthY)}`}
+                    strokeWidth="2"
+                  />
+                ) : (
+                  <path
+                    d={
+                      sad
+                        ? `M${round(-mouthW)} ${round(mouthY + mouthW * 0.5)} Q0 ${round(mouthY - mouthW * 0.3)} ${round(mouthW)} ${round(mouthY + mouthW * 0.5)}`
+                        : `M${round(-mouthW)} ${round(mouthY)} q${round(mouthW)} ${round(mouthW * 0.5)} ${round(mouthW * 2)} 0`
+                    }
+                    strokeWidth="1.6"
+                  />
+                )}
+
+                {/* аксессуары */}
+                {accessory === "glasses" && (
+                  <g strokeWidth="1.5">
+                    <circle cx={round(-eyeDX)} cy={round(eyeDY)} r={round(eyeR * 1.9)} />
+                    <circle cx={round(eyeDX)} cy={round(eyeDY)} r={round(eyeR * 1.9)} />
+                    <path d={`M${round(-eyeDX + eyeR * 1.9)} ${round(eyeDY)} h${round(eyeDX * 2 - eyeR * 3.8)}`} />
+                  </g>
+                )}
+                {accessory === "bow" && (
+                  <g transform={`translate(${round(-prx * 0.55)} ${round(-pry * 0.9)})`} strokeWidth="1.5">
+                    <path d="M0 0 L-14 -7 L-14 7 Z" fill={mix(INK, "#c06070", 0.6)} />
+                    <path d="M0 0 L14 -7 L14 7 Z" fill={mix(INK, "#c06070", 0.6)} />
+                    <circle cx="0" cy="0" r="2.4" fill={INK} />
+                  </g>
+                )}
+                {accessory === "hat" && (
+                  <g transform={`translate(0 ${round(-pry * 1.02)})`} strokeWidth="1.5">
+                    <path d="M-24 -6 h48" />
+                    <path d="M-15 -6 v-18 q15 -6 30 0 v18" />
+                    <path d="M-15 -16 h30" opacity="0.6" />
+                  </g>
+                )}
+                {accessory === "flower" && (
+                  <g transform={`translate(${round(prx * 0.5)} ${round(-pry * 0.92)})`} strokeWidth="1.3">
+                    {[0, 72, 144, 216, 288].map((deg) => (
+                      <ellipse
+                        key={deg}
+                        cx="0"
+                        cy="-6"
+                        rx="3.4"
+                        ry="6"
+                        transform={`rotate(${deg})`}
+                        fill={mix(tone.light, "#f0b6b6", 0.5)}
+                      />
+                    ))}
+                    <circle cx="0" cy="0" r="2.6" fill="#e2a83c" stroke="none" />
+                  </g>
+                )}
+                {accessory === "cap" && (
+                  <g transform={`translate(0 ${round(-pry * 1.02)})`} strokeWidth="1.5">
+                    <path d="M-25 2 Q-20 -16 0 -16 Q20 -16 25 2 Z" fill={mix(accent, "#ffffff", 0.35)} />
+                    <path d="M22 0 q14 -3 16 4" />
+                  </g>
+                )}
+
+                {mythic && accessory !== "hat" && (
+                  <g
+                    transform={`translate(0 ${round(-Math.min(pry * 0.72, Math.max(10, pellY - (top + 30))))})`}
+                    strokeWidth="1.4"
+                  >
+                    <path d="M-16 2 L-16 -9 L-7 -3 L0 -14 L7 -3 L16 -9 L16 2 Z" fill="#e8c66a" />
+                  </g>
+                )}
+
+                {baby && (
+                  <g transform={`translate(0 ${round(-pry * 0.95)})`} strokeWidth="1.4">
+                    <path d="M0 0 v-13" />
+                    <path d="M0 -9 q-8 -3 -10 -10" fill="#9bbf5a" />
+                    <path d="M0 -11 q8 -4 10 -11" fill="#9bbf5a" />
+                  </g>
+                )}
+              </g>
             </g>
           </g>
-        </g>
         </g>
       )}
 
@@ -430,8 +575,22 @@ export default function WatercolorTank({
           <g className="wc-sway">
             <g className="wc-bloom">
               <g filter={`url(#${uid}-rough)`}>
-                <ellipse cx="0" cy="0" rx={round(24 + hatchProgress * 14)} ry={round(28 + hatchProgress * 14)} fill={tone.mid} opacity="0.7" />
-                <ellipse cx={round(-6)} cy={round(-6)} rx={round(14 + hatchProgress * 8)} ry={round(16 + hatchProgress * 8)} fill={tone.light} opacity="0.8" />
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx={round(24 + hatchProgress * 14)}
+                  ry={round(28 + hatchProgress * 14)}
+                  fill={tone.mid}
+                  opacity="0.7"
+                />
+                <ellipse
+                  cx={round(-6)}
+                  cy={round(-6)}
+                  rx={round(14 + hatchProgress * 8)}
+                  ry={round(16 + hatchProgress * 8)}
+                  fill={tone.light}
+                  opacity="0.8"
+                />
               </g>
               <g stroke={INK} fill="none" strokeWidth="1.4" strokeLinecap="round">
                 <path d={`M-10 ${round(-6 + hatchProgress * 4)} l6 7 l-3 7`} />
@@ -462,17 +621,49 @@ export default function WatercolorTank({
         </g>
       )}
       {dryJar && (
-        <g className="dry-crack" stroke={INK_SOFT} strokeWidth="1.1" fill="none" opacity="0.45" filter={`url(#${uid}-edge)`}>
-          <path d={`M${shape.x + 36} ${bottom - 54} l8 -13 l-4 -10`} />
-          <path d={`M${shape.x + shape.w - 40} ${bottom - 74} l-9 -11 l3 -9`} />
+        <g
+          className="dry-crack"
+          stroke={INK_SOFT}
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.5"
+          filter={`url(#${uid}-edge)`}
+        >
+          {/* просевшая кромка чая — сухая волнистая линия */}
+          <path
+            d={`M${shape.x + 5} ${teaY + (bottom - teaY) * 0.42} q${shape.w * 0.25} 7 ${shape.w * 0.5} 0 q${shape.w * 0.25} -7 ${shape.w * 0.5} 0`}
+            opacity="0.6"
+          />
+          <path d={`M${shape.x + shape.w * 0.26} ${teaY + (bottom - teaY) * 0.6} l8 -13 l-4 -10`} />
+          <path d={`M${shape.x + shape.w * 0.7} ${teaY + (bottom - teaY) * 0.52} l-9 -11 l3 -9`} />
         </g>
       )}
 
       {/* ---------- этикетка ---------- */}
-      <ellipse cx={cx} cy={labelY + labelH} rx={labelW * 0.5} ry="5" fill="#8a7455" opacity="0.18" filter={`url(#${uid}-soft)`} />
-      <g transform={`translate(${round(labelX)} ${round(labelY)}) rotate(-2 ${round(labelW / 2)} ${round(labelH / 2)})`}>
+      <ellipse
+        cx={cx}
+        cy={labelY + labelH}
+        rx={labelW * 0.5}
+        ry="5"
+        fill="#8a7455"
+        opacity="0.18"
+        filter={`url(#${uid}-soft)`}
+      />
+      <g
+        transform={`translate(${round(labelX)} ${round(labelY)}) rotate(-2 ${round(labelW / 2)} ${round(labelH / 2)})`}
+      >
         <rect width={labelW} height={labelH} rx="3" fill="#fbf5e8" opacity="0.97" />
-        <rect x="2.5" y="2.5" width={labelW - 5} height={labelH - 5} rx="1" fill="none" stroke={INK_SOFT} strokeWidth="1" opacity="0.55" />
+        <rect
+          x="2.5"
+          y="2.5"
+          width={labelW - 5}
+          height={labelH - 5}
+          rx="1"
+          fill="none"
+          stroke={INK_SOFT}
+          strokeWidth="1"
+          opacity="0.55"
+        />
         <text
           x={labelW / 2}
           y={18}
@@ -517,7 +708,13 @@ export default function WatercolorTank({
           <text x={cx + shape.w * 0.26} y={top + shape.h * 0.26} fontSize="13" className="zzz">
             z
           </text>
-          <text x={cx + shape.w * 0.34} y={top + shape.h * 0.2} fontSize="9" className="zzz" style={{ animationDelay: "0.9s" }}>
+          <text
+            x={cx + shape.w * 0.34}
+            y={top + shape.h * 0.2}
+            fontSize="9"
+            className="zzz"
+            style={{ animationDelay: "0.9s" }}
+          >
             z
           </text>
         </g>

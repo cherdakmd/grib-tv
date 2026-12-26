@@ -178,7 +178,9 @@ export default function PixelTank({
   const labelX = q(cx - labelW / 2);
   const labelY = q(bottom - 22 - labelH);
 
-  const clothW = q(w0 * (l.jarShape === "flask" ? 0.7 : l.jarShape === "round" ? 0.68 : l.jarShape === "pot" ? 0.88 : 1));
+  const clothW = q(
+    w0 * (l.jarShape === "flask" ? 0.7 : l.jarShape === "round" ? 0.68 : l.jarShape === "pot" ? 0.88 : 1),
+  );
   const clothX = q(cx - clothW / 2);
 
   const eyeW = Math.max(8, q(prx * 0.17));
@@ -223,14 +225,35 @@ export default function PixelTank({
       <g clipPath={`url(#${uid}-clip)`}>
         {/* чай: плотный тон, дизеринг только в глубине */}
         <rect x={x0} y={teaY} width={w0} height={bottom - teaY} fill={teaBase} />
-        <rect x={x0} y={q(teaY + (bottom - teaY) * 0.45)} width={w0} height={q((bottom - teaY) * 0.55)} fill={`url(#${uid}-dither)`} opacity="0.55" />
+        <rect
+          x={x0}
+          y={q(teaY + (bottom - teaY) * 0.45)}
+          width={w0}
+          height={q((bottom - teaY) * 0.55)}
+          fill={`url(#${uid}-dither)`}
+          opacity="0.55"
+        />
         <rect x={x0} y={q(bottom - CELL * 3)} width={w0} height={CELL * 3} fill={teaDark} opacity="0.35" />
         <rect x={x0} y={teaY} width={w0} height={CELL * 2} fill={teaLight} />
         <rect x={x0} y={teaY} width={w0} height={CELL} fill={mix(teaLight, "#ffffff", 0.4)} />
 
         {/* блики на стекле */}
-        <rect x={q(shape.x + 12)} y={q(shape.y + 16)} width={CELL * 2} height={q(shape.h * 0.72)} fill="#ffffff" opacity="0.5" />
-        <rect x={q(shape.x + shape.w - 20)} y={q(shape.y + 24)} width={CELL} height={q(shape.h * 0.5)} fill="#ffffff" opacity="0.35" />
+        <rect
+          x={q(shape.x + 12)}
+          y={q(shape.y + 16)}
+          width={CELL * 2}
+          height={q(shape.h * 0.72)}
+          fill="#ffffff"
+          opacity="0.5"
+        />
+        <rect
+          x={q(shape.x + shape.w - 20)}
+          y={q(shape.y + 24)}
+          width={CELL}
+          height={q(shape.h * 0.5)}
+          fill="#ffffff"
+          opacity="0.35"
+        />
 
         {/* пузырьки — по клетке, прыгают ступеньками */}
         {Array.from({ length: 7 }).map((_, i) => {
@@ -240,7 +263,14 @@ export default function PixelTank({
           return (
             <g key={`bub-${i}`} transform={`translate(${bx} ${teaY + 4})`}>
               <g className="pixel-bubble" style={{ animationDelay: `${-i * 0.7}s` }}>
-                <rect x="0" y={q(bottom - teaY - 8)} width={size} height={size} fill={mix(teaLight, "#ffffff", 0.5)} opacity="0.8" />
+                <rect
+                  x="0"
+                  y={q(bottom - teaY - 8)}
+                  width={size}
+                  height={size}
+                  fill={mix(teaLight, "#ffffff", 0.5)}
+                  opacity="0.8"
+                />
               </g>
             </g>
           );
@@ -276,7 +306,15 @@ export default function PixelTank({
             </g>
             <g transform="translate(0 -56)">
               <rect x={-26} y={-10} width={52} height={18} fill="#fff6e2" stroke={ink} strokeWidth="2" />
-              <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="800" fill={ink} style={{ fontFamily: "ui-monospace, monospace" }}>
+              <text
+                x="0"
+                y="3"
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="800"
+                fill={ink}
+                style={{ fontFamily: "ui-monospace, monospace" }}
+              >
                 {Math.round(hatchProgress * 100)}%
               </text>
             </g>
@@ -288,7 +326,7 @@ export default function PixelTank({
           <g transform={`translate(${round(cx)} ${round(pellY)})`}>
             <g className="pixel-bob">
               {/* тело — блочная маска, сдвинутая в центр */}
-              <g transform={`translate(${-q(gw * CELL / 2)} ${-q(gh * CELL / 2)})`}>
+              <g transform={`translate(${-q((gw * CELL) / 2)} ${-q((gh * CELL) / 2)})`}>
                 {/* толщина: та же маска на клетку ниже */}
                 {maskRuns(mask, CELL, 0).map((r, i) => (
                   <rect key={`th-${i}`} x={r.x} y={r.y} width={r.w} height={CELL} fill={tone.dark} />
@@ -328,7 +366,6 @@ export default function PixelTank({
                   ))}
               </g>
 
-
               {/* узор */}
               {l.pattern === "spots" &&
                 Array.from({ length: 6 }).map((_, i) => {
@@ -347,7 +384,15 @@ export default function PixelTank({
                 })}
               {l.pattern === "stripes" &&
                 [0.3, 0.55, 0.8].map((k) => (
-                  <rect key={`st-${k}`} x={q(-gw * CELL * 0.4)} y={q(gh * CELL * k - (gh * CELL) / 2)} width={q(gw * CELL * 0.8)} height={CELL} fill={tone.edge} opacity="0.3" />
+                  <rect
+                    key={`st-${k}`}
+                    x={q(-gw * CELL * 0.4)}
+                    y={q(gh * CELL * k - (gh * CELL) / 2)}
+                    width={q(gw * CELL * 0.8)}
+                    height={CELL}
+                    fill={tone.edge}
+                    opacity="0.3"
+                  />
                 ))}
               {l.pattern === "rings" &&
                 [0.35, 0.65].map((k) => (
@@ -371,9 +416,29 @@ export default function PixelTank({
                   [0.25, 0.65],
                 ].map(([kx, ky], i) => (
                   <g key={`sr-${i}`}>
-                    <rect x={q(kx * gw * CELL - (gw * CELL) / 2)} y={q(ky * gh * CELL - (gh * CELL) / 2)} width={CELL} height={CELL} fill={accent} />
-                    <rect x={q(kx * gw * CELL - (gw * CELL) / 2 - CELL)} y={q(ky * gh * CELL - (gh * CELL) / 2)} width={CELL} height={CELL} fill={accent} opacity="0.7" />
-                    <rect x={q(kx * gw * CELL - (gw * CELL) / 2 + CELL)} y={q(ky * gh * CELL - (gh * CELL) / 2)} width={CELL} height={CELL} fill={accent} opacity="0.7" />
+                    <rect
+                      x={q(kx * gw * CELL - (gw * CELL) / 2)}
+                      y={q(ky * gh * CELL - (gh * CELL) / 2)}
+                      width={CELL}
+                      height={CELL}
+                      fill={accent}
+                    />
+                    <rect
+                      x={q(kx * gw * CELL - (gw * CELL) / 2 - CELL)}
+                      y={q(ky * gh * CELL - (gh * CELL) / 2)}
+                      width={CELL}
+                      height={CELL}
+                      fill={accent}
+                      opacity="0.7"
+                    />
+                    <rect
+                      x={q(kx * gw * CELL - (gw * CELL) / 2 + CELL)}
+                      y={q(ky * gh * CELL - (gh * CELL) / 2)}
+                      width={CELL}
+                      height={CELL}
+                      fill={accent}
+                      opacity="0.7"
+                    />
                   </g>
                 ))}
 
@@ -401,8 +466,20 @@ export default function PixelTank({
                   [0.4, 0.7],
                 ].map(([kx, ky], i) => (
                   <g key={`mold-${i}`} className={i === 0 ? "pixel-mold" : undefined}>
-                    <rect x={q(kx * gw * CELL - (gw * CELL) / 2)} y={q(ky * gh * CELL - (gh * CELL) / 2)} width={CELL * 2} height={CELL * 2} fill="#8fae5a" />
-                    <rect x={q(kx * gw * CELL - (gw * CELL) / 2 + CELL)} y={q(ky * gh * CELL - (gh * CELL) / 2 - CELL)} width={CELL} height={CELL} fill="#b7ce7a" />
+                    <rect
+                      x={q(kx * gw * CELL - (gw * CELL) / 2)}
+                      y={q(ky * gh * CELL - (gh * CELL) / 2)}
+                      width={CELL * 2}
+                      height={CELL * 2}
+                      fill="#8fae5a"
+                    />
+                    <rect
+                      x={q(kx * gw * CELL - (gw * CELL) / 2 + CELL)}
+                      y={q(ky * gh * CELL - (gh * CELL) / 2 - CELL)}
+                      width={CELL}
+                      height={CELL}
+                      fill="#b7ce7a"
+                    />
                   </g>
                 ))}
 
@@ -438,7 +515,14 @@ export default function PixelTank({
                     <g className="pixel-blink" style={{ animationDelay: side > 0 ? "0.12s" : "0s" }}>
                       <rect x={ex} y={ey} width={eyeW} height={eyeH + extra} fill={ink} />
                       <rect x={ex} y={ey} width={CELL} height={CELL} fill="#ffffff" />
-                      <rect x={q(ex + eyeW - CELL)} y={q(ey + eyeH + extra - CELL)} width={CELL} height={CELL} fill="#ffffff" opacity="0.5" />
+                      <rect
+                        x={q(ex + eyeW - CELL)}
+                        y={q(ey + eyeH + extra - CELL)}
+                        width={CELL}
+                        height={CELL}
+                        fill="#ffffff"
+                        opacity="0.5"
+                      />
                     </g>
                   </g>
                 );
@@ -456,7 +540,13 @@ export default function PixelTank({
               {happy && !sleeping ? (
                 <g fill="#7c3b2c">
                   <rect x={q(-mouthW / 2)} y={mouthY} width={mouthW} height={CELL} />
-                  <rect x={q(-mouthW / 2 + CELL)} y={q(mouthY + CELL)} width={q(mouthW - CELL * 2)} height={CELL} fill="#e0838f" />
+                  <rect
+                    x={q(-mouthW / 2 + CELL)}
+                    y={q(mouthY + CELL)}
+                    width={q(mouthW - CELL * 2)}
+                    height={CELL}
+                    fill="#e0838f"
+                  />
                 </g>
               ) : sleeping ? null : sad ? (
                 <g fill={ink}>
@@ -484,7 +574,12 @@ export default function PixelTank({
                       height={q(eyeH * 1.5)}
                     />
                   ))}
-                  <rect x={q(-eyeDX + eyeW * 0.9)} y={q(eyedY - CELL)} width={q(eyeDX * 2 - eyeW * 1.8)} height={CELL} />
+                  <rect
+                    x={q(-eyeDX + eyeW * 0.9)}
+                    y={q(eyedY - CELL)}
+                    width={q(eyeDX * 2 - eyeW * 1.8)}
+                    height={CELL}
+                  />
                 </g>
               )}
               {accessory === "bow" && (
@@ -558,7 +653,15 @@ export default function PixelTank({
         <g>
           <rect x={labelX + 2} y={labelY + 3} width={labelW} height={labelH} fill="#2a1406" opacity="0.35" />
           <rect x={labelX} y={labelY} width={labelW} height={labelH} fill="#f4e6ca" stroke={ink} strokeWidth="2" />
-          <rect x={labelX + 4} y={labelY + 4} width={q(labelW - 8)} height={q(labelH - 8)} fill="none" stroke="#c9b088" strokeWidth="2" />
+          <rect
+            x={labelX + 4}
+            y={labelY + 4}
+            width={q(labelW - 8)}
+            height={q(labelH - 8)}
+            fill="none"
+            stroke="#c9b088"
+            strokeWidth="2"
+          />
           <text
             x={cx}
             y={labelY + 20}
@@ -611,7 +714,14 @@ export default function PixelTank({
         {filth > 0.2 && (
           <g opacity={0.2 + filth * 0.4}>
             {[0.2, 0.45, 0.7].map((k, i) => (
-              <rect key={`dirt-${i}`} x={q(shape.x + w0 * k)} y={q(shape.y + 40 + i * 26)} width={CELL * 2} height={CELL} fill="#6b5230" />
+              <rect
+                key={`dirt-${i}`}
+                x={q(shape.x + w0 * k)}
+                y={q(shape.y + 40 + i * 26)}
+                width={CELL * 2}
+                height={CELL}
+                fill="#6b5230"
+              />
             ))}
           </g>
         )}
@@ -619,9 +729,25 @@ export default function PixelTank({
         {/* пересыхание: ступенчатые трещины */}
         {dryJar && (
           <g className="dry-crack" fill="#ffffff" opacity="0.5">
-            <rect x={q(shape.x + 34)} y={q(bottom - 56)} width={CELL} height={CELL * 4} />
-            <rect x={q(shape.x + 34 + CELL)} y={q(bottom - 44)} width={CELL} height={CELL * 3} />
-            <rect x={q(shape.x + w0 - 40)} y={q(bottom - 70)} width={CELL} height={CELL * 3} />
+            {/* просевшая кромка: ступенчатая пунктирная линия */}
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <rect
+                key={`dryline-${i}`}
+                x={q(shape.x + 6 + i * CELL * 3)}
+                y={q(teaY + (bottom - teaY) * 0.42 + (i % 2 ? CELL : 0))}
+                width={CELL * 2}
+                height={CELL}
+                opacity="0.7"
+              />
+            ))}
+            <rect x={q(shape.x + shape.w * 0.26)} y={q(teaY + (bottom - teaY) * 0.62)} width={CELL} height={CELL * 4} />
+            <rect
+              x={q(shape.x + shape.w * 0.26 + CELL)}
+              y={q(teaY + (bottom - teaY) * 0.72)}
+              width={CELL}
+              height={CELL * 3}
+            />
+            <rect x={q(shape.x + w0 * 0.68)} y={q(teaY + (bottom - teaY) * 0.55)} width={CELL} height={CELL * 3} />
           </g>
         )}
       </g>
@@ -632,14 +758,51 @@ export default function PixelTank({
       ) : (
         <path d={pixelRect(shape.x, shape.y, shape.w, shape.h, 2)} fill="none" stroke={ink} strokeWidth="4" />
       )}
-      <path d={pixelRect(shape.x + 8, shape.y + 8, shape.w - 16, shape.h - 16, 2)} fill="none" stroke={glassLight} strokeWidth="2" opacity="0.6" />
+      <path
+        d={pixelRect(shape.x + 8, shape.y + 8, shape.w - 16, shape.h - 16, 2)}
+        fill="none"
+        stroke={glassLight}
+        strokeWidth="2"
+        opacity="0.6"
+      />
 
       {/* ткань на горле: трёхступенчатая шапка */}
       <g>
-        <rect x={q(clothX)} y={q(top + CELL)} width={q(clothW)} height={CELL * 2} fill="#e7d6b6" stroke={ink} strokeWidth="2" />
-        <rect x={q(clothX + 6)} y={q(top)} width={q(clothW - 12)} height={CELL * 3} fill="#f2e4c8" stroke={ink} strokeWidth="2" />
-        <rect x={q(clothX + 18)} y={q(top - CELL)} width={q(clothW - 36)} height={CELL * 2} fill="#fbf3e2" stroke={ink} strokeWidth="2" />
-        <rect x={q(clothX + 18)} y={q(top - CELL)} width={q(clothW - 36)} height={CELL / 2} fill="#ffffff" opacity="0.6" />
+        <rect
+          x={q(clothX)}
+          y={q(top + CELL)}
+          width={q(clothW)}
+          height={CELL * 2}
+          fill="#e7d6b6"
+          stroke={ink}
+          strokeWidth="2"
+        />
+        <rect
+          x={q(clothX + 6)}
+          y={q(top)}
+          width={q(clothW - 12)}
+          height={CELL * 3}
+          fill="#f2e4c8"
+          stroke={ink}
+          strokeWidth="2"
+        />
+        <rect
+          x={q(clothX + 18)}
+          y={q(top - CELL)}
+          width={q(clothW - 36)}
+          height={CELL * 2}
+          fill="#fbf3e2"
+          stroke={ink}
+          strokeWidth="2"
+        />
+        <rect
+          x={q(clothX + 18)}
+          y={q(top - CELL)}
+          width={q(clothW - 36)}
+          height={CELL / 2}
+          fill="#ffffff"
+          opacity="0.6"
+        />
         <rect x={q(clothX + 6)} y={q(top + CELL)} width={q(clothW - 12)} height={CELL} fill="#c8ab7d" opacity="0.8" />
       </g>
 
@@ -649,7 +812,13 @@ export default function PixelTank({
           <text x={q(cx + w0 * 0.3)} y={q(top + shape.h * 0.22)} fontSize="14" className="pixel-zzz">
             z
           </text>
-          <text x={q(cx + w0 * 0.4)} y={q(top + shape.h * 0.16)} fontSize="10" className="pixel-zzz" style={{ animationDelay: "0.6s" }}>
+          <text
+            x={q(cx + w0 * 0.4)}
+            y={q(top + shape.h * 0.16)}
+            fontSize="10"
+            className="pixel-zzz"
+            style={{ animationDelay: "0.6s" }}
+          >
             z
           </text>
         </g>

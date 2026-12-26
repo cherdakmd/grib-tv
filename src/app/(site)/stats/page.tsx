@@ -1,7 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, Coins, Crown, Dna, Heart, MessageSquareText, Moon, Target, TriangleAlert, Users } from "lucide-react";
-import { cn, formatAmount, formatNumber, growthDelta, isLiveNow, MOOD_META, nextStage, parseGrowthLog, TOXIC_AT } from "@/lib/game";
+import {
+  Activity,
+  Coins,
+  Crown,
+  Dna,
+  Heart,
+  MessageSquareText,
+  Moon,
+  Target,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
+import {
+  cn,
+  formatAmount,
+  formatNumber,
+  growthDelta,
+  isLiveNow,
+  MOOD_META,
+  nextStage,
+  parseGrowthLog,
+  TOXIC_AT,
+} from "@/lib/game";
 import { getStats, normalizeRange } from "@/lib/stats";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -20,11 +41,7 @@ const RANGES = [
   { days: 90, label: "3 месяца" },
 ] as const;
 
-export default async function StatsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ days?: string }>;
-}) {
+export default async function StatsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const sp = await searchParams;
   const range = normalizeRange(sp.days);
   const stats = await getStats(range);
@@ -35,8 +52,9 @@ export default async function StatsPage({
   const mood = MOOD_META[stats.mood.mood];
   const growthLog = parseGrowthLog(activeMushroom?.growthLog);
   const pageNow = stats.now;
-  const growth24 = growthDelta(growthLog, 24);
-  const growthWeek = growthDelta(growthLog, 24 * 7);
+  const growth24 = growthLog.length >= 2 ? growthDelta(growthLog, 24) : null;
+  const growthWeek = growthLog.length >= 2 ? growthDelta(growthLog, 24 * 7) : null;
+  const deltaLabel = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${v}%`);
   // «Эфир» — та же логика, что в тикере: свежее влияние в банке за 10 минут.
   const lastInfluence = activeMushroom
     ? await db
@@ -50,9 +68,24 @@ export default async function StatsPage({
   const nextStep = activeMushroom ? nextStage(activeMushroom.growth) : null;
 
   const cards = [
-    { icon: <Coins size={16} />, label: "Донаты", value: formatAmount(stats.totals.donationSum), hint: `${stats.totals.donations} шт · в среднем ${formatAmount(stats.totals.avgDonation)}` },
-    { icon: <MessageSquareText size={16} />, label: "Команды чата", value: formatNumber(stats.totals.commands), hint: `всего влияний: ${formatNumber(stats.totals.events)}` },
-    { icon: <Users size={16} />, label: "Активные зрители", value: formatNumber(stats.totals.actors), hint: "уникальных участников" },
+    {
+      icon: <Coins size={16} />,
+      label: "Донаты",
+      value: formatAmount(stats.totals.donationSum),
+      hint: `${stats.totals.donations} шт · в среднем ${formatAmount(stats.totals.avgDonation)}`,
+    },
+    {
+      icon: <MessageSquareText size={16} />,
+      label: "Команды чата",
+      value: formatNumber(stats.totals.commands),
+      hint: `всего влияний: ${formatNumber(stats.totals.events)}`,
+    },
+    {
+      icon: <Users size={16} />,
+      label: "Активные зрители",
+      value: formatNumber(stats.totals.actors),
+      hint: "уникальных участников",
+    },
     { icon: <Dna size={16} />, label: "Мутации", value: String(stats.totals.mutations), hint: "за выбранный период" },
   ];
 
@@ -114,7 +147,9 @@ export default async function StatsPage({
               <span
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.72rem] font-extrabold ring-1",
-                  liveNow ? "bg-leaf/15 text-[#3f6b28] ring-leaf/30" : "bg-tea-950/[0.06] text-tea-800/60 ring-tea-700/15",
+                  liveNow
+                    ? "bg-leaf/15 text-[#3f6b28] ring-leaf/30"
+                    : "bg-tea-950/[0.06] text-tea-800/60 ring-tea-700/15",
                 )}
               >
                 <span className={cn("h-1.5 w-1.5 rounded-full", liveNow ? "bg-leaf" : "bg-tea-700/40")} />
@@ -124,16 +159,20 @@ export default async function StatsPage({
                 сейчас {Math.round((activeMushroom.growth ?? 0) * 10) / 10}%
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
-                за сутки {growth24 >= 0 ? "+" : ""}
-                {growth24}%
+                за сутки {deltaLabel(growth24)}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
-                за неделю {growthWeek >= 0 ? "+" : ""}
-                {growthWeek}%
+                за неделю {deltaLabel(growthWeek)}
               </span>
             </div>
           </div>
-          <GrowthChart className="mt-3" points={growthLog} days={range} current={activeMushroom.growth ?? 0} now={pageNow} />
+          <GrowthChart
+            className="mt-3"
+            points={growthLog}
+            days={range}
+            current={activeMushroom.growth ?? 0}
+            now={pageNow}
+          />
           {nextStep && (
             <p className="mt-2 text-[0.76rem] font-semibold text-tea-900/55">
               До стадии «{nextStep.label}» осталось {Math.round(nextStep.left * 10) / 10}% роста.
@@ -149,8 +188,12 @@ export default async function StatsPage({
               <Activity size={16} className="text-tea-600" /> Активность по дням
             </p>
             <div className="ml-auto flex items-center gap-3 text-[0.66rem] font-extrabold text-tea-800/60">
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-tea-500" /> команды</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-donate" /> донаты</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-tea-500" /> команды
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-donate" /> донаты
+              </span>
             </div>
           </div>
 
@@ -188,7 +231,10 @@ export default async function StatsPage({
             </div>
             <p className="mt-2 text-[0.72rem] font-semibold leading-relaxed text-tea-800/60">
               {mood.emoji} {mood.label}: {mood.hint} Доля «токсичных» событий за период —{" "}
-              <b className={stats.mood.toxicity >= TOXIC_AT ? "text-berry" : "text-tea-950"}>{stats.mood.toxicShare}%</b>.
+              <b className={stats.mood.toxicity >= TOXIC_AT ? "text-berry" : "text-tea-950"}>
+                {stats.mood.toxicShare}%
+              </b>
+              .
             </p>
           </div>
 
@@ -203,10 +249,22 @@ export default async function StatsPage({
                 </li>
               )}
               {stats.topDonors.map((d, i) => (
-                <li key={`${d.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
-                  <span className={cn("grid h-5 w-5 place-items-center rounded-full text-[0.6rem] font-black", i === 0 ? "bg-[#d8a53b] text-white" : "bg-tea-700/12 text-tea-800")}>{i + 1}</span>
+                <li
+                  key={`${d.name}-${i}`}
+                  className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10"
+                >
+                  <span
+                    className={cn(
+                      "grid h-5 w-5 place-items-center rounded-full text-[0.6rem] font-black",
+                      i === 0 ? "bg-[#d8a53b] text-white" : "bg-tea-700/12 text-tea-800",
+                    )}
+                  >
+                    {i + 1}
+                  </span>
                   <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{d.name}</span>
-                  <span className="ml-auto shrink-0 font-display text-[0.76rem] font-black text-donate-deep">{formatAmount(d.total)}</span>
+                  <span className="ml-auto shrink-0 font-display text-[0.76rem] font-black text-donate-deep">
+                    {formatAmount(d.total)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -226,14 +284,19 @@ export default async function StatsPage({
               </li>
             )}
             {stats.topActors.map((a, i) => (
-              <li key={`${a.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+              <li
+                key={`${a.name}-${i}`}
+                className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10"
+              >
                 <span className="w-4 shrink-0 text-center text-[0.64rem] font-black text-tea-800/45">{i + 1}</span>
                 <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{a.name}</span>
                 <span className="ml-auto shrink-0 rounded-full bg-tea-500/12 px-2 py-0.5 text-[0.64rem] font-black text-tea-700">
                   {formatNumber(a.actions)}
                 </span>
                 {a.donationSum > 0 && (
-                  <span className="shrink-0 font-display text-[0.72rem] font-black text-donate-deep">{formatAmount(a.donationSum)}</span>
+                  <span className="shrink-0 font-display text-[0.72rem] font-black text-donate-deep">
+                    {formatAmount(a.donationSum)}
+                  </span>
                 )}
               </li>
             ))}
@@ -254,11 +317,25 @@ export default async function StatsPage({
               </li>
             )}
             {stats.topNannies.map((n, i) => (
-              <li key={`${n.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
-                <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.6rem] font-black", i === 0 ? "bg-rose-400 text-white" : "bg-tea-700/12 text-tea-800")}>{i + 1}</span>
+              <li
+                key={`${n.name}-${i}`}
+                className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10"
+              >
+                <span
+                  className={cn(
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.6rem] font-black",
+                    i === 0 ? "bg-rose-400 text-white" : "bg-tea-700/12 text-tea-800",
+                  )}
+                >
+                  {i + 1}
+                </span>
                 <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{n.name}</span>
-                <span className="ml-auto shrink-0 rounded-full bg-rose-400/15 px-2 py-0.5 text-[0.62rem] font-black text-[#a13a5b]">{n.level}</span>
-                <span className="shrink-0 text-[0.68rem] font-black tabular-nums text-tea-800/60">{formatNumber(n.care)}</span>
+                <span className="ml-auto shrink-0 rounded-full bg-rose-400/15 px-2 py-0.5 text-[0.62rem] font-black text-[#a13a5b]">
+                  {n.level}
+                </span>
+                <span className="shrink-0 text-[0.68rem] font-black tabular-nums text-tea-800/60">
+                  {formatNumber(n.care)}
+                </span>
               </li>
             ))}
           </ul>
@@ -276,12 +353,19 @@ export default async function StatsPage({
             </p>
             <ul className="mt-3 flex flex-col gap-1.5">
               {memory.friends.length === 0 && (
-                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">Пока никого не запомнил.</li>
+                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">
+                  Пока никого не запомнил.
+                </li>
               )}
               {memory.friends.map((f) => (
-                <li key={f.actorName} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                <li
+                  key={f.actorName}
+                  className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10"
+                >
                   <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{f.actorName}</span>
-                  <span className="ml-auto shrink-0 rounded-full bg-leaf/15 px-2 py-0.5 text-[0.64rem] font-black text-[#3f6b28]">забота ×{f.kindness}</span>
+                  <span className="ml-auto shrink-0 rounded-full bg-leaf/15 px-2 py-0.5 text-[0.64rem] font-black text-[#3f6b28]">
+                    забота ×{f.kindness}
+                  </span>
                   {f.harm > 0 && <span className="shrink-0 text-[0.64rem] font-black text-berry">обид ×{f.harm}</span>}
                 </li>
               ))}
@@ -291,16 +375,27 @@ export default async function StatsPage({
             <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
               <TriangleAlert size={16} className="text-berry" /> Память питомца: обидчики
             </p>
-            <p className="mt-1 text-[0.72rem] font-semibold text-tea-900/55">Этих зрителей гриб встречает колкостью — проверено журналом.</p>
+            <p className="mt-1 text-[0.72rem] font-semibold text-tea-900/55">
+              Этих зрителей гриб встречает колкостью — проверено журналом.
+            </p>
             <ul className="mt-3 flex flex-col gap-1.5">
               {memory.enemies.length === 0 && (
-                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">Обидчиков нет — гриб в безопасности.</li>
+                <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">
+                  Обидчиков нет — гриб в безопасности.
+                </li>
               )}
               {memory.enemies.map((f) => (
-                <li key={f.actorName} className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+                <li
+                  key={f.actorName}
+                  className="flex items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-1.5 ring-1 ring-tea-700/10"
+                >
                   <span className="truncate text-[0.78rem] font-extrabold text-tea-950">{f.actorName}</span>
-                  <span className="ml-auto shrink-0 rounded-full bg-berry/12 px-2 py-0.5 text-[0.64rem] font-black text-berry">обид ×{f.harm}</span>
-                  {f.kindness > 0 && <span className="shrink-0 text-[0.64rem] font-black text-[#3f6b28]">забота ×{f.kindness}</span>}
+                  <span className="ml-auto shrink-0 rounded-full bg-berry/12 px-2 py-0.5 text-[0.64rem] font-black text-berry">
+                    обид ×{f.harm}
+                  </span>
+                  {f.kindness > 0 && (
+                    <span className="shrink-0 text-[0.64rem] font-black text-[#3f6b28]">забота ×{f.kindness}</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -319,10 +414,16 @@ export default async function StatsPage({
             </p>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/goals" className="rounded-xl bg-tea-950 px-4 py-2.5 text-[0.76rem] font-extrabold text-cream-50 transition hover:bg-tea-800">
+            <Link
+              href="/goals"
+              className="rounded-xl bg-tea-950 px-4 py-2.5 text-[0.76rem] font-extrabold text-cream-50 transition hover:bg-tea-800"
+            >
               Цели эфира →
             </Link>
-            <Link href="/history" className="rounded-xl border border-tea-700/20 bg-cream-50 px-4 py-2.5 text-[0.76rem] font-extrabold text-tea-800 transition hover:border-tea-400">
+            <Link
+              href="/history"
+              className="rounded-xl border border-tea-700/20 bg-cream-50 px-4 py-2.5 text-[0.76rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+            >
               Журнал событий
             </Link>
           </div>
