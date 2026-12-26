@@ -20,6 +20,9 @@ import {
 import {
   ACCESSORIES,
   ART_STYLES,
+  GROWTH_IDEAL_DAYS,
+  GROWTH_PER_HOUR,
+  hoursToNextStage,
   NEON_ACCENTS,
   PIXEL_PALETTES,
   EYE_STYLES,
@@ -719,6 +722,13 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
               </div>
               <p className="mt-2 text-[0.72rem] font-semibold text-tea-900/50">
                 Стадия меняется сама по мере роста в эфире — донаты и команды ускоряют её.
+              </p>
+              <p className="mt-1.5 rounded-xl bg-tea-500/[0.07] px-3 py-2 text-[0.72rem] font-bold leading-relaxed text-tea-900/70">
+                Гриб растёт непрерывно: <span className="font-mono">+{GROWTH_PER_HOUR}%</span> в час при хорошем уходе,
+                полный путь — примерно <span className="font-mono">{GROWTH_IDEAL_DAYS} сут</span>.
+                {hoursToNextStage(form.growth) !== null && (
+                  <> До следующей стадии ≈ <span className="font-mono">{Math.round(Number(hoursToNextStage(form.growth)))} ч</span>.</>
+                )}
               </p>
             </div>
             <div>

@@ -42,6 +42,7 @@
 | Память питомца | `src/lib/memory.ts` (`pet_memory`) | kindness/harm по зрителям, тон реплик |
 | Конфиг оверлея | `src/lib/overlay.ts` | разбор/сборка URL, пресеты, нормализация стиля |
 | Студия оверлея | `src/components/OverlayStudio.tsx`, `/overlay-studio` | живой предпросмотр + сохранение пресетов |
+| Рост питомца | `src/lib/game.ts` → `applyTick`, `GROWTH_PER_SECOND`, `growthPace`, `nextStage`, `hoursToNextStage` | непрерывный прирост при хорошем уходе (~2 суток на полный путь), слои SCOBY по возрасту, пороги стадий в `STAGES` |
 | Отрисовка банки | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
 | Анимации сцены | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`) | только transform/opacity, отключаются при `prefers-reduced-motion` |
 | Болезни и лечение | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`) | состояния выводятся из показателей, переходы пишутся в журнал |

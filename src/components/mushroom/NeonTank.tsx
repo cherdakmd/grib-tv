@@ -62,8 +62,10 @@ export default function NeonTank({
   const spanX = cx - span / 2;
 
   const grown = growthPct / 100;
-  const prx = (shape.w / 2 - 16) * (0.6 + grown * 0.4);
-  const pry = prx * (0.32 + grown * 0.05);
+  // Рост: от тонкой плёнки к толстому диску, плюс слои по возрасту.
+  const prx = (shape.w / 2 - 16) * (0.38 + grown * 0.62);
+  const pry = prx * (0.3 + grown * 0.1);
+  const layers = Math.max(1, Math.min(6, 1 + Math.floor(Number(ageDays) / 2)));
   const pellY = teaY - pry * 0.2;
 
   const uid = `neon-${l.jarShape}-${l.scobyTone}-${l.eyeStyle}-${l.pattern}-${l.accessory}-${mutation}-${Math.round(growthPct)}`;
@@ -158,8 +160,21 @@ export default function NeonTank({
             <g transform={`translate(${round(cx)} ${round(pellY)})`}>
               <g className="neon-pulse">
                 <ellipse cx="0" cy="0" rx={round(prx)} ry={round(pry)} stroke={MAGENTA} strokeWidth="2.6" />
-                <ellipse cx="0" cy={round(pry * 0.12)} rx={round(prx * 0.8)} ry={round(pry * 0.8)} stroke={MAGENTA} strokeWidth="1.2" opacity="0.6" />
-                <ellipse cx="0" cy={round(pry * 0.24)} rx={round(prx * 0.55)} ry={round(pry * 0.55)} stroke={CYAN} strokeWidth="1" opacity="0.45" />
+                {Array.from({ length: layers }).map((_, i) => {
+                  const k = 0.86 - (i / (layers + 1)) * 0.62;
+                  return (
+                    <ellipse
+                      key={`layer-${i}`}
+                      cx="0"
+                      cy={round(pry * 0.06 * i)}
+                      rx={round(prx * k)}
+                      ry={round(pry * k)}
+                      stroke={i % 2 ? CYAN : MAGENTA}
+                      strokeWidth={i % 2 ? 1 : 1.3}
+                      opacity={0.5 - i * 0.04}
+                    />
+                  );
+                })}
                 <path d={`M${round(-prx)} 0 q${round(prx)} ${round(pry * 0.7)} ${round(prx * 2)} 0`} stroke={CYAN} strokeWidth="1.2" opacity="0.5" />
               </g>
 

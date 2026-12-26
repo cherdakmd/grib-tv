@@ -8,7 +8,7 @@ import { mushrooms } from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { listEventRows, toEventDTO } from "@/lib/server";
-import { cn, formatAmount, stageMeta, TEA_TYPES } from "@/lib/game";
+import { cn, formatAmount, hoursToNextStage, nextStage, stageMeta, STAGES, TEA_TYPES } from "@/lib/game";
 import MushroomTank from "@/components/MushroomTank";
 import { ailmentsOf, petVitalsOf } from "@/lib/game";
 import EventFeed from "@/components/EventFeed";
@@ -47,6 +47,21 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
   const events = eventRows.map(toEventDTO);
   const donationSum = eventRows.filter((e) => e.source === "donation_alerts").reduce((s, e) => s + (e.amount ?? 0), 0);
   const st = stageMeta(m.stage);
+  const vitals = petVitalsOf(m);
+  const next = nextStage(m.growth);
+  const etaHours = hoursToNextStage(m.growth, vitals.ageDays);
+  const etaLabel =
+    m.stage === "spore"
+      ? "вылупится сам или быстрее — с заботой"
+      : !next
+        ? "вырос до легенды стрима"
+        : etaHours === null
+          ? "—"
+          : etaHours < 1
+            ? `меньше часа при хорошем уходе`
+            : etaHours < 24
+              ? `≈ ${Math.round(etaHours)} ч при хорошем уходе`
+              : `≈ ${(etaHours / 24).toFixed(1)} сут при хорошем уходе`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -126,9 +141,46 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
 
           <div className="grid gap-4 sm:grid-cols-2">
             <DetailBar label="Здоровье" value={m.health} bar="bg-gradient-to-r from-[#4e7d33] via-[#6fae45] to-[#9bd15f]" />
-            <DetailBar label="Рост SCOBY" value={m.growth} bar="bg-gradient-to-r from-tea-700 via-tea-500 to-tea-300" valueText={`${Math.round(m.growth)}%`} />
+            <DetailBar
+              label={next ? `Рост SCOBY · до «${next.label}»` : "Рост SCOBY"}
+              value={m.growth}
+              bar="bg-gradient-to-r from-tea-700 via-tea-500 to-tea-300"
+              valueText={`${Math.round(m.growth * 10) / 10}%`}
+            />
             <DetailBar label="Настроение" value={m.happiness} bar="bg-gradient-to-r from-[#e8890c] via-[#f2a93b] to-[#ffd166]" />
             <DetailBar label="Брожение" value={m.fermentation} bar="bg-gradient-to-r from-twitch-deep via-twitch to-[#bda0ff]" />
+          </div>
+
+          {/* Лестница стадий: видно, где гриб сейчас и куда растёт */}
+          <div className="rounded-2xl border border-tea-700/12 bg-cream-50/70 px-4 py-3.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-[0.68rem] font-black uppercase tracking-[0.16em] text-tea-600">Путь роста</p>
+              <p className="text-[0.74rem] font-bold text-tea-800/65">{etaLabel}</p>
+            </div>
+            <ol className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+              {STAGES.filter((x) => x.min >= 0).map((step) => {
+                const reached = m.growth >= step.min && m.stage !== "spore";
+                const current = step.id === m.stage;
+                return (
+                  <li key={step.id} className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.7rem] font-extrabold ring-1",
+                        current
+                          ? "bg-tea-600 text-white ring-tea-700/30"
+                          : reached
+                            ? "bg-leaf/15 text-[#3f6b28] ring-leaf/30"
+                            : "bg-white/60 text-tea-800/45 ring-tea-700/10",
+                      )}
+                    >
+                      <span aria-hidden>{step.emoji}</span>
+                      {step.label}
+                      <span className="font-mono text-[0.62rem] opacity-70">{step.min}%</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -1,4 +1,4 @@
-import { normalizeLook } from "@/lib/game";
+import { cn, normalizeLook } from "@/lib/game";
 import NeonTank from "./mushroom/NeonTank";
 import PixelTank from "./mushroom/PixelTank";
 import RealTank from "./mushroom/RealTank";
@@ -16,13 +16,36 @@ export type { TankProps };
 //   pixel — 8-битная сетка с дизерингом и steps-анимациями;
 //   neon  — тёмный корпус с неоновыми трубками и сканлайном;
 //   watercolor — акварельный этюд на бумаге (пятый стиль, 1.9.0).
+//
+// Рост: сцена перерисовывается целиком при смене стадии (key={stage}), поэтому
+// CSS-анимация «tank-enter» проигрывается заново — гриб как будто на глазах
+// переходит на новый этап: мягко проявляется и «оседает» в банке.
 // ===========================================================================
 
 export default function MushroomTank(props: TankProps) {
   const art = normalizeLook(props.look).art;
-  if (art === "toon") return <ToonTank {...props} />;
-  if (art === "pixel") return <PixelTank {...props} />;
-  if (art === "neon") return <NeonTank {...props} />;
-  if (art === "watercolor") return <WatercolorTank {...props} />;
-  return <RealTank {...props} />;
+  const stage = (props as { stage?: string }).stage ?? "mature";
+  // Чем младше стадия, тем заметнее «проявление»; у споры — своя, более долгая.
+  const enterClass = cn("tank-enter", `tank-enter-${stage}`, props.className);
+  const shared = { ...props, className: enterClass };
+
+  const tank =
+    art === "toon" ? (
+      <ToonTank {...shared} />
+    ) : art === "pixel" ? (
+      <PixelTank {...shared} />
+    ) : art === "neon" ? (
+      <NeonTank {...shared} />
+    ) : art === "watercolor" ? (
+      <WatercolorTank {...shared} />
+    ) : (
+      <RealTank {...shared} />
+    );
+
+  // key на обёртке перезапускает анимацию появления при смене стадии роста.
+  return (
+    <span key={stage} className="contents">
+      {tank}
+    </span>
+  );
 }

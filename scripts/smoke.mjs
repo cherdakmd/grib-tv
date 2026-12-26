@@ -448,6 +448,41 @@ try {
   );
 
   const gameSrc = readFileSync(join(root, "src", "lib", "game.ts"), "utf8");
+  // --- настоящий рост: темп, стадии и визуальные слои ---
+  const paceMatch = gameSrc.match(/GROWTH_PER_SECOND = ([0-9.]+)/);
+  const pace = paceMatch ? Number(paceMatch[1]) : 0;
+  const idealDays = pace > 0 ? 100 / (pace * 86400) : Infinity;
+  check(
+    "рост идёт с реальным темпом (полный путь 1–7 суток при идеальном уходе)",
+    pace > 0 && idealDays >= 1 && idealDays <= 7,
+    `GROWTH_PER_SECOND=${pace} → ${Number(idealDays.toFixed(2))} сут`,
+  );
+
+  const stageMins = [...gameSrc.matchAll(/min: (\d+), emoji/g)].map((m) => Number(m[1]));
+  check(
+    "стадии роста идут по возрастанию порогов",
+    stageMins.length >= 6 && stageMins.every((v, i) => i === 0 || v > stageMins[i - 1]),
+    stageMins.join(" < "),
+  );
+
+  check(
+    "рост описан в тике непрерывно и замедляется с возрастом",
+    /m\.growth = clamp\(m\.growth \+ GROWTH_PER_SECOND \* factor/.test(gameSrc) &&
+      /export function growthPace/.test(gameSrc) &&
+      /export function hoursToNextStage/.test(gameSrc),
+    "applyTick использует GROWTH_PER_SECOND",
+  );
+
+  const layerFiles = ["RealTank", "PixelTank", "NeonTank", "WatercolorTank", "ToonTank"];
+  const layerState = layerFiles.map((n) => (n === "ToonTank" ? "scobyScale" : "layers"));
+  const layerOk = layerFiles.every((n, i) => (tankSrc[n] ?? "").includes(layerState[i]));
+  check(
+    "все рендеры показывают рост (размер, толщина, слои по возрасту)",
+    layerOk,
+    layerFiles.map((n) => `${n}:${(tankSrc[n] ?? "").includes(layerState[layerFiles.indexOf(n)]) ? "ok" : "нет"}`).join(" "),
+  );
+
+
   const presetBlock = gameSrc.slice(gameSrc.indexOf("export const LOOK_PRESETS"), gameSrc.indexOf("export const DEFAULT_LOOK"));
   const presetArts = [...presetBlock.matchAll(/art: "(\w+)"/g)].map((m) => m[1]);
   check(
@@ -481,6 +516,16 @@ try {
     "диспетчер знает все пять стилей",
     ["RealTank", "ToonTank", "PixelTank", "NeonTank", "WatercolorTank"].every((n) => dispatcherSrc.includes(n)),
     "MushroomTank.tsx",
+  );
+
+  const skinCss = readFileSync(join(root, "src", "app", "globals.css"), "utf8");
+  check(
+    "смена стадии проигрывает анимацию появления",
+    dispatcherSrc.includes("tank-enter") &&
+      dispatcherSrc.includes("key={stage}") &&
+      /@keyframes tank-enter/.test(skinCss) &&
+      /@keyframes tank-hatch/.test(skinCss),
+    "MushroomTank + globals.css",
   );
 
   const wcSrc = tankSrc.WatercolorTank;

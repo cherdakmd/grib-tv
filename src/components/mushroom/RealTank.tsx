@@ -479,9 +479,14 @@ export default function RealTank({
   // Плёнка SCOBY: плоский диск, который плавает на поверхности чая.
   const grown = growthPct / 100;
   const span = teaSpan(shape, teaY);
-  const prx = (span / 2 - 6) * (0.62 + grown * 0.44);
-  const pry = prx * (0.34 + grown * 0.05);
-  const pellThick = 4 + grown * 5;
+  // Рост — это не только «больше», но и «толще»: у новорождённого тонкая
+  // прозрачная плёнка, к зрелости она набирает толщину и слои.
+  const prx = (span / 2 - 6) * (0.38 + grown * 0.6);
+  const pry = prx * (0.3 + grown * 0.09);
+  const pellThick = 2 + grown * 8;
+  const pellOpacity = 0.55 + grown * 0.4;
+  // Слои — по возрасту: примерно слой за двое суток, максимум 7.
+  const layers = clamp(1 + Math.floor(Number(ageDays) / 2), 1, 7);
   // Плёнка сидит так, чтобы линия чая была чуть ниже её самой широкой части:
   // верх диска сухой, край и низ уходят под чай.
   const pellY = teaY - pry * 0.22;
@@ -863,7 +868,7 @@ export default function RealTank({
               <ellipse cx="0" cy={round(pry * 0.62)} rx={round(prx * 0.96)} ry={round(pry * 0.8)} fill="#2a1206" opacity="0.07" filter={`url(#${uid}-blur-m)`} />
 
               {/* толщина плёнки (виден «бок» диска) */}
-              <g transform={`translate(0 ${round(pellThick)})`} opacity="0.8">
+              <g transform={`translate(0 ${round(pellThick)})`} opacity={0.45 + grown * 0.4}>
                 <path d={pellBlob} fill={`url(#${uid}-pellside)`} />
                 <path d={pellBlob} fill={liquidColor} opacity="0.2" />
                 <path d={pellBlob} fill="none" stroke={mix(tone.dark, liquidColor, 0.55)} strokeWidth="0.9" opacity="0.5" />
@@ -872,7 +877,7 @@ export default function RealTank({
               {/* верхняя поверхность */}
               <g className="jelly-breathe">
                 <path d={pellBlob} fill={liquidColor} opacity="0.12" />
-                <path d={pellBlob} fill={`url(#${uid}-pell)`} opacity="0.93" />
+                <path d={pellBlob} fill={`url(#${uid}-pell)`} opacity={round(pellOpacity)} />
                 {/* тёплое свечение внутри желе — свет проходит сквозь плёнку */}
                 <ellipse cx={round(-prx * 0.05)} cy={round(pry * 0.1)} rx={round(prx * 0.6)} ry={round(pry * 0.6)} fill="#fff3d2" opacity="0.22" filter={`url(#${uid}-blur-m)`} />
                 {/* подводная часть — «мокрая», с линией воды */}
@@ -890,18 +895,19 @@ export default function RealTank({
                 />
                 <path d={rimBlob} fill="none" stroke={tone.edge} strokeWidth="1.1" opacity="0.42" />
 
-                {/* ростовые кольца — слои старой плёнки */}
-                <g fill="none" stroke={tone.edge} opacity={0.16 + grown * 0.1}>
-                  {[0.86, 0.68, 0.5, 0.3].map((k, i) => (
-                    <path key={`ring-${i}`} d={blobPath(seed + i * 13, prx * k, pry * k, 0.045, 26)} strokeWidth={1 - i * 0.12} />
-                  ))}
+                {/* ростовые кольца — настоящие слои: по одному за ~2 суток */}
+                <g fill="none" stroke={tone.edge} opacity={0.14 + grown * 0.12}>
+                  {Array.from({ length: layers }).map((_, i) => {
+                    const k = 0.94 - (i / Math.max(1, layers)) * 0.7;
+                    return <path key={`ring-${i}`} d={blobPath(seed + i * 13, prx * k, pry * k, 0.045, 26)} strokeWidth={1.05 - i * 0.08} />;
+                  })}
                 </g>
 
                 <SurfacePattern kind={l.pattern} prx={prx} pry={pry} seed={seed} tone={tone} />
 
                 {/* пена по кромке — брожение идёт */}
                 <g>
-                  {Array.from({ length: 16 }).map((_, i) => {
+                  {Array.from({ length: Math.round(6 + grown * 12) }).map((_, i) => {
                     const a = (i / 16) * Math.PI * 2;
                     const rr = 1.1 + ((i * 7) % 5) * 0.35;
                     return (

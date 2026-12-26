@@ -81,8 +81,10 @@ export default function WatercolorTank({
   // ткань на горле не шире самого горла
   const clothW = shape.path ? 74 : shape.w - 14;
   const grown = growthPct / 100;
-  const prx = (shape.w / 2 - 18) * (0.6 + grown * 0.4);
-  const pry = prx * (0.34 + grown * 0.06);
+  // Рост: пятно расширяется, слои пигмента копятся по возрасту.
+  const prx = (shape.w / 2 - 18) * (0.4 + grown * 0.6);
+  const pry = prx * (0.3 + grown * 0.1);
+  const layers = Math.max(1, Math.min(6, 1 + Math.floor(Number(ageDays) / 2)));
   const pellY = teaY - pry * 0.22;
 
   const uid = `wc-${l.jarShape}-${l.scobyTone}-${l.eyeStyle}-${l.accessory}-${l.pattern}-${mutation}-${Math.round(growthPct)}`;
@@ -245,10 +247,23 @@ export default function WatercolorTank({
                     />
                   );
                 })}
-              {l.pattern === "rings" &&
-                [0.5, 0.76, 0.98].map((k, i) => (
-                  <ellipse key={`rg-${i}`} cx="0" cy={round(pry * 0.1)} rx={round(prx * k)} ry={round(pry * k)} fill="none" stroke={tone.edge} strokeWidth="1.1" opacity="0.26" />
-                ))}
+              {/* слои пигмента — по одному за ~2 суток */}
+              {Array.from({ length: layers }).map((_, i) => {
+                const k = 0.95 - (i / (layers + 1)) * 0.66;
+                return (
+                  <ellipse
+                    key={`rg-${i}`}
+                    cx="0"
+                    cy={round(pry * 0.08)}
+                    rx={round(prx * k)}
+                    ry={round(pry * k)}
+                    fill="none"
+                    stroke={tone.edge}
+                    strokeWidth="1.1"
+                    opacity={0.24 - i * 0.02}
+                  />
+                );
+              })}
               {l.pattern === "stripes" &&
                 [-0.5, 0, 0.5].map((k, i) => (
                   <path

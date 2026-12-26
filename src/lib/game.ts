@@ -359,6 +359,50 @@ export function agingFactor(days: number): number {
   return clamp(1.15 - days / 30, 0.35, 1.15);
 }
 
+// ---------------------------------------------------------------------------
+// Скорость роста.
+//
+// Гриб растёт сам, пока в банке есть чай, сахар и порядок: без заботы он
+// топчется на месте. Полный путь «вылупился → мифический» при идеальном уходе
+// (не спит, чисто, сытая закваска) занимает примерно двое суток реального
+// времени; с донатами и заботой — быстрее. Это и есть «настоящий» рост:
+// проценты капают непрерывно, а не прыгают от кнопки к кнопке.
+// ---------------------------------------------------------------------------
+
+/** Базовый прирост (в процентах роста) за секунду при идеальных условиях. */
+export const GROWTH_PER_SECOND = 0.0006;
+
+/** Сколько процентов роста капает за час при идеальном уходе. */
+export const GROWTH_PER_HOUR = Math.round(GROWTH_PER_SECOND * 3600 * 100) / 100;
+
+/** Множитель возраста: молодой растёт быстрее, старик почти встал. */
+export function growthPace(ageDays: number): number {
+  return agingFactor(ageDays);
+}
+
+/** Идеальные сутки до полного созревания — для подсказок в интерфейсе. */
+export const GROWTH_IDEAL_DAYS = Math.round((100 / (GROWTH_PER_SECOND * 86400 * 1.05)) * 10) / 10;
+
+/** Следующая ступень роста и сколько часов до неё при идеальном уходе. */
+export function nextStage(growth: number): { id: string; label: string; min: number; left: number } | null {
+  const g = clamp(Number(growth) || 0, 0, 100);
+  const next = STAGES.find((s) => s.min >= 0 && s.min > g);
+  if (!next) return null;
+  return { id: next.id, label: next.label, min: next.min, left: Math.max(0, next.min - g) };
+}
+
+/**
+ * Через сколько реальных часов гриб дойдёт до следующей стадии при идеальном
+ * уходе. Возвращает null, если расти уже некуда.
+ */
+export function hoursToNextStage(growth: number, ageDays = 0): number | null {
+  const next = nextStage(growth);
+  if (!next) return null;
+  const pace = GROWTH_PER_SECOND * growthPace(ageDays) * 1.4; // сон «в плюс»
+  if (pace <= 0) return null;
+  return Math.round((next.left / pace / 3600) * 10) / 10;
+}
+
 /** Сытость: сколько сахара в банке (100% = 150 г и больше). */
 export function satietyOf(sugarGrams: number): number {
   return clamp(Math.round((Number(sugarGrams) / 150) * 100), 0, 100);
@@ -1041,7 +1085,7 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   // --- Growth: comfort, sleep and age all matter --------------------------
   const comfort = (cleanliness >= 40 ? 1 : 0.6) * (energy >= 25 ? 1 : 0.7);
   if (m.health > 40 && m.fermentation > 18 && m.fermentation < 96 && !spore) {
-    m.growth = clamp(m.growth + 0.011 * factor * (sleeping ? 1.4 : 1) * comfort * dt, 0, 100);
+    m.growth = clamp(m.growth + GROWTH_PER_SECOND * factor * (sleeping ? 1.4 : 1) * comfort * dt, 0, 100);
   } else if (m.health > 40 && m.fermentation > 10 && m.fermentation < 96 && spore) {
     // Спора зреет медленно и сама — забота ускоряет вылупление.
     m.growth = clamp(m.growth + 0.002 * dt, 0, 100);

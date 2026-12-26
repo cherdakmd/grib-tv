@@ -150,8 +150,11 @@ export default function PixelTank({
   const teaY = q(shape.y + shape.h * (0.16 + 0.56 * (1 - fill)));
 
   const grown = growthPct / 100;
-  const prx = q((w0 / 2 - 14) * (0.62 + grown * 0.42));
-  const pry = q(prx * (0.36 + grown * 0.05));
+  // Рост виден по размеру и толщине: у новорождённого плёнка тонкая и мелкая.
+  const prx = q((w0 / 2 - 14) * (0.4 + grown * 0.6));
+  const pry = q(prx * (0.3 + grown * 0.11));
+  // Слои — по возрасту: примерно клетка за двое суток.
+  const layers = Math.max(1, Math.min(6, 1 + Math.floor(Number(ageDays) / 2)));
   const pellY = q(teaY - pry * 0.2);
 
   const gw = Math.max(5, Math.round((prx * 2) / CELL));
@@ -300,6 +303,23 @@ export default function PixelTank({
                     fill={r.y < gh * CELL * 0.45 ? tone.light : tone.mid}
                   />
                 ))}
+                {/* слои плёнки: по одному за ~2 суток */}
+                {Array.from({ length: layers }).map((_, i) => {
+                  const ry = q((gh * CELL * (i + 1)) / (layers + 1));
+                  const half = Math.round((gw * (0.55 - i * 0.03)) / 2);
+                  return (
+                    <rect
+                      key={`layer-${i}`}
+                      x={q(gw * CELL * 0.5 - half * CELL)}
+                      y={ry}
+                      width={half * 2 * CELL}
+                      height={CELL / 2}
+                      fill={tone.edge}
+                      opacity={0.18 + i * 0.03}
+                    />
+                  );
+                })}
+
                 {/* светлая кромка сверху-слева */}
                 {maskRuns(mask, 0, 0)
                   .filter((r) => r.y === 0)
