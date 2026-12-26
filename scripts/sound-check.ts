@@ -149,35 +149,34 @@ async function main(): Promise<void> {
     console.log("✗ после resume сигнал не запланирован");
   }
 
-  // События журнала: у каждой заботы и доната есть свой сигнал.
-  const mapped = [
-    "feed_tea",
-    "big_feed",
-    "super_feed",
-    "add_sugar",
-    "pet",
-    "soothe",
-    "wash",
-    "sleep",
-    "wake",
-    "play",
-    "shake",
-    "talk",
-    "donation_boost",
-    "toxin",
-    "heal",
-    "restore",
-    "mythic_mutate",
-    "hatch",
-    "stage_up",
-    "illness",
-  ].filter(
-    (code) => cueForEvent({ effectCode: code, source: "web" }) !== null,
+  // События журнала: каждый эффект из каталога обязан звучать — иначе часть
+  // пульта будет молчать, а это ровно тот баг, который ловится только списком.
+  const { DEFAULT_EFFECTS } = await import("../src/lib/game");
+  const silent = DEFAULT_EFFECTS.map((effect) => effect.code).filter(
+    (code) => cueForEvent({ effectCode: code, source: "web" }) === null,
   );
-  if (mapped.length < 20) {
+  if (silent.length > 0) {
     failures += 1;
-    console.log(`✗ не озвучены события: ${mapped.join(", ")}`);
+    console.log(`✗ без звука остались эффекты: ${silent.join(", ")}`);
+  } else {
+    console.log(`все ${DEFAULT_EFFECTS.length} эффектов пульта озвучены`);
   }
+
+  // Доступ к донатам по сумме: мелочь, обычный, крупный, царский.
+  const tiers: Array<[number, string]> = [
+    [50, "coin"],
+    [150, "donate"],
+    [600, "bigDonate"],
+    [1500, "mythicDonate"],
+  ];
+  for (const [amount, expected] of tiers) {
+    const got = cueForEvent({ source: "donation_alerts", amount });
+    if (got !== expected) {
+      failures += 1;
+      console.log(`✗ донат ${amount} ₽ → ${got}, ожидался ${expected}`);
+    }
+  }
+  if (failures === 0) console.log("донаты озвучены по ступеням: 50 / 150 / 600 / 1500 ₽");
 
   if (failures > 0) {
     console.log(`\n✗ Проверка звука провалена: ${failures} проблем.`);

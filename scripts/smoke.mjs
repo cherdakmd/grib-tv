@@ -603,12 +603,18 @@ try {
   const overlayClientSrc = readFileSync(join(root, "src", "components", "OverlayClient.tsx"), "utf8");
   const simulatorSrc = readFileSync(join(root, "src", "components", "Simulator.tsx"), "utf8");
   const soundPageSrc = readFileSync(join(root, "src", "app", "(site)", "sound", "page.tsx"), "utf8");
+  const soundLayerSrc = readFileSync(join(root, "src", "components", "SoundLayer.tsx"), "utf8");
+  const siteLayoutSrc = readFileSync(join(root, "src", "app", "(site)", "layout.tsx"), "utf8");
   const cueIds = [...soundSrc.matchAll(/id: "(\w+)", label:/g)].map((m) => m[1]);
   const packBlock = soundSrc.slice(soundSrc.indexOf("export const SOUND_PACKS"), soundSrc.indexOf("export type SoundPackId"));
   const packs = [...packBlock.matchAll(/^  (\w+): \{ label:/gm)].map((m) => m[1]);
   check(
-    "звук: наборы сигналов и пять тембров описаны",
-    cueIds.length >= 16 && packs.length === 5 && soundSrc.includes("export function cueForEvent"),
+    "звук: наборы сигналов, пять тембров и ступени донатов",
+    cueIds.length >= 25 &&
+      packs.length === 5 &&
+      soundSrc.includes("export function cueForEvent") &&
+      soundSrc.includes("export function donationCue") &&
+      /DONATION_TIERS/.test(soundSrc),
     `сигналов ${cueIds.length}, тембров ${packs.length}`,
   );
   check(
@@ -621,13 +627,15 @@ try {
     "Web Audio, ленивый резюм после жеста",
   );
   check(
-    "звук подключён к пульту, оверлею и шапке",
+    "звук подключён к пульту, оверлею, шапке и остальным страницам",
     simulatorSrc.includes("useSoundCues") &&
       overlayClientSrc.includes("useSoundCues") &&
       overlayClientSrc.includes("config.sound") &&
       headerSrc.includes("SoundToggle") &&
-      soundPageSrc.includes("SoundStudio"),
-    "пульт + OBS + переключатель в шапке",
+      soundPageSrc.includes("SoundStudio") &&
+      soundLayerSrc.includes("useSoundCues") &&
+      siteLayoutSrc.includes("SoundLayer"),
+    "пульт + OBS + шапка + SoundLayer",
   );
 
   // --- уведомления в Telegram ---

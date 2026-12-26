@@ -31,16 +31,29 @@ export const SOUND_GROUPS = {
 export type SoundGroup = keyof typeof SOUND_GROUPS;
 
 export type SoundCueId =
+  // чат и голос
   | "chat"
+  | "talk"
+  | "sing"
+  // уход за банкой
   | "tea"
+  | "bigFeed"
+  | "superFeed"
+  | "feast"
   | "sugar"
   | "pet"
+  | "soothe"
   | "wash"
   | "sleep"
   | "wake"
-  | "dance"
+  | "play"
+  | "shake"
+  // деньги
+  | "coin"
   | "donate"
   | "bigDonate"
+  | "mythicDonate"
+  // рост и здоровье
   | "toxin"
   | "mutate"
   | "heal"
@@ -57,51 +70,56 @@ export type SoundCueDef = {
 
 export const SOUND_CUES: SoundCueDef[] = [
   { id: "chat", label: "Сообщение в чате", group: "chat", emoji: "💬" },
-  { id: "tea", label: "Налили чай", group: "care", emoji: "🫖" },
-  { id: "sugar", label: "Сахар", group: "care", emoji: "🧂" },
+  { id: "talk", label: "Поговорили с грибом", group: "chat", emoji: "🗣️" },
+  { id: "sing", label: "Спели песню", group: "chat", emoji: "🎵" },
+  { id: "tea", label: "Подлили чая", group: "care", emoji: "🫖" },
+  { id: "bigFeed", label: "Большая подача", group: "care", emoji: "🍶" },
+  { id: "superFeed", label: "Царская подача", group: "care", emoji: "🏺" },
+  { id: "feast", label: "Пир-комбо", group: "care", emoji: "🎉" },
+  { id: "sugar", label: "Добавили сахар", group: "care", emoji: "🧂" },
   { id: "pet", label: "Погладили", group: "care", emoji: "🤲" },
-  { id: "wash", label: "Помыли банку", group: "care", emoji: "🚿" },
-  { id: "sleep", label: "Усыпили", group: "care", emoji: "😴" },
+  { id: "soothe", label: "Помирились", group: "care", emoji: "🤝" },
+  { id: "wash", label: "Промыли банку", group: "care", emoji: "🚿" },
+  { id: "sleep", label: "Уложили спать", group: "care", emoji: "😴" },
   { id: "wake", label: "Разбудили", group: "care", emoji: "☀️" },
-  { id: "dance", label: "Тряска и игры", group: "care", emoji: "🕺" },
+  { id: "play", label: "Поиграли", group: "care", emoji: "🎲" },
+  { id: "shake", label: "Потрясли банку", group: "care", emoji: "🫨" },
+  { id: "coin", label: "Небольшой донат", group: "donations", emoji: "🪙" },
   { id: "donate", label: "Донат", group: "donations", emoji: "💰" },
-  { id: "bigDonate", label: "Крупный донат", group: "donations", emoji: "💎" },
-  { id: "toxin", label: "Навредили", group: "health", emoji: "🧪" },
-  { id: "mutate", label: "Мутация", group: "growth", emoji: "🧬" },
+  { id: "bigDonate", label: "Крупный донат (500+)", group: "donations", emoji: "💎" },
+  { id: "mythicDonate", label: "Царский донат (1000+)", group: "donations", emoji: "👑" },
+  { id: "toxin", label: "Подкислили", group: "health", emoji: "🧪" },
   { id: "heal", label: "Лечение", group: "health", emoji: "🩹" },
-  { id: "hatch", label: "Вылупление", group: "growth", emoji: "🐣" },
-  { id: "stage", label: "Новая стадия", group: "growth", emoji: "👑" },
   { id: "illness", label: "Заболел", group: "health", emoji: "🦠" },
+  { id: "mutate", label: "Мутация", group: "growth", emoji: "🧬" },
+  { id: "hatch", label: "Вылупление", group: "growth", emoji: "🐣" },
+  { id: "stage", label: "Новая стадия", group: "growth", emoji: "⭐" },
 ];
 
 const CUE_BY_CODE: Record<string, SoundCueId> = {
-  // чат и разговоры
+  // чат и голос
   chat: "chat",
-  talk: "chat",
-  sing: "chat",
+  talk: "talk",
+  sing: "sing",
   help: "chat",
   cooldowns: "chat",
-  rename: "chat",
-  // уход за банкой
+  rename: "talk",
+  // уход за банкой — у каждой команды своя интонация
   feed_tea: "tea",
-  big_feed: "tea",
-  super_feed: "tea",
-  feast_combo: "tea",
   tea: "tea",
+  big_feed: "bigFeed",
+  super_feed: "superFeed",
+  feast_combo: "feast",
   add_sugar: "sugar",
   sugar: "sugar",
   pet: "pet",
-  soothe: "pet",
+  soothe: "soothe",
   wash: "wash",
   sleep: "sleep",
   wake: "wake",
-  play: "dance",
-  shake: "dance",
-  dance: "dance",
-  // деньги
-  donation_boost: "donate",
-  donate: "donate",
-  donation: "donate",
+  play: "play",
+  shake: "shake",
+  dance: "play",
   // рост и здоровье
   mythic_mutate: "mutate",
   mutate: "mutate",
@@ -114,12 +132,28 @@ const CUE_BY_CODE: Record<string, SoundCueId> = {
   illness: "illness",
 };
 
-/** Крупный донат: порог по сумме (₽/валюта доната) для «драгоценного» сигнала. */
+/**
+ * Ступени донатов: сумма → сигнал. Чем больше сумма, тем богаче звук.
+ * Порог в валюте доната (₽ по умолчанию).
+ */
+export const DONATION_TIERS: Array<{ min: number; cue: SoundCueId; label: string }> = [
+  { min: 1000, cue: "mythicDonate", label: "Царский донат" },
+  { min: 500, cue: "bigDonate", label: "Крупный донат" },
+  { min: 100, cue: "donate", label: "Донат" },
+  { min: 0, cue: "coin", label: "Мелочь на сахар" },
+];
+
+/** Совместимость: раньше был один порог «крупного» доната. */
 export const BIG_DONATION_AMOUNT = 500;
+
+export function donationCue(amount: number | null | undefined): SoundCueId {
+  const value = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  return DONATION_TIERS.find((tier) => value >= tier.min)?.cue ?? "coin";
+}
 
 /**
  * Какое событие журнала каким сигналом озвучивать.
- * Возвращает null, если событие тихое (например, служебные записи тика).
+ * Возвращает null, если событие тихое (служебные записи без звука).
  */
 export function cueForEvent(event: {
   effectCode?: string | null;
@@ -127,13 +161,13 @@ export function cueForEvent(event: {
   amount?: number | null;
 }): SoundCueId | null {
   const code = (event.effectCode ?? "").trim();
-  if (code && CUE_BY_CODE[code]) {
-    if (CUE_BY_CODE[code] === "donate" && (event.amount ?? 0) >= BIG_DONATION_AMOUNT) return "bigDonate";
-    return CUE_BY_CODE[code];
+  const money = event.source === "donation_alerts" || event.source === "twitch_pubsub" || event.source === "channel_points";
+
+  // Донат озвучивается по сумме: 1 ₽ звенит скромно, 1000 ₽ — по-царски.
+  if (money || code === "donation_boost" || code === "donate" || code === "donation") {
+    return donationCue(event.amount);
   }
-  if (event.source === "donation_alerts" || event.source === "twitch_pubsub" || event.source === "channel_points") {
-    return (event.amount ?? 0) >= BIG_DONATION_AMOUNT ? "bigDonate" : "donate";
-  }
+  if (code && CUE_BY_CODE[code]) return CUE_BY_CODE[code];
   return null;
 }
 

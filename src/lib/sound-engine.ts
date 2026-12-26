@@ -38,7 +38,22 @@ type Recipe = { notes: Note[]; noise?: NoiseHit[] };
 
 // --- партитуры ------------------------------------------------------------
 const RECIPES: Record<SoundCueId, Recipe> = {
+  // --- чат и голос ---
   chat: { notes: [{ f: 880, at: 0, dur: 0.07, gain: 0.22 }, { f: 1180, at: 0.06, dur: 0.07, gain: 0.16 }] },
+  talk: {
+    notes: [
+      { f: 620, at: 0, dur: 0.09, gain: 0.16 },
+      { f: 740, at: 0.1, dur: 0.1, gain: 0.14 },
+    ],
+  },
+  sing: {
+    notes: [
+      { f: 523, at: 0, dur: 0.16, gain: 0.16 },
+      { f: 659, at: 0.16, dur: 0.16, gain: 0.15 },
+      { f: 784, at: 0.32, dur: 0.3, to: 880, gain: 0.14 },
+    ],
+  },
+  // --- уход за банкой ---
   tea: {
     notes: [
       { f: 420, at: 0, dur: 0.1, to: 300, gain: 0.2 },
@@ -46,6 +61,41 @@ const RECIPES: Record<SoundCueId, Recipe> = {
       { f: 240, at: 0.22, dur: 0.14, to: 200, gain: 0.12 },
     ],
     noise: [{ at: 0, dur: 0.34, gain: 0.1, filter: "bandpass", freq: 900, q: 1.2 }],
+  },
+  bigFeed: {
+    notes: [
+      { f: 360, at: 0, dur: 0.14, to: 250, gain: 0.2 },
+      { f: 280, at: 0.12, dur: 0.16, to: 200, gain: 0.18 },
+      { f: 220, at: 0.26, dur: 0.2, to: 165, gain: 0.16 },
+      { f: 165, at: 0.46, dur: 0.24, to: 130, gain: 0.12 },
+    ],
+    noise: [
+      { at: 0, dur: 0.55, gain: 0.12, filter: "bandpass", freq: 700, q: 1 },
+      { at: 0.2, dur: 0.3, gain: 0.07, filter: "lowpass", freq: 420 },
+    ],
+  },
+  superFeed: {
+    notes: [
+      { f: 300, at: 0, dur: 0.16, to: 220, gain: 0.2 },
+      { f: 250, at: 0.14, dur: 0.18, to: 180, gain: 0.18 },
+      { f: 200, at: 0.3, dur: 0.2, to: 150, gain: 0.16 },
+      { f: 150, at: 0.5, dur: 0.34, to: 110, gain: 0.14 },
+      { f: 392, at: 0.62, dur: 0.3, gain: 0.08 },
+    ],
+    noise: [
+      { at: 0, dur: 0.7, gain: 0.14, filter: "bandpass", freq: 620, q: 0.9 },
+      { at: 0.5, dur: 0.4, gain: 0.09, filter: "lowpass", freq: 380 },
+    ],
+  },
+  feast: {
+    notes: [
+      { f: 523, at: 0, dur: 0.1, gain: 0.16 },
+      { f: 659, at: 0.09, dur: 0.1, gain: 0.15 },
+      { f: 784, at: 0.18, dur: 0.1, gain: 0.15 },
+      { f: 1046, at: 0.27, dur: 0.24, gain: 0.14 },
+      { f: 1318, at: 0.33, dur: 0.2, gain: 0.08 },
+    ],
+    noise: [{ at: 0.27, dur: 0.3, gain: 0.07, filter: "highpass", freq: 2800 }],
   },
   sugar: {
     notes: [
@@ -61,6 +111,13 @@ const RECIPES: Record<SoundCueId, Recipe> = {
       { f: 360, at: 0.18, dur: 0.22, to: 300, gain: 0.12 },
     ],
     noise: [{ at: 0, dur: 0.4, gain: 0.05, filter: "lowpass", freq: 700 }],
+  },
+  soothe: {
+    notes: [
+      { f: 392, at: 0, dur: 0.26, gain: 0.15 },
+      { f: 523, at: 0.2, dur: 0.34, gain: 0.13 },
+      { f: 659, at: 0.42, dur: 0.4, gain: 0.1 },
+    ],
   },
   wash: {
     notes: [{ f: 520, at: 0.04, dur: 0.08, to: 420, gain: 0.1 }],
@@ -82,12 +139,27 @@ const RECIPES: Record<SoundCueId, Recipe> = {
       { f: 880, at: 0.18, dur: 0.14, gain: 0.11 },
     ],
   },
-  dance: {
+  play: {
     notes: [
-      { f: 330, at: 0, dur: 0.09, gain: 0.16 },
-      { f: 440, at: 0.09, dur: 0.09, gain: 0.15 },
-      { f: 330, at: 0.18, dur: 0.09, gain: 0.14 },
-      { f: 494, at: 0.27, dur: 0.12, gain: 0.12 },
+      { f: 494, at: 0, dur: 0.09, gain: 0.15 },
+      { f: 659, at: 0.08, dur: 0.09, gain: 0.14 },
+      { f: 494, at: 0.16, dur: 0.09, gain: 0.13 },
+      { f: 740, at: 0.24, dur: 0.14, gain: 0.12 },
+    ],
+  },
+  shake: {
+    notes: [{ f: 180, at: 0, dur: 0.08, gain: 0.12 }, { f: 180, at: 0.14, dur: 0.08, gain: 0.1 }],
+    noise: [
+      { at: 0, dur: 0.09, gain: 0.16, filter: "bandpass", freq: 1200, q: 1.4 },
+      { at: 0.11, dur: 0.09, gain: 0.14, filter: "bandpass", freq: 1500, q: 1.4 },
+      { at: 0.22, dur: 0.1, gain: 0.12, filter: "bandpass", freq: 1800, q: 1.4 },
+    ],
+  },
+  // --- деньги: чем больше сумма, тем богаче ---
+  coin: {
+    notes: [
+      { f: 1046, at: 0, dur: 0.07, gain: 0.16 },
+      { f: 1568, at: 0.05, dur: 0.09, gain: 0.1 },
     ],
   },
   donate: {
@@ -107,6 +179,21 @@ const RECIPES: Record<SoundCueId, Recipe> = {
     ],
     noise: [{ at: 0.3, dur: 0.4, gain: 0.06, filter: "highpass", freq: 3200 }],
   },
+  mythicDonate: {
+    notes: [
+      { f: 659, at: 0, dur: 0.14, gain: 0.2 },
+      { f: 880, at: 0.12, dur: 0.14, gain: 0.18 },
+      { f: 1046, at: 0.24, dur: 0.16, gain: 0.17 },
+      { f: 1318, at: 0.38, dur: 0.18, gain: 0.16 },
+      { f: 1760, at: 0.52, dur: 0.5, gain: 0.15 },
+      { f: 2637, at: 0.56, dur: 0.4, gain: 0.07 },
+    ],
+    noise: [
+      { at: 0.5, dur: 0.6, gain: 0.08, filter: "highpass", freq: 3600 },
+      { at: 0, dur: 0.3, gain: 0.05, filter: "bandpass", freq: 1400, q: 0.7 },
+    ],
+  },
+  // --- рост и здоровье ---
   toxin: {
     notes: [
       { f: 200, at: 0, dur: 0.22, to: 150, gain: 0.18 },

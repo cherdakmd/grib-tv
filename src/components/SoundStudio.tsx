@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { Check, Headphones, Play, Radio, Volume2 } from "lucide-react";
 import { cn } from "@/lib/game";
 import {
+  DONATION_TIERS,
   SOUND_CUES,
   SOUND_GROUPS,
   SOUND_PACKS,
@@ -190,31 +191,50 @@ export default function SoundStudio({ initial, overlayHref }: { initial: SoundSe
           <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">
             Каждое событие журнала озвучивается своим сигналом. Нажмите, чтобы услышать.
           </p>
-          <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-            {SOUND_CUES.map((cue) => {
-              const muted = settings.groups[cue.group] === false;
+          <div className="mt-3 space-y-3">
+            {(Object.keys(SOUND_GROUPS) as SoundGroup[]).map((group) => {
+              const cues = SOUND_CUES.filter((cue) => cue.group === group);
+              if (cues.length === 0) return null;
+              const muted = settings.groups[group] === false;
               return (
-                <button
-                  key={cue.id}
-                  type="button"
-                  onClick={() => test(cue.id)}
-                  className={cn(
-                    "flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition",
-                    lastCue === cue.id
-                      ? "border-tea-500 bg-tea-500/10"
-                      : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400",
-                    muted && "opacity-45",
-                  )}
-                >
-                  <span aria-hidden className="text-base leading-none">
-                    {cue.emoji}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[0.76rem] font-extrabold text-tea-900">{cue.label}</span>
-                  <Play size={13} className="shrink-0 text-tea-700/60" />
-                </button>
+                <div key={group}>
+                  <p className="flex items-center gap-2 text-[0.66rem] font-black uppercase tracking-[0.14em] text-tea-800/55">
+                    {SOUND_GROUPS[group].label}
+                    {muted && <span className="text-[0.6rem] normal-case tracking-normal text-berry">выключено</span>}
+                  </p>
+                  <div className={cn("mt-1.5 grid gap-1.5 sm:grid-cols-2", muted && "opacity-45")}>
+                    {cues.map((cue) => (
+                      <button
+                        key={cue.id}
+                        type="button"
+                        onClick={() => test(cue.id)}
+                        className={cn(
+                          "flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition",
+                          lastCue === cue.id
+                            ? "border-tea-500 bg-tea-500/10"
+                            : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400",
+                        )}
+                      >
+                        <span aria-hidden className="text-base leading-none">
+                          {cue.emoji}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[0.76rem] font-extrabold text-tea-900">{cue.label}</span>
+                        <Play size={13} className="shrink-0 text-tea-700/60" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
               );
             })}
           </div>
+          <p className="mt-3 rounded-xl bg-tea-500/[0.07] px-3 py-2 text-[0.72rem] font-bold leading-relaxed text-tea-900/70">
+            Донаты звучат по сумме: {DONATION_TIERS.filter((t) => t.min > 0)
+              .slice()
+              .reverse()
+              .map((t) => `${t.min}+ ₽`)
+              .join(" · ")}{" "}
+            — всё богаче с каждым порогом, мелочь до 100 ₽ звенит монеткой.
+          </p>
         </div>
       </div>
 
