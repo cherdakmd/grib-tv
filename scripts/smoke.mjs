@@ -596,6 +596,40 @@ try {
     "GrowthWeek + growthDaily",
   );
 
+  // --- звук: каталог, движок и подключение к сцене ---
+  const soundSrc = readFileSync(join(root, "src", "lib", "sound.ts"), "utf8");
+  const engineSrc = readFileSync(join(root, "src", "lib", "sound-engine.ts"), "utf8");
+  const headerSrc = readFileSync(join(root, "src", "components", "SiteHeader.tsx"), "utf8");
+  const overlayClientSrc = readFileSync(join(root, "src", "components", "OverlayClient.tsx"), "utf8");
+  const simulatorSrc = readFileSync(join(root, "src", "components", "Simulator.tsx"), "utf8");
+  const soundPageSrc = readFileSync(join(root, "src", "app", "(site)", "sound", "page.tsx"), "utf8");
+  const cueIds = [...soundSrc.matchAll(/id: "(\w+)", label:/g)].map((m) => m[1]);
+  const packBlock = soundSrc.slice(soundSrc.indexOf("export const SOUND_PACKS"), soundSrc.indexOf("export type SoundPackId"));
+  const packs = [...packBlock.matchAll(/^  (\w+): \{ label:/gm)].map((m) => m[1]);
+  check(
+    "звук: наборы сигналов и пять тембров описаны",
+    cueIds.length >= 16 && packs.length === 5 && soundSrc.includes("export function cueForEvent"),
+    `сигналов ${cueIds.length}, тембров ${packs.length}`,
+  );
+  check(
+    "звук синтезируется в браузере, без медиафайлов",
+    engineSrc.includes("createOscillator") &&
+      engineSrc.includes("createBiquadFilter") &&
+      engineSrc.includes("export function playCue") &&
+      engineSrc.includes("resume()") &&
+      !/"\.mp3"|\.wav"/.test(engineSrc),
+    "Web Audio, ленивый резюм после жеста",
+  );
+  check(
+    "звук подключён к пульту, оверлею и шапке",
+    simulatorSrc.includes("useSoundCues") &&
+      overlayClientSrc.includes("useSoundCues") &&
+      overlayClientSrc.includes("config.sound") &&
+      headerSrc.includes("SoundToggle") &&
+      soundPageSrc.includes("SoundStudio"),
+    "пульт + OBS + переключатель в шапке",
+  );
+
   // --- уведомления в Telegram ---
   const telegramSrc = readFileSync(join(root, "src", "lib", "telegram.ts"), "utf8");
   const tgRouteSrc = readFileSync(join(root, "src", "app", "api", "integrations", "telegram", "route.ts"), "utf8");
@@ -970,6 +1004,27 @@ try {
     body: JSON.stringify({ chatId: "123456789" }),
   });
   check("PUT /api/integrations/telegram без сессии → 401", tgNoAuth.status === 401, `HTTP ${tgNoAuth.status}`);
+
+  // 6c. звук: настройки сохраняются и отдаются обратно
+  const soundPatch = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ sound: { enabled: true, volume: 33, pack: "pixel", groups: { chat: false } } }),
+  });
+  const soundPatched = await soundPatch.json().catch(() => ({}));
+  const soundAfter = soundPatched?.settings?.sound;
+  check(
+    "PATCH /api/integrations/settings → звук сохраняется (громкость, тембр, группы)",
+    soundPatch.status === 200 && soundAfter?.volume === 33 && soundAfter?.pack === "pixel" && soundAfter?.groups?.chat === false,
+    `volume=${soundAfter?.volume}, pack=${soundAfter?.pack}`,
+  );
+  const soundGet = await fetch(`${base}/api/integrations/settings`);
+  const soundRest = (await soundGet.json().catch(() => ({})))?.settings?.sound;
+  check(
+    "настройки звука переживают перечитывание (общие для пульта и OBS)",
+    soundRest?.volume === 33 && soundRest?.pack === "pixel",
+    `GET volume=${soundRest?.volume}`,
+  );
 
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);

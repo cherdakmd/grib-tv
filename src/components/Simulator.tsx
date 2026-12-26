@@ -19,6 +19,8 @@ import ToxicityMeter from "./ToxicityMeter";
 import EffectIcon from "./EffectIcon";
 import TankStage, { type Floater } from "./TankStage";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
+import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
+import { useSoundCues, useSoundSettings } from "@/lib/use-sound";
 
 const DELTA_SHORT: Record<string, string> = {
   health: "ЗДР",
@@ -42,7 +44,15 @@ function mergeEvents(prev: EventDTO[], incoming: EventDTO[]): EventDTO[] {
     .slice(0, 40);
 }
 
-export default function Simulator() {
+export default function Simulator({
+  sound = DEFAULT_SOUND,
+  art = null,
+}: {
+  sound?: SoundSettings;
+  art?: string | null;
+}) {
+  // Звук: настройки (серверные + локальная копия) и озвучка новых событий журнала.
+  const { settings: soundSettings } = useSoundSettings(sound);
   const [data, setData] = useState<BundleDTO | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("chat");
@@ -110,6 +120,9 @@ export default function Simulator() {
     const poll = setInterval(() => void refresh(), 4000);
     return () => clearInterval(poll);
   }, [refresh]);
+
+  // Каждое новое событие журнала получает свой сигнал (если звук не выключен).
+  useSoundCues(data?.events, soundSettings, art);
 
   // Cooldown countdown.
   useEffect(() => {

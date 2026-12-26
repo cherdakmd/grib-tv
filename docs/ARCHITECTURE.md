@@ -46,6 +46,8 @@
 | Расписание роста        | `applyTick(m, dt, { live })`, `isLiveNow`, `OFFLINE_GROWTH_FACTOR = 0.35`, `LIVE_WINDOW_MINUTES = 10`                                  | полная скорость, если в банке была жизнь за 10 минут (последняя запись `influence_events`); в тишине — 35 %                                                      |
 | Журнал роста            | `growth_log` в `mushrooms` (JSON `[{t, g}]`), `withGrowthPoint` / `parseGrowthLog` / `growthDelta`, `src/components/GrowthChart.tsx`   | точка раз в 15 минут, до 240 точек, график на `/stats`; `StatsDTO.now` из `getStats` — чтобы рендер был чистым                                                   |
 | Недельная сводка        | `growthDaily`, `growthWeekSummary` в `src/lib/game.ts`, `src/components/GrowthWeek.tsx`                                                | прирост по локальным дням из журнала, конец суток — 23:59:59.999; неполные дни (первый в журнале и сегодняшний) помечаются полосками                             |
+| Звук | `src/lib/sound.ts` (каталог сигналов, тембры, `cueForEvent`), `src/lib/sound-engine.ts` (Web Audio), `src/lib/use-sound.ts` (хуки), `SoundStudio` на `/sound` | синтез без медиафайлов; настройки в `app_settings.sound`, локальная копия в localStorage; оверлей слушает `?sound=1&vol=&pack=` |
+| Проверка звука | `npm run sound:check` (`scripts/sound-check.ts`) | Web Audio подменяется заглушкой: 96 связок «тембр × сигнал», тишина при громкости 0, резюм спящего контекста; гоняется в CI |
 | Отрисовка банки         | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
 | Анимации сцены          | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`)                                   | только transform/opacity, отключаются при `prefers-reduced-motion`                                                                                               |
 | Болезни и лечение       | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`)                                                                 | состояния выводятся из показателей, переходы пишутся в журнал                                                                                                    |
@@ -118,6 +120,9 @@
 - Токен Telegram-бота лежит в `integration_tokens.access_token` (provider `telegram`), chat id и
   переключатели — в `meta`; наружу отдаётся только маска и флаг «включено». Ошибки отправки
   пишутся в `meta.lastError`, чтобы карточка не врала «всё хорошо».
+- Звук живёт в `app_settings.sound` (JSON: `enabled`, `volume`, `pack`, `groups`) — одной строкой,
+  чтобы пульт и оверлей читали одно и то же; локальная копия в localStorage нужна только для
+  мгновенной реакции без перезагрузки.
 - `provider_apps.client_secret` хранится в локальной базе (десктоп) или в БД деплоя; наружу
   отдаётся только маска и флаг `hasSecret`. Для серверных установок по-прежнему работают
   переменные окружения — `getCredentials()` смешивает источники (БД приоритетнее).

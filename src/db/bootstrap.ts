@@ -238,6 +238,7 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "influence_events" ADD COLUMN IF NOT EXISTS "external_id" text;`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "influence_events_external_uq" ON "influence_events" USING btree ("external_id");`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "chat_rate_limit" integer DEFAULT 6 NOT NULL;`,
+  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "sound" jsonb DEFAULT '{}'::jsonb NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_amount" integer DEFAULT 0 NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_title" text DEFAULT '' NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "donation_goal_started_at" timestamp with time zone DEFAULT now() NOT NULL;`,

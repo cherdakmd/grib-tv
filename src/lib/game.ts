@@ -1,3 +1,5 @@
+import type { SoundSettings } from "./sound";
+
 // ===========================================================================
 // game.ts — isomorphic domain core for the Kombucha stream simulator.
 // Pure types + rules shared by server routes, server pages and client islands.
@@ -231,6 +233,8 @@ export type SettingsDTO = {
   setupStep: number;
   setupDone: boolean;
   setupOverlayDone: boolean;
+  /** Звук: набор, громкость и включённые группы событий. */
+  sound: SoundSettings;
 };
 
 export type DonationGoalDTO = {

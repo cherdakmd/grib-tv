@@ -52,6 +52,8 @@ export type OverlayConfig = {
   speech: boolean;
   speechSeconds: number;
   floaters: boolean;
+  /** Звук в OBS-источнике: сигналы на события гриба. */
+  sound: boolean;
   // --- геометрия ----------------------------------------------------------
   pos: OverlayPos;
   scale: number;
@@ -64,6 +66,11 @@ export type OverlayConfig = {
   fontScale: number;
   shadow: boolean;
   background: OverlayBackground;
+  // --- звук ---------------------------------------------------------------
+  /** 0 — брать громкость из настроек приложения. */
+  soundVolume: number;
+  /** auto | real | toon | pixel | neon | watercolor */
+  soundPack: string;
   // --- стиль сцены: можно переопределить оформление гриба прямо в OBS ---
   art: string; // auto | real | toon | pixel | neon | watercolor
   pixelPalette: string; // auto | modern | gameboy | nes | c64
@@ -87,6 +94,7 @@ export const DEFAULT_OVERLAY: OverlayConfig = {
   speech: true,
   speechSeconds: 25,
   floaters: true,
+  sound: false,
   pos: "br",
   scale: 100,
   width: 330,
@@ -96,6 +104,8 @@ export const DEFAULT_OVERLAY: OverlayConfig = {
   radius: 18,
   fontScale: 100,
   shadow: true,
+  soundVolume: 0,
+  soundPack: "auto",
   art: "auto",
   pixelPalette: "auto",
   neonAccent: "auto",
@@ -116,6 +126,7 @@ const BOOL_KEYS = [
   "speech",
   "floaters",
   "shadow",
+  "sound",
 ] as const;
 
 type BoolKey = (typeof BOOL_KEYS)[number];
@@ -163,6 +174,7 @@ export function parseOverlayConfig(params: Record<string, string | string[] | un
   cfg.panel = intFrom(get("panel"), DEFAULT_OVERLAY.panel, 0, 100);
   cfg.radius = intFrom(get("radius"), DEFAULT_OVERLAY.radius, 0, 48);
   cfg.fontScale = intFrom(get("font"), DEFAULT_OVERLAY.fontScale, 60, 200);
+  cfg.soundVolume = intFrom(get("vol"), DEFAULT_OVERLAY.soundVolume, 0, 100);
 
   cfg.accent = colorFrom(get("accent"), DEFAULT_OVERLAY.accent);
   cfg.textColor = colorFrom(get("text"), DEFAULT_OVERLAY.textColor);
@@ -175,6 +187,11 @@ export function parseOverlayConfig(params: Record<string, string | string[] | un
 
   const palRaw = get("pal");
   if (palRaw && (palRaw === "auto" || PIXEL_PALETTES[palRaw])) cfg.pixelPalette = palRaw;
+
+  const packRaw = get("pack");
+  if (packRaw && (packRaw === "auto" || ["real", "toon", "pixel", "neon", "watercolor"].includes(packRaw))) {
+    cfg.soundPack = packRaw;
+  }
 
   const neonRaw = get("neon");
   if (neonRaw && (neonRaw === "auto" || NEON_ACCENTS[neonRaw])) cfg.neonAccent = neonRaw;
@@ -203,6 +220,8 @@ export function overlayQuery(config: OverlayConfig): string {
   if (config.panel !== DEFAULT_OVERLAY.panel) q.set("panel", String(config.panel));
   if (config.radius !== DEFAULT_OVERLAY.radius) q.set("radius", String(config.radius));
   if (config.fontScale !== DEFAULT_OVERLAY.fontScale) q.set("font", String(config.fontScale));
+  if (config.soundVolume !== DEFAULT_OVERLAY.soundVolume) q.set("vol", String(config.soundVolume));
+  if (config.soundPack !== DEFAULT_OVERLAY.soundPack) q.set("pack", config.soundPack);
   if (config.accent !== DEFAULT_OVERLAY.accent) q.set("accent", config.accent.replace("#", ""));
   if (config.textColor !== DEFAULT_OVERLAY.textColor) q.set("text", config.textColor.replace("#", ""));
   if (config.background !== DEFAULT_OVERLAY.background) q.set("bg", config.background);

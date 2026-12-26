@@ -5,8 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogOut, Menu, Plus, X } from "lucide-react";
 import Logo from "./Logo";
+import SoundToggle from "./SoundToggle";
 import { cn, initials } from "@/lib/game";
 import { desktopBridge } from "@/lib/desktop";
+import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
 
 export type HeaderSession = { id: string; username: string; displayName: string; role: string } | null;
 
@@ -18,12 +20,19 @@ const LINKS = [
   { href: "/goals", label: "Цели" },
   { href: "/stats", label: "Статистика" },
   { href: "/overlay-studio", label: "Оверлей" },
+  { href: "/sound", label: "Звук" },
   { href: "/setup", label: "Мастер" },
   { href: "/integrations", label: "Интеграции" },
   { href: "/download", label: "Скачать" },
 ];
 
-export default function SiteHeader({ session }: { session: HeaderSession }) {
+export default function SiteHeader({
+  session,
+  sound = DEFAULT_SOUND,
+}: {
+  session: HeaderSession;
+  sound?: SoundSettings;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -96,6 +105,7 @@ export default function SiteHeader({ session }: { session: HeaderSession }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <SoundToggle initial={sound} />
           {desktopVersion !== null && (
             <span
               className="hidden items-center gap-1.5 rounded-full border border-leaf/30 bg-leaf/10 px-3 py-1.5 text-[0.68rem] font-black uppercase tracking-wider text-[#3f6b28] lg:inline-flex"

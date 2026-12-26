@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { overlayPresets } from "@/db/schema";
 import OverlayClient from "@/components/OverlayClient";
 import { normalizeOverlayConfig, parseOverlayConfig } from "@/lib/overlay";
+import { getSettingsRow, toSettingsDTO } from "@/lib/server";
+import { DEFAULT_SOUND } from "@/lib/sound";
 
 export const metadata: Metadata = {
   title: "OBS-оверлей",
@@ -33,5 +35,14 @@ export default async function OverlayPage({ searchParams }: { searchParams: Prom
     if (preset) config = normalizeOverlayConfig(preset.config);
   }
 
-  return <OverlayClient config={config} />;
+  // Звук: громкость и тембр по умолчанию берём из настроек приложения,
+  // query-параметры (?vol, ?pack) могут их переопределить.
+  let soundDefaults = DEFAULT_SOUND;
+  try {
+    soundDefaults = toSettingsDTO(await getSettingsRow()).sound;
+  } catch {
+    /* без базы оверлей всё равно должен рисоваться */
+  }
+
+  return <OverlayClient config={config} soundDefaults={soundDefaults} />;
 }

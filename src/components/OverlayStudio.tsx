@@ -29,6 +29,7 @@ const TOGGLES: Array<{ key: keyof OverlayConfig; label: string; hint: string }> 
   { key: "speech", label: "Болтовня", hint: "Пузырь с репликой питомца" },
   { key: "floaters", label: "Цифры эффектов", hint: "+5 НАСТР и подобное" },
   { key: "shadow", label: "Тень панелей", hint: "Мягкая тень под плашками" },
+  { key: "sound", label: "Звук событий", hint: "Сигналы чата, донатов и роста (нужно «Управление звуком через OBS»)" },
 ];
 
 function Slider({

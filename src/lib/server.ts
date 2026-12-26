@@ -17,6 +17,7 @@ import { donationStats } from "./donations-stats";
 import { refreshGoals } from "./goals";
 import { memoryOf, rememberActor } from "./memory";
 import { notifyTelegram } from "./telegram";
+import { normalizeSoundSettings } from "./sound";
 import {
   AILMENT_META,
   CARE_CODES,
@@ -193,6 +194,7 @@ export function toSettingsDTO(s: AppSettingsRow): SettingsDTO {
     setupStep: s.setupStep ?? 0,
     setupDone: Boolean(s.setupCompletedAt),
     setupOverlayDone: Boolean(s.setupOverlayDone),
+    sound: normalizeSoundSettings((s as { sound?: unknown }).sound),
   };
 }
 
@@ -222,6 +224,7 @@ export async function getSettingsRow(): Promise<AppSettingsRow> {
     donationGoalStartedAt: new Date(),
     channelRewardsEnabled: false,
     channelRewardsLastSyncAt: null,
+    sound: {},
     updatedAt: new Date(),
   };
 }

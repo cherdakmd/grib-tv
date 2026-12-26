@@ -234,6 +234,8 @@ export const appSettings = pgTable("app_settings", {
   donationGoalTitle: text("donation_goal_title").notNull().default(""),
   donationGoalStartedAt: timestamp("donation_goal_started_at", { withTimezone: true }).notNull().defaultNow(),
   // Channel Points rewards provisioning.
+  // Звук: набор (тембр), громкость и включённые группы событий одним JSON.
+  sound: jsonb("sound").$type<Record<string, unknown>>().notNull().default({}),
   channelRewardsEnabled: boolean("channel_rewards_enabled").notNull().default(false),
   channelRewardsLastSyncAt: timestamp("channel_rewards_last_sync_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

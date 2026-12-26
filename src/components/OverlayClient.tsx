@@ -13,6 +13,8 @@ import {
 } from "@/lib/game";
 import { lookOf } from "@/lib/game";
 import { type OverlayConfig, type StatMetricId } from "@/lib/overlay";
+import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
+import { useSoundCues } from "@/lib/use-sound";
 import MushroomTank from "./MushroomTank";
 import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
@@ -63,7 +65,13 @@ const METRIC_LABEL: Record<StatMetricId, string> = {
   energy: "Бодрость",
 };
 
-export default function OverlayClient({ config }: { config: OverlayConfig }) {
+export default function OverlayClient({
+  config,
+  soundDefaults = DEFAULT_SOUND,
+}: {
+  config: OverlayConfig;
+  soundDefaults?: SoundSettings;
+}) {
   const [data, setData] = useState<BundleDTO | null>(null);
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
@@ -75,6 +83,17 @@ export default function OverlayClient({ config }: { config: OverlayConfig }) {
   const dataRef = useRef<BundleDTO | null>(null);
   const alertSeconds = config.alertSeconds;
   const alertsOn = config.alerts;
+
+  // Звук для OBS: включается параметром ?sound=1. Громкость и тембр — из
+  // настроек приложения, если не переопределены (?vol=70&pack=pixel).
+  const soundSettings: SoundSettings = {
+    enabled: config.sound,
+    volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
+    pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
+    groups: soundDefaults.groups,
+  };
+  const artForSound = config.art === "auto" ? (data?.mushroom.art ?? null) : config.art;
+  useSoundCues(data?.events, soundSettings, artForSound);
 
   useEffect(() => {
     dataRef.current = data;

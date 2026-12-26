@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { appSettings, users } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { apiError, getSettingsRow, intClamp, json, readBody, str, toSettingsDTO } from "@/lib/server";
+import { normalizeSoundSettings } from "@/lib/sound";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,10 @@ export async function PATCH(req: Request) {
     if (Number.isFinite(started.getTime())) patch.donationGoalStartedAt = started;
   }
   if (body.channelRewardsEnabled !== undefined) patch.channelRewardsEnabled = Boolean(body.channelRewardsEnabled);
+  if (body.sound !== undefined) {
+    // Настройки звука приходят целиком: тембр, громкость и группы событий.
+    patch.sound = normalizeSoundSettings(body.sound) as never;
+  }
   if (body.daWebhookSecret !== undefined) {
     const secret = str(body.daWebhookSecret);
     if (secret.trim()) patch.daWebhookSecret = secret.trim().slice(0, 120);
