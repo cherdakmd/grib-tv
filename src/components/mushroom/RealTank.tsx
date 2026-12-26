@@ -935,8 +935,11 @@ export default function RealTank({
 
         {/* ---------- плёнка SCOBY ---------- */}
         {!spore && (
-          <g>
-            <g className="jelly-sway" transform={`translate(${round(cx)} ${round(pellY)})`}>
+          <g transform={`translate(${round(cx)} ${round(pellY)})`}>
+            {/* ВАЖНО: позиция — на внешней группе, анимация — на внутренней.
+                CSS-трансформ перетирает атрибут transform, поэтому совмещать
+                их на одном элементе нельзя: желе уедет в угол холста. */}
+            <g className="jelly-sway">
               {/* тень на поверхности чая */}
               <ellipse cx="0" cy={round(pry * 0.62)} rx={round(prx * 0.96)} ry={round(pry * 0.8)} fill="#2a1206" opacity="0.07" filter={`url(#${uid}-blur-m)`} />
 

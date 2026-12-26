@@ -163,6 +163,25 @@ try {
     check(`страница ${path}`, res.status === 200, `HTTP ${res.status}`);
   }
 
+  // 2b. банка нарисована целиком: у элементов с CSS-анимацией не должно быть
+  // атрибута transform — иначе CSS-трансформ перетирает позицию и гриб уезжает
+  // в угол холста (так и было с желе: банка есть, гриба нет).
+  const loginHtml = await (await fetch(`${base}/login`)).text();
+  const animated = ["jelly-sway", "jelly-breathe", "eye-lid", "meniscus-wave", "glass-sweep", "mote", "droplet-slide", "zzz", "scoby-bob"];
+  const brokenTags = [...loginHtml.matchAll(/<[a-zA-Z][^>]*>/g)]
+    .map((m) => m[0])
+    .filter((tag) => animated.some((cls) => tag.includes(`class="${cls}`) || tag.includes(` ${cls}"`)) && /\stransform="/.test(tag));
+  check(
+    "SVG-сцена: анимации не перетирают позицию гриба",
+    brokenTags.length === 0,
+    brokenTags.length ? `${brokenTags.length} конфликтующих тегов` : "конфликтов нет",
+  );
+  check(
+    "банка рисует плёнку SCOBY",
+    loginHtml.includes("jelly-sway") && loginHtml.includes("radialGradient"),
+    "сцена реалистичная",
+  );
+
   // 3. бандл симулятора (значит БД и сид живы)
   const bundleRes = await fetch(`${base}/api/mushrooms/active`);
   const bundle = await bundleRes.json().catch(() => ({}));
