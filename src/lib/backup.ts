@@ -54,8 +54,6 @@ export async function createBackup(): Promise<BackupPayload> {
   const settings = settingsRow
     ? {
         twitchChannel: settingsRow.twitchChannel,
-        twitchBotEnabled: settingsRow.twitchBotEnabled,
-        twitchRelayEnabled: settingsRow.twitchRelayEnabled,
         daCurrency: settingsRow.daCurrency,
         mutateThreshold: settingsRow.mutateThreshold,
         superFeedThreshold: settingsRow.superFeedThreshold,
@@ -285,8 +283,6 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
       .update(appSettings)
       .set({
         twitchChannel: String(settings.twitchChannel ?? "grib_lab_tv"),
-        twitchBotEnabled: settings.twitchBotEnabled === undefined ? true : Boolean(settings.twitchBotEnabled),
-        twitchRelayEnabled: Boolean(settings.twitchRelayEnabled),
         daCurrency: String(settings.daCurrency ?? "RUB").slice(0, 8),
         mutateThreshold: Number(settings.mutateThreshold ?? 1000),
         superFeedThreshold: Number(settings.superFeedThreshold ?? 300),

@@ -24,9 +24,9 @@ export default function WebhookTester({
   const [amount, setAmount] = useState(1500);
   const [message, setMessage] = useState("Тестовый донат! Мутируй Бабулю");
 
-  // Twitch form
+  // Twitch form: тестовый выкуп награды за баллы канала
   const [viewer, setViewer] = useState("test_viewer");
-  const [chatMessage, setChatMessage] = useState("!гладить");
+  const [rewardTitle, setRewardTitle] = useState("Гриб.TV: подкормить гриб");
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,11 +54,14 @@ export default function WebhookTester({
               is_shown: 1,
             }
           : {
-              subscription: { type: "channel.chat.message" },
+              subscription: { type: "channel.channel_points_custom_reward_redemption.add" },
               event: {
-                chatter_user_name: viewer,
-                broadcaster_user_login: "grib_lab_tv",
-                message: { text: chatMessage },
+                id: `test-redemption-${Date.now()}`,
+                user_name: viewer,
+                user_login: viewer,
+                user_input: "Тестовая награда из панели",
+                status: "UNFULFILLED",
+                reward: { title: rewardTitle, cost: 300, prompt: "" },
               },
             };
 
@@ -108,8 +111,13 @@ export default function WebhookTester({
         </div>
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-[180px_1fr]">
-          <input className="field-input py-2 text-sm" value={viewer} onChange={(e) => setViewer(e.target.value)} placeholder="chatter_user_name" />
-          <input className="field-input py-2 text-sm font-mono" value={chatMessage} onChange={(e) => setChatMessage(e.target.value)} placeholder="!команда" />
+          <input className="field-input py-2 text-sm" value={viewer} onChange={(e) => setViewer(e.target.value)} placeholder="user_name" />
+          <input
+            className="field-input py-2 text-sm"
+            value={rewardTitle}
+            onChange={(e) => setRewardTitle(e.target.value)}
+            placeholder="Название награды за баллы"
+          />
         </div>
       )}
 
@@ -119,7 +127,7 @@ export default function WebhookTester({
         className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-tea-950 px-5 py-2.5 text-[0.78rem] font-black uppercase tracking-wide text-cream-50 transition hover:bg-tea-800 active:scale-95 disabled:opacity-60"
       >
         {pending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-        Отправить {kind === "twitch" ? "чат-событие" : "донат"}
+        Отправить {kind === "twitch" ? "выкуп награды" : "донат"}
       </button>
 
       {response !== null && (

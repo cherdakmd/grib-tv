@@ -23,13 +23,13 @@ const TOGGLES: Array<{ key: keyof OverlayConfig; label: string; hint: string }> 
   { key: "mood", label: "Настроение", hint: "Плашка настроения" },
   { key: "ailments", label: "Болезни", hint: "Показывать чипы болезней" },
   { key: "stats", label: "Шкалы", hint: "Показатели выбранных метрик" },
-  { key: "chat", label: "Чат-тикер", hint: "Последние сообщения и донаты" },
+  { key: "chat", label: "Лента событий", hint: "Последние донаты и награды за баллы" },
   { key: "alerts", label: "Алерты донатов", hint: "Всплывашка при донате" },
   { key: "goals", label: "Цель эфира", hint: "Полоса прогресса цели" },
   { key: "speech", label: "Болтовня", hint: "Пузырь с репликой питомца" },
   { key: "floaters", label: "Цифры эффектов", hint: "+5 НАСТР и подобное" },
   { key: "shadow", label: "Тень панелей", hint: "Мягкая тень под плашками" },
-  { key: "sound", label: "Звук событий", hint: "Сигналы чата, донатов и роста (нужно «Управление звуком через OBS»)" },
+  { key: "sound", label: "Звук событий", hint: "Сигналы ухода, донатов и роста (нужно «Управление звуком через OBS»)" },
 ];
 
 function Slider({
@@ -224,7 +224,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             </label>
             <Slider label="Масштаб" value={config.scale} min={40} max={260} suffix="%" onChange={(v) => set("scale", v)} />
             <Slider label="Ширина банки" value={config.width} min={180} max={720} suffix=" px" onChange={(v) => set("width", v)} />
-            <Slider label="Строк чата" value={config.chatLines} min={1} max={14} onChange={(v) => set("chatLines", v)} />
+            <Slider label="Строк ленты" value={config.chatLines} min={1} max={14} onChange={(v) => set("chatLines", v)} />
             <Slider label="Алерт, сек" value={config.alertSeconds} min={2} max={20} onChange={(v) => set("alertSeconds", v)} />
             <Slider label="Реплика, сек" value={config.speechSeconds} min={5} max={180} onChange={(v) => set("speechSeconds", v)} />
           </div>

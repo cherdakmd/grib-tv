@@ -9,7 +9,7 @@
 // ===========================================================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cueForEvent, shouldPlayCue, SOUND_EVENT, SOUND_STORAGE_KEY, type SoundSettings } from "./sound";
+import { cueForEvent, cueToPlay, SOUND_EVENT, SOUND_STORAGE_KEY, type SoundSettings } from "./sound";
 import { playCue, primeAudio } from "./sound-engine";
 
 function readLocal(): SoundSettings | null {
@@ -74,6 +74,8 @@ export function useSoundSettings(initial: SoundSettings): {
           ...prev,
           ...patch,
           groups: { ...prev.groups, ...(patch.groups ?? {}) },
+          // Привязки передаются целиком: так можно и удалить ключ («родной звук»).
+          bindings: patch.bindings ? { ...patch.bindings } : prev.bindings,
         };
         writeLocal(next);
         window.dispatchEvent(new CustomEvent(SOUND_EVENT, { detail: next }));
@@ -131,10 +133,12 @@ export function useSoundCues(
     if (fresh.length === 0) return;
 
     for (const ev of fresh as Array<{ id: string; effectCode?: string | null; source?: string | null; amount?: number | null }>) {
-      const cue = cueForEvent(ev);
-      if (!cue) continue;
+      const slot = cueForEvent(ev);
+      if (!slot) continue;
       const current = settingsRef.current;
-      if (!shouldPlayCue(current, cue)) continue;
+      // Своя раскладка: слот может играть другой сигнал или молчать совсем.
+      const cue = cueToPlay(current, slot);
+      if (!cue) continue;
       playCue(cue, { pack: current.pack, art, volume: current.volume });
     }
   }, [events, art]);

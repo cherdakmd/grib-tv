@@ -22,7 +22,7 @@ export type SoundPackChoice = "auto" | SoundPackId;
 
 export const SOUND_GROUPS = {
   care: { label: "Уход", hint: "чай, сахар, погладить, помыть, сон" },
-  chat: { label: "Чат", hint: "сообщения зрителей и команды" },
+  chat: { label: "Беседа", hint: "разговор с грибом, песня, реплики" },
   donations: { label: "Донаты", hint: "деньги, баллы канала, крупные суммы" },
   growth: { label: "Рост", hint: "вылупление, новая стадия, мутация" },
   health: { label: "Здоровье", hint: "болезни, лечение, токсичность" },
@@ -69,7 +69,7 @@ export type SoundCueDef = {
 };
 
 export const SOUND_CUES: SoundCueDef[] = [
-  { id: "chat", label: "Сообщение в чате", group: "chat", emoji: "💬" },
+  { id: "chat", label: "Реплика гриба", group: "chat", emoji: "💬" },
   { id: "talk", label: "Поговорили с грибом", group: "chat", emoji: "🗣️" },
   { id: "sing", label: "Спели песню", group: "chat", emoji: "🎵" },
   { id: "tea", label: "Подлили чая", group: "care", emoji: "🫖" },
@@ -173,6 +173,12 @@ export function cueForEvent(event: {
 
 export type SoundGroupMap = Record<SoundGroup, boolean>;
 
+/** «off» — событие молчит, иначе — id сигнала, который прозвучит вместо родного. */
+export type SoundBinding = SoundCueId | "off";
+
+/** Своя раскладка: слот события (`SoundCueId`) → выбранный сигнал. Пусто = родной звук. */
+export type SoundBindings = Partial<Record<SoundCueId, SoundBinding>>;
+
 export type SoundSettings = {
   enabled: boolean;
   /** Громкость 0–100. */
@@ -180,6 +186,8 @@ export type SoundSettings = {
   /** auto — тембр под текущий стиль банки. */
   pack: SoundPackChoice;
   groups: SoundGroupMap;
+  /** Ручная привязка сигналов к событиям: «на чай поставить монетку» и т.п. */
+  bindings: SoundBindings;
 };
 
 export const DEFAULT_SOUND: SoundSettings = {
@@ -187,7 +195,35 @@ export const DEFAULT_SOUND: SoundSettings = {
   volume: 55,
   pack: "auto",
   groups: { care: true, chat: true, donations: true, growth: true, health: true },
+  bindings: {},
 };
+
+const CUE_IDS = new Set<string>(SOUND_CUES.map((c) => c.id));
+
+/**
+ * Какой сигнал реально прозвучит для события `cue`:
+ * своя привязка → «off» превращается в null (тишина) → иначе родной сигнал.
+ */
+export function resolveCue(settings: SoundSettings, cue: SoundCueId): SoundCueId | null {
+  const binding = settings.bindings?.[cue];
+  if (binding === "off") return null;
+  if (binding && CUE_IDS.has(binding)) return binding;
+  return cue;
+}
+
+/** Сколько событий переозвучено вручную (для бейджа «своя раскладка»). */
+export function customBindingCount(settings: SoundSettings): number {
+  return Object.values(settings.bindings ?? {}).filter((v) => Boolean(v)).length;
+}
+
+/** Список для выпадающего списка: родной звук, все сигналы и «без звука». */
+export function bindingOptions(): Array<{ value: SoundBinding | ""; label: string }> {
+  return [
+    { value: "", label: "Родной звук" },
+    { value: "off", label: "Без звука" },
+    ...SOUND_CUES.map((c) => ({ value: c.id as SoundBinding, label: `${c.emoji} ${c.label}` })),
+  ];
+}
 
 export const SOUND_STORAGE_KEY = "grib_sound_v1";
 export const SOUND_EVENT = "grib-sound-change";
@@ -210,7 +246,14 @@ export function normalizeSoundSettings(input: unknown): SoundSettings {
     if (typeof groupsRaw[key] === "boolean") groups[key] = groupsRaw[key] as boolean;
   }
 
-  return { enabled, volume, pack, groups };
+  const bindings: SoundBindings = {};
+  const bindingsRaw = (raw.bindings && typeof raw.bindings === "object" ? raw.bindings : {}) as Record<string, unknown>;
+  for (const [slot, value] of Object.entries(bindingsRaw)) {
+    if (!CUE_IDS.has(slot) || typeof value !== "string") continue;
+    if (value === "off" || CUE_IDS.has(value)) bindings[slot as SoundCueId] = value as SoundBinding;
+  }
+
+  return { enabled, volume, pack, groups, bindings };
 }
 
 /** Тембр для конкретной сцены: auto → стиль графики гриба. */
@@ -227,4 +270,17 @@ export function shouldPlayCue(settings: SoundSettings, cue: SoundCueId): boolean
   const def = SOUND_CUES.find((c) => c.id === cue);
   if (!def) return false;
   return settings.groups[def.group] !== false;
+}
+
+/**
+ * Финальное решение: слот события → привязка → группа. Возвращает сигнал,
+ * который нужно синтезировать, или null, если событие должно молчать.
+ */
+export function cueToPlay(settings: SoundSettings, slot: SoundCueId): SoundCueId | null {
+  if (!shouldPlayCue(settings, slot)) return null;
+  const resolved = resolveCue(settings, slot);
+  if (!resolved) return null;
+  // Привязка может указывать на событие из выключенной группы — это осознанный
+  // выбор пользователя, поэтому проверяем только слот.
+  return resolved;
 }

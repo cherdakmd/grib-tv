@@ -195,17 +195,6 @@ export async function pollTwitchDeviceFlow(id: string): Promise<DevicePollResult
     session.status = "connected";
     session.login = saved.login ?? null;
 
-    // Switch the live relay from anonymous to authenticated right away.
-    try {
-      const { connectTwitchRelay, relayStatus } = await import("../twitch-relay");
-      const relay = relayStatus();
-      if (relay.channel && (relay.status === "connected" || relay.status === "connecting")) {
-        await connectTwitchRelay(relay.channel);
-      }
-    } catch {
-      /* relay will pick the token up on its next start */
-    }
-
     return { status: "connected", login: session.login };
   }
 

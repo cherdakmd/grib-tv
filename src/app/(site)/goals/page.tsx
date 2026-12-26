@@ -60,7 +60,7 @@ export default async function GoalsPage() {
             <Flag size={16} />
           </span>
           <p className="text-[0.78rem] font-semibold leading-relaxed text-tea-900/70">
-            Метрики: донаты, команды чата, эффекты, мутации и уникальные зрители — считаются с момента старта цели.
+            Метрики: донаты, награды за баллы, эффекты, мутации и уникальные зрители — считаются с момента старта цели.
             {" "}
             <Link href="/stats" className="font-extrabold text-tea-700 underline decoration-tea-400/60 underline-offset-2">
               Статистика эфира →

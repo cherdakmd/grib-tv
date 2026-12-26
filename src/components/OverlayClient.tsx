@@ -16,6 +16,9 @@ import { type OverlayConfig, type StatMetricId } from "@/lib/overlay";
 import { DEFAULT_SOUND, type SoundSettings } from "@/lib/sound";
 import { useSoundCues } from "@/lib/use-sound";
 import MushroomTank from "./MushroomTank";
+import TankReactions from "./TankReactions";
+import { actionClass } from "@/lib/reactions";
+import { useTankReaction } from "@/lib/use-tank-reaction";
 import GoalBar from "./GoalBar";
 import { Sparkles } from "lucide-react";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
@@ -91,9 +94,15 @@ export default function OverlayClient({
     volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
     pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
     groups: soundDefaults.groups,
+    // Своя раскладка сигналов приходит из настроек панели — в OBS звучит ровно то,
+    // что стример настроил на странице /sound.
+    bindings: soundDefaults.bindings ?? {},
   };
   const artForSound = config.art === "auto" ? (data?.mushroom.art ?? null) : config.art;
   useSoundCues(data?.events, soundSettings, artForSound);
+
+  // Анимации банки в OBS: та же вспышка, что и в пульте, — зритель видит реакцию.
+  const overlayReaction = useTankReaction(data?.events);
 
   useEffect(() => {
     dataRef.current = data;
@@ -252,6 +261,15 @@ export default function OverlayClient({
             </div>
           )}
           <div className="relative w-full">
+            <span
+              aria-hidden
+              className="tank-aura pointer-events-none absolute inset-x-4 bottom-1 top-6 rounded-[50%] blur-2xl"
+              style={{ background: overlayReaction ? `${overlayReaction.reaction.color}22` : "rgba(169,224,107,0.10)" }}
+            />
+            <div
+              key={overlayReaction?.id ?? "idle"}
+              className={cn("relative", overlayReaction ? actionClass(overlayReaction.reaction.action) : undefined)}
+            >
             <MushroomTank
               name={m.name}
               teaType={m.teaType}
@@ -269,6 +287,8 @@ export default function OverlayClient({
               ailments={m.ailments.map((a) => a.id)}
               className="h-auto w-full"
             />
+              {overlayReaction && <TankReactions reaction={overlayReaction.reaction} runId={overlayReaction.id} />}
+            </div>
 
             {config.floaters && (
               <div className="absolute inset-0">

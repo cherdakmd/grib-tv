@@ -3,10 +3,11 @@ import { apiError, applyInfluence, json, num, readBody, str, type InfluenceSourc
 
 export const dynamic = "force-dynamic";
 
-const SOURCES: InfluenceSource[] = ["web", "twitch_chat", "donation_alerts", "twitch_pubsub", "system"];
+const SOURCES: InfluenceSource[] = ["web", "donation_alerts", "twitch_pubsub", "channel_points", "system"];
 
-// Single entry point for every interaction: chat commands, panel buttons,
-// simulated donations and internal callers (webhooks / EventSub).
+// Single entry point for every interaction: panel buttons, тестовые донаты и
+// внутренние вызовы (вебхуки DonationAlerts, биты, награды за баллы).
+// Команд чата здесь нет — без effectCode и без суммы запрос отклоняется.
 export async function POST(req: Request) {
   const body = await readBody(req);
   const session = await getSession();
@@ -16,6 +17,11 @@ export async function POST(req: Request) {
 
   if (source === "donation_alerts" && body.amount !== undefined && body.amount !== null && num(body.amount) <= 0) {
     return apiError(400, "Сумма доната должна быть больше нуля.");
+  }
+  if (!str(body.effectCode) && !(source === "donation_alerts" && num(body.amount) > 0)) {
+    return apiError(400, "commands_disabled", {
+      message: "Гриб реагирует только на донаты и награды за баллы канала: укажите effectCode или сумму доната.",
+    });
   }
 
   const result = await applyInfluence({

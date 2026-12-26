@@ -1,13 +1,18 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Check, Headphones, Play, Radio, Volume2 } from "lucide-react";
+import { Check, Headphones, Play, Radio, RotateCcw, SlidersHorizontal, Volume2 } from "lucide-react";
 import { cn } from "@/lib/game";
 import {
   DONATION_TIERS,
   SOUND_CUES,
   SOUND_GROUPS,
   SOUND_PACKS,
+  bindingOptions,
+  customBindingCount,
+  resolveCue,
+  type SoundBinding,
+  type SoundBindings,
   type SoundCueId,
   type SoundGroup,
   type SoundPackChoice,
@@ -47,6 +52,46 @@ export default function SoundStudio({ initial, overlayHref }: { initial: SoundSe
   );
 
   const setGroup = (group: SoundGroup, value: boolean) => update({ groups: { [group]: value } as SoundSettings["groups"] });
+
+  // --- своя раскладка сигналов ---------------------------------------------
+  const setBinding = (slot: SoundCueId, value: SoundBinding | "") => {
+    const next: SoundBindings = { ...(settings.bindings ?? {}) };
+    if (!value) delete next[slot];
+    else next[slot] = value;
+    update({ bindings: next });
+    if (value && value !== "off") {
+      primeAudio();
+      playCue(value, { pack: settings.pack, volume: settings.volume });
+    }
+  };
+
+  const customCount = customBindingCount(settings);
+  const OPTIONS = bindingOptions();
+
+  const PRESETS: Array<{ id: string; label: string; hint: string; apply: () => void }> = [
+    {
+      id: "native",
+      label: "Всё родное",
+      hint: "Сбросить свои привязки и вернуть авторские сигналы",
+      apply: () => update({ bindings: {}, groups: { care: true, chat: true, donations: true, growth: true, health: true } }),
+    },
+    {
+      id: "money",
+      label: "Только деньги",
+      hint: "Донаты и баллы звучат, уход и чат — тихо",
+      apply: () => update({ bindings: {}, groups: { care: false, chat: false, donations: true, growth: true, health: true } }),
+    },
+    {
+      id: "calm",
+      label: "Спокойный эфир",
+      hint: "Крупные донаты и рост — громко, мелочь и уход — без звука",
+      apply: () =>
+        update({
+          groups: { care: true, chat: false, donations: true, growth: true, health: true },
+          bindings: { coin: "off", donate: "off", tea: "off", sugar: "off", wash: "off", play: "off", talk: "off" },
+        }),
+    },
+  ];
 
   return (
     <div className="space-y-5">
@@ -236,6 +281,119 @@ export default function SoundStudio({ initial, overlayHref }: { initial: SoundSe
             — всё богаче с каждым порогом, мелочь до 100 ₽ звенит монеткой.
           </p>
         </div>
+      </div>
+
+      {/* ---------------------------- свои звуки ------------------------------- */}
+      <div className="grib-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-tea-500/15 text-tea-700">
+              <SlidersHorizontal size={17} />
+            </span>
+            <div>
+              <p className="font-display text-[1rem] font-black text-tea-950">Свои звуки</p>
+              <p className="mt-1 max-w-2xl text-[0.78rem] font-semibold leading-relaxed text-tea-900/60">
+                Каждому событию можно назначить любой сигнал из каталога — или тишину. Например, на «подлили чая» поставить
+                монетку, а «погладили» выключить совсем. Настройка действует в пульте, на всех страницах и в OBS.
+              </p>
+            </div>
+          </div>
+          {customCount > 0 && (
+            <button
+              type="button"
+              onClick={() => update({ bindings: {} })}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-tea-700/20 bg-cream-50 px-3 py-2 text-[0.72rem] font-extrabold text-tea-800 transition hover:border-tea-400 active:scale-95"
+            >
+              <RotateCcw size={13} /> Сбросить ({customCount})
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                primeAudio();
+                preset.apply();
+              }}
+              title={preset.hint}
+              className="rounded-xl border border-tea-700/15 bg-cream-50/80 px-3 py-2 text-left transition hover:border-tea-400 active:scale-95"
+            >
+              <span className="block text-[0.74rem] font-extrabold text-tea-950">{preset.label}</span>
+              <span className="block text-[0.64rem] font-semibold text-tea-800/55">{preset.hint}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 space-y-3.5">
+          {(Object.keys(SOUND_GROUPS) as SoundGroup[]).map((group) => {
+            const slots = SOUND_CUES.filter((c) => c.group === group);
+            if (slots.length === 0) return null;
+            return (
+              <div key={group}>
+                <p className="text-[0.64rem] font-black uppercase tracking-[0.14em] text-tea-800/55">{SOUND_GROUPS[group].label}</p>
+                <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+                  {slots.map((slot) => {
+                    const binding = settings.bindings?.[slot.id] ?? "";
+                    const resolved = resolveCue(settings, slot.id);
+                    const custom = Boolean(binding);
+                    return (
+                      <div
+                        key={slot.id}
+                        className={cn(
+                          "flex items-center gap-2 rounded-xl border px-2.5 py-1.5",
+                          custom ? "border-tea-500/50 bg-tea-500/[0.07]" : "border-tea-700/12 bg-cream-50/70",
+                        )}
+                      >
+                        <span aria-hidden className="text-base leading-none">
+                          {slot.emoji}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[0.74rem] font-extrabold text-tea-900">{slot.label}</span>
+                          <span className="block truncate text-[0.62rem] font-semibold text-tea-800/50">
+                            {resolved ? `звучит: ${SOUND_CUES.find((c) => c.id === resolved)?.label ?? resolved}` : "молчит"}
+                          </span>
+                        </span>
+                        <select
+                          aria-label={`Звук для события «${slot.label}»`}
+                          value={binding}
+                          onChange={(e) => setBinding(slot.id, e.target.value as SoundBinding | "")}
+                          className="max-w-[8.5rem] shrink-0 rounded-lg border border-tea-700/20 bg-white px-1.5 py-1 text-[0.66rem] font-bold text-tea-900 outline-none focus:border-tea-500"
+                        >
+                          {OPTIONS.map((o) => (
+                            <option key={o.value || "native"} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            primeAudio();
+                            const cue = resolved ?? slot.id;
+                            playCue(cue, { pack: settings.pack, volume: settings.volume });
+                            setLastCue(cue);
+                          }}
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-tea-700 transition hover:bg-tea-600 hover:text-white active:scale-95"
+                          aria-label={`Послушать «${slot.label}»`}
+                        >
+                          <Play size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="mt-3 rounded-xl bg-tea-500/[0.07] px-3 py-2 text-[0.72rem] font-bold leading-relaxed text-tea-900/70">
+          Свои привязки важнее родных сигналов и работают вместе с группами: если группа выключена, слот молчит всё равно.
+          «Без звука» глушит одно событие, не трогая остальные.
+        </p>
       </div>
 
       {/* --------------------------------- OBS ---------------------------------- */}

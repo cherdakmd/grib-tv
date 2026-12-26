@@ -22,6 +22,7 @@ import {
 import { cn, LOOK_PRESETS, TEA_OPTIONS } from "@/lib/game";
 import type { SetupSnapshot } from "@/lib/setup";
 import TwitchCard from "@/components/integrations/TwitchCard";
+import ChannelRewardsCard from "@/components/integrations/ChannelRewardsCard";
 import DonationsCard from "@/components/integrations/DonationsCard";
 import ProviderAppCard from "@/components/integrations/ProviderAppCard";
 import ObsSources from "@/components/ObsSources";
@@ -432,8 +433,8 @@ export default function SetupWizard({ initial, base }: { initial: SetupSnapshot;
             </div>
           )}
 
-          {/* ------------------------------- 3. TWITCH ----------------------------- */}
-          {current.id === "twitch" && (
+          {/* ------------------------------- 3. БАЛЛЫ ------------------------------ */}
+          {current.id === "points" && (
             <div className="flex flex-col gap-4">
               <div className="rounded-2xl border border-tea-700/12 bg-cream-50/70 p-4">
                 <label className="field-label !text-[0.68rem]" htmlFor="setup-channel">
@@ -459,7 +460,8 @@ export default function SetupWizard({ initial, base }: { initial: SetupSnapshot;
                   </button>
                 </div>
                 <p className="mt-1.5 text-[0.7rem] font-semibold text-tea-900/50">
-                  Канал можно слушать анонимно — токен нужен только для подключения от вашего имени и повышенных лимитов.
+                  Токен нужен ради наград за баллы: без права на управление наградами зритель не сможет потратить баллы.
+                  Команды чата не используются — гриб слушает только донаты и баллы.
                 </p>
                 <p className="mt-2 rounded-lg bg-amber-400/10 px-2.5 py-2 text-[0.7rem] font-bold leading-relaxed text-[#8a6208]">
                   OAuth в Twitch требует <span className="font-mono">https://</span>, а для ПК — строго{" "}
@@ -471,11 +473,14 @@ export default function SetupWizard({ initial, base }: { initial: SetupSnapshot;
 
               <TwitchCard
                 status={snapshot.twitch}
-                relay={snapshot.relay}
                 app={snapshot.twitch.app}
                 authed={authed}
                 nextPath="/setup"
               />
+
+              <div id="rewards" className="scroll-mt-24">
+                <ChannelRewardsCard authed={authed} />
+              </div>
 
               <details className="rounded-2xl border border-tea-700/12 bg-white/70 p-4">
                 <summary className="cursor-pointer text-[0.8rem] font-extrabold text-tea-950">
@@ -508,7 +513,7 @@ export default function SetupWizard({ initial, base }: { initial: SetupSnapshot;
                 </div>
               </details>
               <p className="rounded-xl bg-cream-50/80 px-3.5 py-2.5 text-[0.74rem] font-semibold leading-relaxed text-tea-900/60">
-                Шаг необязательный: без донатов гриб живёт на командах чата. Но именно донаты включают крупные эффекты и
+                Шаг необязательный: без донатов гриб живёт на наградах за баллы. Но именно донаты включают крупные эффекты и
                 мифические мутации.
               </p>
             </div>

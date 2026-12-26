@@ -33,13 +33,14 @@ export async function goalValue(metric: GoalMetric, since: Date): Promise<number
       return Number(row?.n ?? 0);
     }
     case "commands": {
+      // Команд чата больше нет: метрика считает награды, выкупленные за баллы.
       const [row] = await db
         .select({ n: count() })
         .from(influenceEvents)
         .where(
           and(
             gte(influenceEvents.createdAt, since),
-            eq(influenceEvents.source, "twitch_chat"),
+            eq(influenceEvents.source, "channel_points"),
             notInArray(influenceEvents.effectCode, PASSIVE_CODES),
           ),
         );

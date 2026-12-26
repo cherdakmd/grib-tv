@@ -4,8 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, Loader2, SendHorizontal, User, Wand2 } from "lucide-react";
 import {
   cn,
-  codeForCommand,
-  COMMAND_HINTS,
   formatAmount,
   type BundleDTO,
   type EffectDTO,
@@ -33,7 +31,7 @@ const DELTA_SHORT: Record<string, string> = {
 
 const DONATION_PRESETS = [99, 300, 1000, 5000];
 
-type Tab = "chat" | "donate" | "actions";
+type Tab = "donate" | "points" | "actions";
 
 function mergeEvents(prev: EventDTO[], incoming: EventDTO[]): EventDTO[] {
   const map = new Map<string, EventDTO>();
@@ -55,11 +53,10 @@ export default function Simulator({
   const { settings: soundSettings } = useSoundSettings(sound);
   const [data, setData] = useState<BundleDTO | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("chat");
+  const [tab, setTab] = useState<Tab>("donate");
 
   const [nick, setNick] = useState("");
   const [donorName, setDonorName] = useState("");
-  const [chat, setChat] = useState("");
   const [amount, setAmount] = useState(300);
   const [donMsg, setDonMsg] = useState("");
 
@@ -169,7 +166,7 @@ export default function Simulator({
   const send = useCallback(
     async (
       payload: {
-        source: "web" | "twitch_chat" | "donation_alerts";
+        source: "web" | "donation_alerts";
         actorName?: string;
         message?: string;
         effectCode?: string;
@@ -217,19 +214,6 @@ export default function Simulator({
     [pushFeedback],
   );
 
-  const onChatSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = chat.trim();
-    if (!text) return;
-    setChat("");
-    const code = codeForCommand(text);
-    const effect = code ? data?.effects.find((e) => e.code === code) : undefined;
-    void send(
-      { source: "twitch_chat", actorName: nick.trim() || "Зритель Twitch", message: text },
-      effect ? { cooldownCode: effect.code, cooldownSeconds: effect.cooldownSeconds } : undefined,
-    );
-  };
-
   const onDonate = (preset?: number) => {
     const value = preset ?? amount;
     if (!value || value < 1) {
@@ -251,6 +235,7 @@ export default function Simulator({
     data?.effects.filter((e) => e.source === "free" && e.enabled).sort((a, b) => a.sortOrder - b.sortOrder) ?? [];
 
   const donationEvents = (data?.events ?? []).filter((e) => e.source === "donation_alerts");
+  const pointsEvents = (data?.events ?? []).filter((e) => e.source === "channel_points");
 
   // Забота владельца: без кулдаунов чата, сразу в движок.
   const care = useCallback(
@@ -277,8 +262,8 @@ export default function Simulator({
   );
 
   const tabs: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
-    { id: "chat", label: "Twitch чат", icon: <TwitchIcon size={16} /> },
-    { id: "donate", label: "DonationAlerts", icon: <DonationAlertsMark size={17} /> },
+    { id: "donate", label: "Донаты", icon: <DonationAlertsMark size={17} /> },
+    { id: "points", label: "Баллы канала", icon: <TwitchIcon size={16} /> },
     { id: "actions", label: "Воздействия", icon: <Wand2 size={16} /> },
   ];
 
@@ -299,6 +284,7 @@ export default function Simulator({
               viewers={viewers}
               floaters={floaters}
               banner={banner}
+              events={data.events}
             />
             <TamagotchiPanel
               mushroom={data.mushroom}
@@ -355,15 +341,31 @@ export default function Simulator({
               </div>
             )}
 
-            {/* ------------------------------ CHAT ------------------------------ */}
-            {tab === "chat" && (
+            {/* ----------------------------- POINTS ----------------------------- */}
+            {tab === "points" && (
               <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-2 rounded-xl bg-twitch/[0.08] px-3 py-2 ring-1 ring-twitch/15">
-                  <TwitchIcon size={16} className="shrink-0 text-twitch" />
+                <div className="flex items-start gap-2.5 rounded-xl bg-twitch/[0.08] px-3 py-2.5 ring-1 ring-twitch/15">
+                  <TwitchIcon size={16} className="mt-0.5 shrink-0 text-twitch" />
                   <p className="text-[0.72rem] font-bold leading-snug text-twitch-deep">
-                    Чат канала <span className="font-black">{data?.settings.twitchChannel ?? "grib_lab_tv"}</span> — команды
-                    выполняются мгновенно и сохраняются в журнале.
+                    Канал <span className="font-black">{data?.settings.twitchChannel ?? "grib_lab_tv"}</span>. Зритель копит баллы
+                    канала и выкупает награду «подкормить гриб» — эффект срабатывает сам. Команд чата в этой версии нет: гриб
+                    слушает только донаты и баллы.
                   </p>
+                </div>
+
+                <div className="rounded-xl border border-tea-700/15 bg-cream-50/90 px-3 py-2.5">
+                  <p className="text-[0.74rem] font-extrabold text-tea-950">Как включить награды</p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-4 text-[0.72rem] font-semibold leading-snug text-tea-800/70">
+                    <li>Откройте «Интеграции» и подключите Twitch (токен с правом баллов канала).</li>
+                    <li>В карточке «Награды за баллы» выберите эффекты и цены — нажмите «Создать в Twitch».</li>
+                    <li>Держите эту вкладку открытой: награды опрашиваются каждые 10 секунд.</li>
+                  </ol>
+                  <a
+                    href="/integrations#rewards"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-twitch to-twitch-deep px-3 py-2 text-[0.74rem] font-black text-white transition hover:brightness-110"
+                  >
+                    Настроить награды <SendHorizontal size={13} />
+                  </a>
                 </div>
 
                 <label className="flex items-center gap-2 rounded-xl border border-tea-700/15 bg-cream-50/90 px-3 py-2 transition focus-within:border-twitch/50 focus-within:ring-4 focus-within:ring-twitch/10">
@@ -377,52 +379,23 @@ export default function Simulator({
                   />
                 </label>
 
-                <div className="chat-scroll max-h-[290px] overflow-y-auto pr-1">
-                  <EventFeed events={data?.events ?? []} compact emptyText="Чат пуст — напиши первым! Попробуй команду !help" />
+                <div>
+                  <span className="field-label">Последние награды за баллы</span>
+                  <div className="chat-scroll flex max-h-[200px] flex-col gap-1.5 overflow-y-auto">
+                    {pointsEvents.slice(0, 8).map((e) => (
+                      <div key={e.id} className="flex items-center gap-2 rounded-xl bg-twitch/[0.07] px-2.5 py-2 ring-1 ring-twitch/10">
+                        <TwitchIcon size={13} className="shrink-0 text-twitch" />
+                        <span className="truncate text-[0.78rem] font-extrabold text-twitch-deep">{e.actorName}</span>
+                        <span className="ml-auto shrink-0 text-[0.7rem] font-bold text-tea-800/70">{e.effectLabel}</span>
+                      </div>
+                    ))}
+                    {pointsEvents.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3.5 text-center text-[0.72rem] font-bold text-tea-800/50">
+                        Пока никто не тратил баллы. Награды работают автоматически, как только зритель их выкупит.
+                      </p>
+                    )}
+                  </div>
                 </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {COMMAND_HINTS.map((h) => {
-                    const code = codeForCommand(h);
-                    const cd = code ? cooldowns[code] ?? 0 : 0;
-                    return (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => setChat(h === "!имя" ? "!имя " : `${h} `)}
-                        className={cn(
-                          "rounded-full border px-2.5 py-1 font-mono text-[0.68rem] font-extrabold transition hover:-translate-y-0.5",
-                          cd > 0
-                            ? "border-tea-700/20 bg-tea-950/[0.06] text-tea-800/45"
-                            : "border-twitch/25 bg-twitch/[0.07] text-twitch-deep hover:bg-twitch hover:text-white",
-                        )}
-                        title={cd > 0 ? `Кулдаун: ещё ${cd} с` : h}
-                      >
-                        {h}
-                        {cd > 0 && <span className="ml-1 tabular-nums text-[0.6rem]">·{cd}с</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form onSubmit={onChatSubmit} className="flex items-center gap-2">
-                  <input
-                    value={chat}
-                    onChange={(e) => setChat(e.target.value)}
-                    maxLength={300}
-                    placeholder="Сообщение или !команда…"
-                    className="field-input"
-                    aria-label="Сообщение в чат"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busyCode === "twitch_chat"}
-                    className="grid h-[46px] w-[52px] shrink-0 place-items-center rounded-[0.9rem] bg-gradient-to-br from-twitch to-twitch-deep text-white shadow-[0_12px_30px_-10px_rgba(145,70,255,0.8)] transition hover:brightness-110 active:scale-95 disabled:opacity-60"
-                    aria-label="Отправить в чат"
-                  >
-                    {busyCode === "twitch_chat" ? <Loader2 size={18} className="animate-spin" /> : <SendHorizontal size={18} />}
-                  </button>
-                </form>
               </div>
             )}
 

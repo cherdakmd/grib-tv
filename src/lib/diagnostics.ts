@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { donations, influenceEvents } from "@/db/schema";
 import { twitchStatus } from "./integrations/twitch";
 import { daStatus, peekDonationAlerts } from "./donationalerts";
-import { relayStatus } from "./twitch-relay";
 import { REQUIRED_REWARD_SCOPE, rewardsStatus } from "./twitch-rewards";
 import { donationPollerState } from "./donation-poller";
 import { rewardPollerState } from "./reward-poller";
@@ -12,8 +11,8 @@ import { rewardPollerState } from "./reward-poller";
 // diagnostics.ts — «дошло ли до гриба?» одним экраном.
 //
 // Вместо угадывания («донат отправил, а гриб молчит») сервер проверяет всю
-// цепочку: токены → права → релей чата → API DonationAlerts → награды за баллы
-// → журнал событий. Каждая строка отвечает на вопрос и подсказывает действие.
+// цепочку: токены → права → API DonationAlerts → награды за баллы → журнал
+// событий. Каждая строка отвечает на вопрос и подсказывает действие.
 // ===========================================================================
 
 export type CheckLevel = "ok" | "warn" | "fail";
@@ -36,7 +35,7 @@ const minutesSince = (iso: string | null): number | null =>
   iso ? Math.round((Date.now() - new Date(iso).getTime()) / 60000) : null;
 
 export async function runDiagnostics(): Promise<DiagnosticsReport> {
-  const [twitch, relay, da, rewards] = await Promise.all([twitchStatus(), relayStatus(), daStatus(), rewardsStatus()]);
+  const [twitch, da, rewards] = await Promise.all([twitchStatus(), daStatus(), rewardsStatus()]);
   const daPeek = await peekDonationAlerts();
   const donationPoll = donationPollerState();
   const rewardPoll = rewardPollerState();
@@ -82,18 +81,6 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
             hint: `Переподключите Twitch — приложение просит оба права сразу. Без ${REQUIRED_REWARD_SCOPE} баллы канала работать не будут.`,
           },
   );
-
-  // --- Twitch: релей чата --------------------------------------------------
-  const relayOk = relay.status === "connected";
-  checks.push({
-    id: "twitch-relay",
-    label: "Чат в релее",
-    level: relayOk ? "ok" : relay.status === "connecting" || relay.status === "stopped" || relay.status === "idle" ? "warn" : "fail",
-    detail: relayOk
-      ? `#${relay.channel ?? "—"} · сообщений: ${relay.messagesSeen} · эффектов: ${relay.effectsApplied} · режим ${relay.authMode}`
-      : `Статус: ${relay.status}${relay.lastError ? ` · ${relay.lastError}` : ""}`,
-    hint: relayOk ? undefined : "На шаге 1 нажмите «Подключиться к чату» — релей читает команды из чата.",
-  });
 
   // --- DonationAlerts: подключение ----------------------------------------
   checks.push(

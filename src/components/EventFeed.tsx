@@ -6,6 +6,8 @@ import { LogoMark } from "./Logo";
 import { TwitchIcon } from "./BrandIcons";
 
 const SOURCE_META: Record<string, { label: string; badge: string; name: string }> = {
+  channel_points: { label: "БАЛЛЫ", badge: "bg-twitch/12 text-twitch-deep ring-twitch/25", name: "text-twitch-deep" },
+  // Легаси-записи до 1.15.0: команд чата больше нет, но журнал хранит историю.
   twitch_chat: { label: "TWITCH", badge: "bg-twitch/12 text-twitch-deep ring-twitch/25", name: "text-twitch-deep" },
   twitch_pubsub: { label: "TWITCH", badge: "bg-twitch/12 text-twitch-deep ring-twitch/25", name: "text-twitch-deep" },
   donation_alerts: { label: "DONATION ALERTS", badge: "bg-donate/10 text-donate-deep ring-donate/30", name: "text-donate-deep" },
@@ -26,7 +28,8 @@ function iconForEvent(e: EventDTO) {
   const def = DEFAULT_EFFECTS.find((d) => d.code === e.effectCode);
   if (def) return <EffectIcon name={def.icon} size={15} strokeWidth={2.4} />;
   if (e.effectCode === "chat") {
-    if (e.source === "twitch_chat" || e.source === "twitch_pubsub") return <TwitchIcon size={15} />;
+    if (e.source === "channel_points" || e.source === "twitch_chat" || e.source === "twitch_pubsub")
+    return <TwitchIcon size={15} />;
     return <MessageCircle size={15} strokeWidth={2.4} />;
   }
   if (e.source === "donation_alerts") return e.amount && e.amount >= 300 ? <Gift size={15} strokeWidth={2.4} /> : <HeartHandshake size={15} strokeWidth={2.4} />;

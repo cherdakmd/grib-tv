@@ -224,8 +224,6 @@ export type SettingsDTO = {
   donationGoalTitle: string;
   donationGoalStartedAt: string;
   channelRewardsEnabled: boolean;
-  twitchBotEnabled: boolean;
-  twitchRelayEnabled: boolean;
   daCurrency: string;
   mutateThreshold: number;
   superFeedThreshold: number;
@@ -258,8 +256,8 @@ export type GoalMetric = "donations_sum" | "donations_count" | "commands" | "eff
 export const GOAL_METRICS: Record<GoalMetric, { label: string; unit: string; hint: string }> = {
   donations_sum: { label: "Сумма донатов", unit: "₽", hint: "Сколько денег зрители задонатили с начала цели." },
   donations_count: { label: "Количество донатов", unit: "шт", hint: "Сколько донатов пришло с начала цели." },
-  commands: { label: "Команды чата", unit: "шт", hint: "Команды Twitch-чата (кроме переписки и !help)." },
-  effects: { label: "Эффекты и действия", unit: "шт", hint: "Любые влияния: кнопки, команды, награды, донаты." },
+  commands: { label: "Награды за баллы", unit: "шт", hint: "Награды канала, выкупленные зрителями за баллы." },
+  effects: { label: "Эффекты и действия", unit: "шт", hint: "Любые влияния: кнопки пульта, награды за баллы, донаты." },
   mutations: { label: "Мутации гриба", unit: "шт", hint: "Сколько раз гриб мутировал." },
   actors: { label: "Уникальные зрители", unit: "чел", hint: "Сколько разных зрителей повлияли на гриб." },
 };
@@ -279,7 +277,7 @@ export type GoalDTO = {
 
 export const GOAL_PRESETS: Array<{ title: string; metric: GoalMetric; target: number; rewardText: string }> = [
   { title: "Собрать 5000 ₽ на новый SCOBY", metric: "donations_sum", target: 5000, rewardText: "Стример пьёт комбучу на камеру" },
-  { title: "100 команд в чат", metric: "commands", target: 100, rewardText: "Гриб получает двойную порцию чая" },
+  { title: "30 наград за баллы", metric: "commands", target: 30, rewardText: "Гриб получает двойную порцию чая" },
   { title: "5 мутаций за эфир", metric: "mutations", target: 5, rewardText: "Новый узор на банке" },
   { title: "10 активных зрителей", metric: "actors", target: 10, rewardText: "Чат придумывает грибу имя" },
 ];
@@ -1084,92 +1082,35 @@ export function effectForAmount(
 }
 
 // ---------------------------------------------------------------------------
-// Chat command parsing (Twitch-style !commands, with Russian aliases)
+// Управление грибом: только донаты и баллы канала.
+// Команд чата больше нет — зритель влияет деньгами (DonationAlerts, биты) или
+// наградой за баллы канала, а стример — кнопками пульта.
 // ---------------------------------------------------------------------------
-export type ParsedCommand =
-  | { kind: "effect"; code: string }
-  | { kind: "rename"; name: string }
-  | { kind: "help" }
-  | { kind: "cooldowns" }
-  | { kind: "chat" };
-
-const EFFECT_ALIASES: Array<{ code: string; aliases: string[] }> = [
-  { code: "feed_tea", aliases: ["!чай", "!tea", "!чайок", "!заварка", "чай", "чайок"] },
-  { code: "add_sugar", aliases: ["!сахар", "!sugar", "!сахарок", "сахар"] },
-  { code: "pet", aliases: ["!гладить", "!pet", "!погладить", "!обнять", "гладить"] },
-  { code: "talk", aliases: ["!разговор", "!talk", "!поговорить", "!привет", "привет"] },
-  { code: "sing", aliases: ["!петь", "!sing", "!песня", "спой"] },
-  { code: "wash", aliases: ["!помыть", "!wash", "!промыть", "!чистить", "!помой"] },
-  { code: "play", aliases: ["!играть", "!play", "!поиграть", "!игрушка"] },
-  { code: "sleep", aliases: ["!спать", "!сон", "!баиньки", "!уложить"] },
-  { code: "heal", aliases: ["!лечить", "!heal", "!лекарство", "!полечить"] },
-  { code: "wake", aliases: ["!будить", "!встать", "!просыпайся", "!проснись"] },
-  { code: "soothe", aliases: ["!помириться", "!soothe", "!извинись", "!прости"] },
-  { code: "shake", aliases: ["!трясти", "!shake", "!встряска", "тряси"] },
+/** Codes that count as "care" — they refresh lastCareAt and calm toxicity. */
+export const CARE_CODES = [
+  "feed_tea",
+  "add_sugar",
+  "pet",
+  "talk",
+  "sing",
+  "wash",
+  "soothe",
+  "play",
+  "sleep",
+  "heal",
+  "donation_boost",
+  "big_feed",
+  "super_feed",
+  "feast_combo",
+  "restore",
 ];
 
-/** Which effect code a chat command maps to, if any (client-side hint helper). */
-export function codeForCommand(text: string): string | null {
-  const first = text.trim().toLowerCase().split(/\s+/)[0] ?? "";
-  if (!first) return null;
-  for (const entry of EFFECT_ALIASES) {
-    if (entry.aliases.some((a) => a === first)) return entry.code;
-  }
-  return null;
-}
+export const DONATION_SOURCES = ["donation_alerts", "twitch_pubsub"] as const;
+export const PAID_SOURCES = ["donation_alerts", "twitch_pubsub", "channel_points"] as const;
 
-/** Human-readable aliases for the dynamic !help command. */
-export const COMMAND_ALIASES: Record<string, string[]> = Object.fromEntries(
-  EFFECT_ALIASES.map((e) => [e.code, e.aliases.filter((a) => a.startsWith("!"))]),
-);
-
-/** Codes that count as "care" — they refresh lastCareAt and calm toxicity. */
-export const CARE_CODES = ["feed_tea", "add_sugar", "pet", "talk", "sing", "wash", "soothe", "play", "sleep", "heal", "donation_boost", "big_feed", "super_feed", "feast_combo", "restore"];
-
-export const COMMAND_HINTS = ["!чай", "!сахар", "!гладить", "!поговорить", "!спой", "!трясти", "!помыть", "!играть", "!спать", "!будить", "!лечить", "!помириться", "!кд", "!имя"];
-
-export const HELP_TEXT =
-  "Команды гриба: !чай, !сахар, !гладить, !поговорить, !спой, !трясти, !помыть (смыть токсичность и грязь), !играть, !спать, !будить, !лечить (болезни), !помириться, !имя <новое имя>, !кд — когда снова можно, !help — этот список. Донат через DonationAlerts усиливает эффект!";
-
-/**
- * Dynamic !help built from the effect catalog: every command that actually
- * exists, with its cooldown, plus the care/toxicity hint.
- */
-export function buildHelpText(effects: Array<{ code: string; label: string; cooldownSeconds: number; enabled: boolean }>): string {
-  const lines = effects
-    .filter((e) => e.enabled && COMMAND_ALIASES[e.code]?.length)
-    .map((e) => `${COMMAND_ALIASES[e.code][0]} — ${e.label.toLowerCase()}${e.cooldownSeconds > 0 ? ` (кд ${e.cooldownSeconds}с)` : ""}`);
-  lines.push("!имя <ник> — переименовать", "!кд — проверить кулдауны");
-  return `Команды гриба: ${lines.join(", ")}. Гриб злится, если его не мыть: !помыть и !помириться снимают токсичность.`;
-}
-
-export function parseChat(rawMessage: string | null | undefined): ParsedCommand {
-  if (!rawMessage) return { kind: "chat" };
-  const raw = rawMessage.trim();
-  const text = raw.toLowerCase().replace(/ё/g, "е");
-  if (!text) return { kind: "chat" };
-
-  // Capture the new name from the ORIGINAL text so casing is preserved.
-  const renameMatch = raw.match(/^!(?:имя|name|rename)\s+(.{1,40})$/i);
-  if (renameMatch) return { kind: "rename", name: renameMatch[1].trim() };
-  const bareRename = raw.match(/^(?:назови\s+его|переименуй|имя)\s+(.{1,40})$/i);
-  if (bareRename) return { kind: "rename", name: bareRename[1].trim() };
-
-  if (/^!(?:help|команды|помощь|commands)$/.test(text)) return { kind: "help" };
-  if (/^!(?:кд|cd|cooldowns|кулдауны)$/.test(text)) return { kind: "cooldowns" };
-
-  for (const entry of EFFECT_ALIASES) {
-    for (const alias of entry.aliases) {
-      if (text === alias || text.startsWith(`${alias} `)) return { kind: "effect", code: entry.code };
-    }
-  }
-  return { kind: "chat" };
-}
-
-export function parseRenameAnywhere(rawMessage: string | null | undefined): string | null {
-  if (!rawMessage) return null;
-  const m = rawMessage.match(/!(?:имя|name|rename)\s+([^\n!]{1,40})/i);
-  return m ? m[1].trim() : null;
+/** Источник влияния, который считается платным (донат или награда за баллы). */
+export function isPaidSource(source: string | null | undefined): boolean {
+  return source === "donation_alerts" || source === "twitch_pubsub" || source === "channel_points";
 }
 
 // ---------------------------------------------------------------------------
@@ -1430,8 +1371,6 @@ const REACTIONS: Record<string, string[]> = {
     "РЕАНИМАЦИЯ! Токсичность смыта, я снова бодрый гриб!",
     "Второе рождение SCOBY: плесень ушла, пузырьки вернулись!",
   ],
-  rename: ["Мне дали новое имя… Оно мне идёт! Теперь я — {name}."],
-  help: [HELP_TEXT],
   chat: ["Буль! (гриб довольно пузырится в ответ)"],
 };
 
@@ -1528,7 +1467,7 @@ const TOXIC_REACTIONS: Record<string, string[]> = {
     "Буль… отвали, я бродю.",
     "Опять ты? Я тут вообще-то кисну.",
     "Мои споры токсичнее твоих шуток.",
-    "Напиши !помыть. Или не пиши вообще.",
+    "Плесень меня любит больше, чем ты.",
   ],
   pet: [
     "Не трогай меня, я заплесневел, а не растаял.",
@@ -1556,11 +1495,10 @@ const TOXIC_REACTIONS: Record<string, string[]> = {
     "ТРЯСИ ЕЩЁ, МНЕ ТАК ЛЕГЧЕ.",
     "Ты меня уже достал, зритель.",
   ],
-  help: ["Сам ищи команды. Или сначала !помыть меня."],
 };
 
 // These effects always keep their own voice, even when the mushroom is sour.
-const OWN_VOICE_CODES = new Set(["wash", "soothe", "restore", "feast_combo", "toxin", "rename", "help", "cooldowns"]);
+const OWN_VOICE_CODES = new Set(["wash", "soothe", "restore", "feast_combo", "toxin"]);
 
 /** Голос зависит от стадии: младенец лепечет, старик ворчит. */
 const STAGE_FLAVOR: Record<string, string[]> = {

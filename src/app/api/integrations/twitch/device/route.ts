@@ -3,7 +3,6 @@ import { apiError, json, readBody, str } from "@/lib/server";
 import { DEVICE_FLOW_HELP, pollTwitchDeviceFlow, startTwitchDeviceFlow } from "@/lib/integrations/twitch-device";
 import { requestOrigin } from "@/lib/integrations/apps";
 import { twitchStatus } from "@/lib/integrations/twitch";
-import { relayStatus } from "@/lib/twitch-relay";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +35,6 @@ export async function POST(req: Request) {
     if (result.status === "connected") {
       return json({
         ...result,
-        relay: relayStatus(),
         twitch: await twitchStatus(requestOrigin(req)),
       });
     }

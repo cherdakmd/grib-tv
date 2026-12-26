@@ -1,13 +1,12 @@
 import { desc, eq, like } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, donations, mushrooms } from "@/db/schema";
+import { appSettings, channelRewards, donations, mushrooms } from "@/db/schema";
 import { ensureSeed } from "./seed";
 import { getSettingsRow } from "./server";
 import { twitchStatus, type TwitchStatus } from "./integrations/twitch";
 import { daStatus, type DaStatus } from "./donationalerts";
 import { normalizeOrigin } from "./integrations/apps";
 import { getDonationWebhookToken } from "./integrations/donations";
-import { relayStatus, type RelayStatus } from "./twitch-relay";
 import type { SessionUser } from "./auth";
 
 // ===========================================================================
@@ -16,7 +15,7 @@ import type { SessionUser } from "./auth";
 // «аккаунт есть», «канал подключён», «донаты доходят», «источник в OBS добавлен».
 // ===========================================================================
 
-export type SetupStepId = "account" | "mushroom" | "twitch" | "donations" | "obs";
+export type SetupStepId = "account" | "mushroom" | "points" | "donations" | "obs";
 
 export type SetupStepView = {
   id: SetupStepId;
@@ -36,7 +35,6 @@ export type SetupStatus = {
   percent: number;
   settings: {
     twitchChannel: string;
-    twitchRelayEnabled: boolean;
     setupStep: number;
     setupOverlayDone: boolean;
   };
@@ -48,7 +46,6 @@ export type SetupSnapshot = {
   donationalerts: DaStatus;
   webhook: { url: string; token: string } | null;
   mushrooms: Array<{ id: string; name: string; isActive: boolean }>;
-  relay: RelayStatus;
   session: SessionUser | null;
 };
 
@@ -59,12 +56,12 @@ export function resolveOrigin(origin?: string): string {
 export async function getSetupStatus(session: SessionUser | null, origin?: string): Promise<SetupStatus> {
   await ensureSeed();
   const [settings, twitch, da] = await Promise.all([getSettingsRow(), twitchStatus(origin), daStatus(origin)]);
-  const relay = relayStatus();
 
-  const [activeMushroom, anyMushroom, genericDonation] = await Promise.all([
+  const [activeMushroom, anyMushroom, genericDonation, rewardRow] = await Promise.all([
     db.query.mushrooms.findFirst({ where: eq(mushrooms.isActive, true) }),
     db.query.mushrooms.findFirst({ orderBy: desc(mushrooms.createdAt) }),
     db.query.donations.findFirst({ where: like(donations.externalId, "gen-%") }),
+    db.query.channelRewards.findFirst({ where: eq(channelRewards.enabled, true) }),
   ]);
 
   const steps: SetupStepView[] = [
@@ -87,13 +84,13 @@ export async function getSetupStatus(session: SessionUser | null, origin?: strin
       action: { href: activeMushroom ? `/mushrooms/${activeMushroom.id}/edit` : "/mushrooms/new", label: activeMushroom ? "Открыть редактор" : "Создать гриб" },
     },
     {
-      id: "twitch",
+      id: "points",
       index: 2,
-      title: "Twitch-чат",
-      subtitle: "Канал + токен (или приложение) — команды !чай, !гладить и другие оживают в эфире.",
-      done: Boolean(settings.twitchChannel && settings.twitchRelayEnabled && relay.status === "connected"),
+      title: "Баллы канала",
+      subtitle: "Twitch + награды за баллы: зритель выкупает «подкормить гриб» и эффект срабатывает сам.",
+      done: Boolean(twitch.connected && settings.channelRewardsEnabled && rewardRow),
       optional: false,
-      action: { href: "#step-twitch", label: "Подключить чат" },
+      action: { href: "#step-twitch", label: twitch.connected ? "Настроить награды" : "Подключить Twitch" },
     },
     {
       id: "donations",
@@ -129,7 +126,6 @@ export async function getSetupStatus(session: SessionUser | null, origin?: strin
     percent: Math.round((completedCount / steps.length) * 100),
     settings: {
       twitchChannel: settings.twitchChannel,
-      twitchRelayEnabled: settings.twitchRelayEnabled,
       setupStep: settings.setupStep,
       setupOverlayDone: settings.setupOverlayDone,
     },
@@ -155,7 +151,6 @@ export async function getSetupSnapshot(session: SessionUser | null, origin?: str
     // anonymous visitor, so the snapshot carries it only for the streamer.
     webhook: session ? { url: `${base}/api/webhooks/donations?token=${token}`, token } : null,
     mushrooms: rows.map((m) => ({ id: m.id, name: m.name, isActive: m.isActive })),
-    relay: relayStatus(),
     session,
   };
 }

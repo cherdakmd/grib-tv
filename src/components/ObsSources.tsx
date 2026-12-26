@@ -21,7 +21,7 @@ const PRESETS: Array<{ key: string; label: string; hint: string; query: string }
   {
     key: "full",
     label: "Полный виджет + чат-тикер",
-    hint: "Слева снизу — лента последних команд и донатов, справа — банка.",
+    hint: "Слева снизу — лента последних донатов и наград, справа — банка.",
     query: "jar=1&name=1&badge=1&stats=1&chat=1&alerts=1&pos=br&scale=110",
   },
   {
@@ -108,7 +108,7 @@ export default function ObsSources() {
           <li>• URL: ссылка из пресета выше. Фон прозрачный — оверлей ложится поверх игры.</li>
           <li>• «Отключать источник, когда он не виден» — выключите, чтобы алерты не терялись.</li>
           <li>• Параметры: <code className="font-mono">jar</code>, <code className="font-mono">stats</code>, <code className="font-mono">chat</code>, <code className="font-mono">alerts</code>, <code className="font-mono">pos=bl|bc|br</code>, <code className="font-mono">scale=40…260</code>.</li>
-          <li>• Чат-тикер автоматически встаёт в противоположный угол от банки, чтобы не перекрывать её.</li>
+          <li>• Лента событий автоматически встаёт в противоположный угол от банки, чтобы не перекрывать её.</li>
         </ul>
       </div>
     </div>

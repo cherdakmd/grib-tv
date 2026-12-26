@@ -82,7 +82,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     },
     {
       icon: <MessageSquareText size={16} />,
-      label: "Команды чата",
+      label: "Награды за баллы",
       value: formatNumber(stats.totals.commands),
       hint: `всего влияний: ${formatNumber(stats.totals.events)}`,
     },
@@ -220,7 +220,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             </p>
             <div className="ml-auto flex items-center gap-3 text-[0.66rem] font-extrabold text-tea-800/60">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-tea-500" /> команды
+                <span className="h-2 w-2 rounded-full bg-tea-500" /> награды
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-donate" /> донаты
@@ -235,7 +235,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <div
                     className="w-1/2 rounded-t-md bg-gradient-to-t from-tea-700 to-tea-300 transition-all"
                     style={{ height: `${Math.max(2, (d.commands / maxCommands) * 100)}%` }}
-                    title={`${d.label}: ${d.commands} команд`}
+                    title={`${d.label}: ${d.commands} наград`}
                   />
                   <div
                     className="w-1/2 rounded-t-md bg-gradient-to-t from-donate-deep to-donate/70 transition-all"
@@ -344,7 +344,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           <ul className="mt-3 flex flex-col gap-1.5">
             {stats.topNannies.length === 0 && (
               <li className="rounded-xl border border-dashed border-tea-700/20 px-3 py-3 text-center text-[0.72rem] font-bold text-tea-800/50">
-                Пока никто не ухаживал — позовите зрителей командой !чай.
+                Пока никто не ухаживал — отправьте донат или выкупите награду за баллы.
               </li>
             )}
             {stats.topNannies.map((n, i) => (

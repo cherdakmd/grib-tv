@@ -89,7 +89,7 @@ export default async function EffectsPage() {
           <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">Правила воздействия</p>
           <h1 className="mt-2 font-display text-3xl font-black leading-tight text-tea-950 sm:text-5xl">Каталог эффектов</h1>
           <p className="mt-3 max-w-xl text-[0.92rem] font-semibold leading-relaxed text-tea-900/60">
-            Команды Twitch-чата, кнопки пульта и пороги DonationAlerts. Каждый эффект — это дельты характеристик, иконка,
+            Кнопки пульта, награды за баллы канала и пороги DonationAlerts. Каждый эффект — это дельты характеристик, иконка,
             кулдаун и особое действие. Полный CRUD.
           </p>
         </div>

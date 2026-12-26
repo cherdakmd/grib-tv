@@ -1,6 +1,9 @@
 import { Candy, CupSoda, Dna, Eye, Heart, Sparkles } from "lucide-react";
 import { cn, formatNumber, MOOD_META, stageMeta, TEA_TYPES, TOXIC_AT, type EventDTO, type MushroomDTO } from "@/lib/game";
+import { actionClass, type TankReaction } from "@/lib/reactions";
+import { useTankReaction } from "@/lib/use-tank-reaction";
 import MushroomTank from "./MushroomTank";
+import TankReactions from "./TankReactions";
 import StatMeter from "./StatMeter";
 import { DonationAlertsMark, TwitchIcon } from "./BrandIcons";
 
@@ -12,13 +15,22 @@ export default function TankStage({
   viewers,
   floaters,
   banner,
+  events,
+  reaction,
 }: {
   mushroom: MushroomDTO;
   channel: string;
   viewers: number;
   floaters: Floater[];
   banner: EventDTO | null;
+  /** Журнал: по нему рождается анимационная реакция банки. */
+  events?: EventDTO[];
+  /** Готовая реакция (оверлей передаёт свою), иначе берём из журнала. */
+  reaction?: { id: string; reaction: TankReaction } | null;
 }) {
+  // Вспышка на каждое новое событие: пузыри, сердечки, монеты, мутации.
+  const autoReaction = useTankReaction(reaction ? undefined : events);
+  const active = reaction ?? autoReaction;
   const stage = stageMeta(mushroom.stage);
   const mood = MOOD_META[mushroom.mood] ?? MOOD_META.calm;
   // Donation banners come in three flavours so a 5000 ₽ alert does not look
@@ -100,6 +112,22 @@ export default function TankStage({
 
         {/* tank + overlays */}
         <div className="relative mx-auto w-full max-w-[330px] px-2">
+          {/* дышащее свечение под банкой — живёт всегда, цвет зависит от настроения */}
+          <span
+            aria-hidden
+            className="tank-aura pointer-events-none absolute inset-x-6 bottom-2 top-8 rounded-[50%] blur-2xl"
+            style={{ background: active?.reaction.color ? `${active.reaction.color}22` : "rgba(169,224,107,0.10)" }}
+          />
+          {/* фоновые споры: сцена не бывает полностью статичной даже без событий */}
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span
+              key={`spore-${i}`}
+              aria-hidden
+              className="ambient-spore"
+              style={{ left: `${18 + i * 16}%`, animationDelay: `${i * 2.4}s`, animationDuration: `${13 + i * 1.7}s` }}
+            />
+          ))}
+          <div className={cn("relative", active ? actionClass(active.reaction.action) : undefined)} key={active?.id ?? "idle"}>
           <MushroomTank
             name={mushroom.name}
             teaType={mushroom.teaType}
@@ -117,6 +145,9 @@ export default function TankStage({
             ailments={mushroom.ailments.map((a) => a.id)}
             className="h-auto w-full drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
           />
+            {/* частицы поверх банки */}
+            <TankReactions reaction={active?.reaction ?? null} runId={active?.id} />
+          </div>
 
           {/* floating delta feedback */}
           <div className="pointer-events-none absolute inset-0 overflow-visible">

@@ -6,8 +6,6 @@ import { Check, Loader2, Save } from "lucide-react";
 
 export type SettingsFormInitial = {
   twitchChannel: string;
-  twitchBotEnabled: boolean;
-  twitchRelayEnabled: boolean;
   daCurrency: string;
   mutateThreshold: number;
   superFeedThreshold: number;
@@ -20,8 +18,6 @@ export type SettingsFormInitial = {
 export default function SettingsForm({ initial }: { initial: SettingsFormInitial }) {
   const router = useRouter();
   const [twitchChannel, setTwitchChannel] = useState(initial.twitchChannel);
-  const [twitchBotEnabled, setTwitchBotEnabled] = useState(initial.twitchBotEnabled);
-  const [twitchRelayEnabled, setTwitchRelayEnabled] = useState(initial.twitchRelayEnabled);
   const [daCurrency, setDaCurrency] = useState(initial.daCurrency);
   const [mutateThreshold, setMutateThreshold] = useState(initial.mutateThreshold);
   const [superFeedThreshold, setSuperFeedThreshold] = useState(initial.superFeedThreshold);
@@ -44,8 +40,6 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           twitchChannel,
-          twitchBotEnabled,
-          twitchRelayEnabled,
           daCurrency,
           mutateThreshold: Number(mutateThreshold),
           superFeedThreshold: Number(superFeedThreshold),
@@ -105,7 +99,7 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
         </div>
         <div>
           <label className="field-label" htmlFor="set-ratelimit">
-            Антиспам: команд в минуту с одного зрителя
+            Антиспам: действий в минуту с одного зрителя
           </label>
           <input
             id="set-ratelimit"
@@ -116,7 +110,7 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
             value={chatRateLimit}
             onChange={(e) => setChatRateLimit(Number(e.target.value))}
           />
-          <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">0 — без лимита. Действует вместе с кулдаунами команд.</p>
+          <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">0 — без лимита. Действует вместе с кулдаунами кнопок пульта.</p>
         </div>
         <div>
           <label className="field-label" htmlFor="set-goal-amount">
@@ -153,17 +147,9 @@ export default function SettingsForm({ initial }: { initial: SettingsFormInitial
         </div>
       </div>
 
-      <div className="flex flex-col gap-2.5">
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-twitch/20 bg-twitch/[0.06] px-4 py-3">
-          <input type="checkbox" checked={twitchBotEnabled} onChange={(e) => setTwitchBotEnabled(e.target.checked)} className="h-5 w-5 accent-[#9146ff]" />
-          <span className="text-[0.85rem] font-extrabold text-twitch-deep">Слушать Twitch-чат (симулятор команд включён)</span>
-        </label>
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-tea-700/15 bg-cream-50/80 px-4 py-3">
-          <input type="checkbox" checked={twitchRelayEnabled} onChange={(e) => setTwitchRelayEnabled(e.target.checked)} className="h-5 w-5 accent-tea-600" />
-          <span className="text-[0.85rem] font-bold text-tea-800">
-            Подключиться к настоящему чату Twitch (IRC-релей, работает без API-ключей)
-          </span>
-        </label>
+      <div className="rounded-2xl border border-tea-700/15 bg-cream-50/80 px-4 py-3 text-[0.8rem] font-bold leading-relaxed text-tea-800">
+        Грибом управляют только <b>донаты</b> и <b>баллы канала</b>. Команды чата отключены — включать и выключать
+        нечего, читать чат приложение не будет.
       </div>
 
       <button

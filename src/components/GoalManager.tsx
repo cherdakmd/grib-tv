@@ -180,7 +180,7 @@ export default function GoalManager({ initial, authed }: { initial: GoalDTO[]; a
               id="goal-title"
               className="field-input"
               maxLength={120}
-              placeholder="Например: 100 команд до полуночи"
+              placeholder="Например: 30 наград до полуночи"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />

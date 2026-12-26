@@ -36,7 +36,6 @@ import { twitchStatus } from "@/lib/integrations/twitch";
 import { getDonationWebhookToken } from "@/lib/integrations/donations";
 import { normalizeOrigin } from "@/lib/integrations/apps";
 import { getSetupStatus } from "@/lib/setup";
-import { relayStatus } from "@/lib/twitch-relay";
 import { telegramStatus } from "@/lib/telegram";
 
 export const metadata: Metadata = { title: "Интеграции" };
@@ -55,12 +54,13 @@ const DA_EXAMPLE = `{
 }`;
 
 const TWITCH_EXAMPLE = `POST /api/integrations/twitch/event
-EventSub: channel.chat.message
+EventSub: channel.channel_points_custom_reward_redemption.add
 {
-  "subscription": { "type": "channel.chat.message" },
+  "subscription": { "type": "channel.channel_points_custom_reward_redemption.add" },
   "event": {
-    "chatter_user_name": "scoby_fan",
-    "message": { "text": "!чай" }
+    "user_name": "scoby_fan",
+    "reward": { "title": "Гриб.TV: подкормить гриб" },
+    "status": "UNFULFILLED"
   }
 }`;
 
@@ -102,7 +102,6 @@ export default async function IntegrationsPage({
     getSetupStatus(session, base),
     getDonationWebhookToken(),
   ]);
-  const relay = relayStatus();
   const telegram = await telegramStatus();
 
   const webhook = session ? { url: `${base}/api/webhooks/donations?token=${webhookToken}`, token: webhookToken } : null;
@@ -124,7 +123,7 @@ export default async function IntegrationsPage({
     "da:error": { tone: "err", text: "Не удалось обменять код на токен. Проверьте Client ID/Secret и Redirect URI." },
     "tw:connected": {
       tone: "ok",
-      text: "Twitch подключён! Релей теперь работает от вашего аккаунта, токен обновляется сам.",
+      text: "Twitch подключён! Токен обновляется сам — можно создавать награды за баллы.",
     },
     "tw:denied": { tone: "err", text: "Вы отклонили доступ Twitch — подключение не завершено." },
     "tw:bad_state": { tone: "err", text: "Проверка state Twitch не пройдена. Попробуйте подключиться ещё раз." },
@@ -202,18 +201,18 @@ export default async function IntegrationsPage({
             <p className="font-display text-[0.7rem] font-black uppercase tracking-[0.28em] text-tea-500">
               Шаг 1 · Twitch
             </p>
-            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Чат, который кормит гриб</h2>
+            <h2 className="font-display text-2xl font-black text-tea-950 sm:text-3xl">Twitch и баллы канала</h2>
           </div>
           <span
             className={`ml-auto rounded-full px-3 py-1 text-[0.62rem] font-black uppercase tracking-wider ${
               twitch.connected ? "bg-leaf/15 text-[#3f6b28]" : "bg-amber-400/20 text-[#9a6a08]"
             }`}
           >
-            {twitch.connected ? `токен · @${twitch.login ?? "аккаунт"}` : "можно без токена"}
+            {twitch.connected ? `токен · @${twitch.login ?? "аккаунт"}` : "нужен токен канала"}
           </span>
         </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <TwitchCard status={twitch} relay={relay} app={twitch.app} authed={Boolean(session)} />
+          <TwitchCard status={twitch} app={twitch.app} authed={Boolean(session)} />
           <ProviderAppCard app={twitch.app} authed={Boolean(session)} />
         </div>
         <div className="mt-4" id="rewards">
@@ -277,8 +276,8 @@ export default async function IntegrationsPage({
             </div>
             <p className="mt-2 text-[0.78rem] font-semibold leading-relaxed text-white/80">
               Для продакшн-развёртываний: подпишитесь на{" "}
-              <span className="font-mono text-[0.86em]">channel.chat.message</span> и укажите этот колбэк. Отвечает на
-              challenge и превращает команды в эффекты.
+              <span className="font-mono text-[0.86em]">channel.channel_points_custom_reward_redemption.add</span> и укажите
+              этот колбэк. Отвечает на challenge; награды за баллы применяются и опросом, так что колбэк не обязателен.
             </p>
             <div className="mt-3 flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2.5 ring-1 ring-white/15">
               <Link2 size={14} className="shrink-0 text-[#c9b2ff]" />
@@ -424,8 +423,8 @@ export default async function IntegrationsPage({
               {TWITCH_EXAMPLE}
             </pre>
             <p className="mt-3 text-[0.78rem] font-semibold leading-relaxed text-tea-900/60">
-              Endpoint отвечает на <span className="font-mono">webhook_callback_verification</span> challenge и
-              превращает сообщения чата в команды движка.
+              Endpoint отвечает на <span className="font-mono">webhook_callback_verification</span> challenge. Команды
+              чата отключены: гриб реагирует только на донаты и награды за баллы канала.
             </p>
           </div>
           <div className="grib-card p-6 sm:p-7">

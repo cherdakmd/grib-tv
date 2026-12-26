@@ -98,7 +98,8 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
   for (const event of events) {
     const key = dayKey(new Date(event.createdAt));
     const bucket = buckets.get(key);
-    const isCommand = event.source === "twitch_chat" && !PASSIVE.has(event.effectCode);
+    // «commands» в DTO — это награды за баллы канала: чат-команд в проекте нет.
+    const isCommand = event.source === "channel_points" && !PASSIVE.has(event.effectCode);
     if (isCommand) commands += 1;
     if (bucket && isCommand) bucket.commands += 1;
     if (event.effectCode === "mythic_mutate" || event.effectCode === "mutate") mutations += 1;

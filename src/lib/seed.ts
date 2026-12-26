@@ -195,7 +195,7 @@ async function runSeed(): Promise<void> {
     if (babula) {
       type SeedEvent = {
         minsAgo: number;
-        source: "twitch_chat" | "donation_alerts" | "web";
+        source: "channel_points" | "donation_alerts" | "web";
         actor: string;
         code: string;
         label: string;
@@ -206,18 +206,18 @@ async function runSeed(): Promise<void> {
       };
 
       const seedEvents: SeedEvent[] = [
-        { minsAgo: 60 * 26, source: "twitch_chat", actor: "kefir_lovers", code: "pet", label: "Погладить гриб", deltas: { happiness: 9, health: 1 }, reaction: "Ммм… моя студенистая макушка обожает поглаживания." },
-        { minsAgo: 60 * 25, source: "twitch_chat", actor: "BrewMaster42", code: "feed_tea", label: "Подлить чая", message: "!чай", deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5 }, reaction: "Буль-буль… свежий чаёк!" },
+        { minsAgo: 60 * 26, source: "channel_points", actor: "kefir_lovers", code: "pet", label: "Награда: погладить гриб", message: "Награда за баллы канала: погладить гриб", deltas: { happiness: 9, health: 1 }, reaction: "Ммм… моя студенистая макушка обожает поглаживания." },
+        { minsAgo: 60 * 25, source: "channel_points", actor: "BrewMaster42", code: "feed_tea", label: "Награда: подлить чая", message: "Награда за баллы канала: подлить чая", deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5 }, reaction: "Буль-буль… свежий чаёк!" },
         { minsAgo: 60 * 22, source: "donation_alerts", actor: "Николай", code: "big_feed", label: "Большая подача", amount: 150, message: "На развитие грибной империи!", deltas: { sugarGrams: 22, health: 6, happiness: 9, fermentation: 9, growth: 2 }, reaction: "Ого, щедрая подача! Целая грибная пирушка!" },
-        { minsAgo: 60 * 20, source: "twitch_chat", actor: "scoby_fan", code: "talk", label: "Поговорить с грибом", message: "привет, Бабуля!", deltas: { happiness: 6, growth: 1 }, reaction: "Привет-привет! Я тут брожу помаленьку." },
-        { minsAgo: 60 * 9, source: "twitch_chat", actor: "ferment_goddess", code: "sing", label: "Спеть грибу", message: "!спой", deltas: { happiness: 12, growth: 1, health: 1 }, reaction: "Буль-буль-буль! Это мой оперный этюд пузырьков." },
-        { minsAgo: 60 * 8, source: "twitch_chat", actor: "chat_tyrannosaurus", code: "shake", label: "Потрясти банку", message: "!трясти", deltas: { happiness: 3, fermentation: 8, health: -2 }, reaction: "ЭЙ! Мои споры не готовы к таким горкам!" },
+        { minsAgo: 60 * 20, source: "channel_points", actor: "scoby_fan", code: "talk", label: "Награда: поговорить с грибом", message: "Награда за баллы канала: поговорить с грибом", deltas: { happiness: 6, growth: 1 }, reaction: "Привет-привет! Я тут брожу помаленьку." },
+        { minsAgo: 60 * 9, source: "channel_points", actor: "ferment_goddess", code: "sing", label: "Награда: спеть грибу", message: "Награда за баллы канала: спеть грибу", deltas: { happiness: 12, growth: 1, health: 1 }, reaction: "Буль-буль-буль! Это мой оперный этюд пузырьков." },
+        { minsAgo: 60 * 8, source: "channel_points", actor: "kefir_tyrannosaurus", code: "shake", label: "Награда: потрясти банку", message: "Награда за баллы канала: потрясти банку", deltas: { happiness: 3, fermentation: 8, health: -2 }, reaction: "ЭЙ! Мои споры не готовы к таким горкам!" },
         { minsAgo: 60 * 5, source: "donation_alerts", actor: "Аноним", code: "donation_boost", label: "Донат-поддержка", amount: 50, message: "Бабуля, держи сахарок", deltas: { happiness: 7, fermentation: 5, health: 2, sugarGrams: 8 }, reaction: "Донат?! Для меня?! Я пускаю счастливые пузыри!" },
-        { minsAgo: 42, source: "twitch_chat", actor: "tea_witch", code: "add_sugar", label: "Добавить сахар", message: "!сахар", deltas: { sugarGrams: 14, fermentation: 5, happiness: 2, health: -1 }, reaction: "Са-а-ахар! Мои дрожжи устраивают праздник." },
-        { minsAgo: 31, source: "twitch_chat", actor: "bubbles_everywhere", code: "pet", label: "Погладить гриб", deltas: { happiness: 9, health: 1 }, reaction: "Так приятно… еще разок?" },
+        { minsAgo: 42, source: "channel_points", actor: "tea_witch", code: "add_sugar", label: "Награда: добавить сахар", message: "Награда за баллы канала: добавить сахар", deltas: { sugarGrams: 14, fermentation: 5, happiness: 2, health: -1 }, reaction: "Са-а-ахар! Мои дрожжи устраивают праздник." },
+        { minsAgo: 31, source: "channel_points", actor: "bubbles_everywhere", code: "pet", label: "Награда: погладить гриб", message: "Награда за баллы канала: погладить гриб", deltas: { happiness: 9, health: 1 }, reaction: "Так приятно… еще разок?" },
         { minsAgo: 24, source: "donation_alerts", actor: "KombuchaKing", code: "super_feed", label: "Царская подача", amount: 500, message: "Сделай Бабуле царскую подачу 👑", deltas: { sugarGrams: 45, health: 11, happiness: 14, fermentation: 16, growth: 5 }, reaction: "ЦАРСКИЙ ПИР! Мои колонии салютуют пузырьками!" },
-        { minsAgo: 15, source: "twitch_chat", actor: "night_viewer_77", code: "feed_tea", label: "Подлить чая", message: "!чай", deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5 }, reaction: "Аромат заварки… мои грибные нейроны ликуют." },
-        { minsAgo: 6, source: "twitch_chat", actor: "mod_alisa", code: "pet", label: "Погладить гриб", message: "Бабуля сегодня прекрасна", deltas: { happiness: 9, health: 1 }, reaction: "Я аж забурчал от удовольствия. Буль!" },
+        { minsAgo: 15, source: "channel_points", actor: "night_viewer_77", code: "feed_tea", label: "Награда: подлить чая", message: "Награда за баллы канала: подлить чая", deltas: { health: 3, happiness: 4, fermentation: -8, sugarGrams: 5 }, reaction: "Аромат заварки… мои грибные нейроны ликуют." },
+        { minsAgo: 6, source: "channel_points", actor: "mod_alisa", code: "pet", label: "Награда: погладить гриб", message: "Награда за баллы канала: Бабуля сегодня прекрасна", deltas: { happiness: 9, health: 1 }, reaction: "Я аж забурчал от удовольствия. Буль!" },
         { minsAgo: 2, source: "donation_alerts", actor: "МистерПузырь", code: "mythic_mutate", label: "Мифическая мутация", amount: 1500, message: "МУТИРУЙ! Хочу легенду чата", deltas: { health: 16, happiness: 22, fermentation: 22, growth: 14, sugarGrams: 60 }, reaction: "МУ-ТА-ЦИ-Я!!! Моя форма меняется, я ощущаю ВЕЧНОСТЬ!" },
       ];
 

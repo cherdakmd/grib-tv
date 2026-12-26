@@ -27,8 +27,8 @@ const AUDIENCE = [
     icon: <TwitchIcon size={26} />,
     chip: "text-twitch bg-twitch/12 ring-twitch/25",
     title: "Зрителям Twitch",
-    text: "Пиши команды в чат или жми кнопки в пульте: гриб отвечает репликами, меняет настроение и растёт. Кулдауны не дают заспамить банку.",
-    points: ["!чай · !сахар · !гладить", "!помыть · !помириться · !кд", "Мгновенная реакция и пузырьки"],
+    text: "Копите баллы канала и выкупайте награды: «подкормить гриб», «промыть SCOBY», «подкислить» — гриб отвечает репликами и растёт. Команд чата больше нет.",
+    points: ["Награды за баллы канала", "Зритель решает, что сделать с грибом", "Мгновенная реакция и пузырьки"],
     cta: { href: "#sim", label: "Поиграть в пульте" },
   },
   {
@@ -36,7 +36,7 @@ const AUDIENCE = [
     icon: <DonationAlertsMark size={28} />,
     chip: "text-donate-deep bg-donate/10 ring-donate/25",
     title: "Донатерам DonationAlerts",
-    text: "Сумма доната выбирает эффект: от тёплой поддержки до мифической мутации с сменой окраски. Команда !имя в сообщении переименует гриб.",
+    text: "Сумма доната выбирает эффект: от тёплой поддержки до мифической мутации с сменой окраски. Чем крупнее сумма — тем богаче звук и ярче анимация.",
     points: ["от 1 ₽ — донат-поддержка", "100 / 300 / 500 ₽ — подачи и пир-комбо", "от 700 ₽ — реанимация, от 1000 ₽ — мутация"],
     cta: { href: "#sim", label: "Отправить донат" },
   },
@@ -86,18 +86,18 @@ export default async function HomePage() {
             Интерактив для Twitch-эфира
           </span>
           <h1 className="mt-6 font-display text-[2.05rem] font-black leading-[1.1] tracking-tight text-tea-950 sm:text-6xl">
-            Вырасти <span className="text-gradient-tea">чайный гриб</span> вместе с чатом
+            Вырасти <span className="text-gradient-tea">чайный гриб</span> вместе со зрителями
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-[0.95rem] font-semibold leading-relaxed text-tea-900/65 sm:text-lg">
-            Живой симулятор SCOBY для зрителей Twitch и донатеров DonationAlerts. Чат кормит гриб командами{" "}
+            Живой симулятор SCOBY для зрителей Twitch и донатеров DonationAlerts. Зритель тратит{" "}
             <span className="whitespace-nowrap rounded-md bg-twitch/10 px-1.5 py-0.5 font-mono text-[0.92em] font-extrabold text-twitch-deep">
-              !чай
+              баллы канала
             </span>{" "}
-            и{" "}
-            <span className="whitespace-nowrap rounded-md bg-twitch/10 px-1.5 py-0.5 font-mono text-[0.92em] font-extrabold text-twitch-deep">
-              !гладить
-            </span>
-            , а донаты запускают мутации. Собери гриб в студии SCOBY и настрой эффекты — или включи готовый мастер настройки.
+            на награду или отправляет{" "}
+            <span className="whitespace-nowrap rounded-md bg-donate/10 px-1.5 py-0.5 font-mono text-[0.92em] font-extrabold text-donate-deep">
+              донат
+            </span>{" "}
+            — гриб реагирует, звучит и растёт. Собери гриб в студии SCOBY и настрой эффекты — или включи готовый мастер настройки.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
@@ -236,7 +236,7 @@ export default async function HomePage() {
                       e.source === "donation" ? "bg-donate/10 text-donate-deep ring-donate/25" : "bg-twitch/10 text-twitch-deep ring-twitch/20"
                     }`}
                   >
-                    {e.source === "donation" ? (e.minAmount > 1 ? `от ${formatAmount(e.minAmount)}` : "донат") : "чат"}
+                    {e.source === "donation" ? (e.minAmount > 1 ? `от ${formatAmount(e.minAmount)}` : "донат") : "пульт"}
                   </span>
                 </div>
                 <h3 className="mt-3 text-[0.86rem] font-extrabold leading-tight text-tea-950">{e.label}</h3>
@@ -253,11 +253,12 @@ export default async function HomePage() {
           <article className="relative h-full overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#5b21b6] via-twitch-deep to-[#2a1065] p-7 text-white shadow-[0_40px_90px_-40px_rgba(109,40,217,0.8)] sm:p-9">
             <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
             <TwitchIcon size={40} className="relative text-white" />
-            <h2 className="relative mt-5 font-display text-2xl font-black leading-tight sm:text-3xl">Подключи Twitch-чат</h2>
+            <h2 className="relative mt-5 font-display text-2xl font-black leading-tight sm:text-3xl">Баллы канала</h2>
             <p className="relative mt-3 max-w-md text-[0.9rem] font-semibold leading-relaxed text-white/75">
-              Встроенный чат-симулятор работает сразу, а для настоящего эфира принимай EventSub-уведомления о сообщениях на
-              вебхук <span className="font-mono text-[0.82em] text-[#d9c8ff]">/api/integrations/twitch/event</span>. Команды
-              проходят тот же движок эффектов и сохраняются в журнал.
+              Подключите Twitch — и гриб станет наградой за баллы: зритель выкупает «подкормить гриб» или «подкислить», а
+              EventSub-колбэк{" "}
+              <span className="font-mono text-[0.82em] text-[#d9c8ff]">/api/integrations/twitch/event</span> и опрос наград
+              применяют эффект за секунды. Команд чата нет — только деньги и баллы.
             </p>
             <div className="relative mt-6 flex flex-wrap gap-3">
               <Link
@@ -267,7 +268,7 @@ export default async function HomePage() {
                 <MessageSquareText size={17} /> Настройки Twitch
               </Link>
               <span className="inline-flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-3 text-[0.8rem] font-extrabold ring-1 ring-white/20">
-                <Users size={16} /> Симулятор чата внутри
+                <Users size={16} /> Награды за баллы
               </span>
             </div>
           </article>
@@ -320,7 +321,7 @@ export default async function HomePage() {
               <h3 className="mt-5 font-display text-xl font-black text-tea-950">Прозрачный виджет для OBS</h3>
               <p className="mt-2.5 text-[0.88rem] font-semibold leading-relaxed text-tea-900/65">
                 Источник «Браузер» в OBS открывает страницу <span className="font-mono text-[0.86em]">/overlay</span> — фон
-                прозрачный, панели включаются параметрами ссылки. Банка, характеристики, чат-тикер и крупные алерты донатов.
+                прозрачный, панели включаются параметрами ссылки. Банка, характеристики, лента событий и крупные алерты донатов.
               </p>
               <div className="mt-4 rounded-2xl bg-tea-950 p-4 font-mono text-[0.7rem] leading-relaxed text-[#ffe9c2]">
                 {"http://localhost:3789/overlay?jar=1&stats=1&chat=1&alerts=1&pos=br&scale=100"}

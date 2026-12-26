@@ -7,7 +7,7 @@
 ```
                     Зритель Twitch                Донатер DA            Стример
                          │                            │                    │
-              IRC-релей (ws) / EventSub      OAuth + поллинг / вебхук      │
+           Баллы канала (Helix + EventSub)   OAuth + поллинг / вебхук      │
                          │                            │                    │
                          └──────────────┬─────────────┘                    │
                                         ▼                                  ▼
@@ -35,8 +35,8 @@
 
 | Слой                    | Где                                                                                                                                    | Ответственность                                                                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Движок (изоморфный)     | `src/lib/game.ts`                                                                                                                      | типы DTO, каталог эффектов, настроение и токсичность, парсер команд чата, тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование   |
-| Twitch по коду          | `src/lib/integrations/twitch-device.ts`                                                                                                | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея                                                     |
+| Движок (изоморфный)     | `src/lib/game.ts`                                                                                                                      | типы DTO, каталог эффектов, настроение и токсичность, правила «только донаты и баллы», тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование |
+| Twitch по коду          | `src/lib/integrations/twitch-device.ts`                                                                                                | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена с правом наград                                                        |
 | Награды за баллы        | `src/lib/twitch-rewards.ts`                                                                                                            | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations`                              |
 | Питомец (тамагочи)      | `src/lib/game.ts`                                                                                                                      | стадии и возраст, сытость/чистота/бодрость, сон, испарение, вылупление                                                                                           |
 | Память питомца          | `src/lib/memory.ts` (`pet_memory`)                                                                                                     | kindness/harm по зрителям, тон реплик                                                                                                                            |
@@ -46,20 +46,21 @@
 | Расписание роста        | `applyTick(m, dt, { live })`, `isLiveNow`, `OFFLINE_GROWTH_FACTOR = 0.35`, `LIVE_WINDOW_MINUTES = 10`                                  | полная скорость, если в банке была жизнь за 10 минут (последняя запись `influence_events`); в тишине — 35 %                                                      |
 | Журнал роста            | `growth_log` в `mushrooms` (JSON `[{t, g}]`), `withGrowthPoint` / `parseGrowthLog` / `growthDelta`, `src/components/GrowthChart.tsx`   | точка раз в 15 минут, до 240 точек, график на `/stats`; `StatsDTO.now` из `getStats` — чтобы рендер был чистым                                                   |
 | Недельная сводка        | `growthDaily`, `growthWeekSummary` в `src/lib/game.ts`, `src/components/GrowthWeek.tsx`                                                | прирост по локальным дням из журнала, конец суток — 23:59:59.999; неполные дни (первый в журнале и сегодняшний) помечаются полосками                             |
-| Звук | `src/lib/sound.ts` (25 сигналов, тембры, `cueForEvent`, `donationCue`/`DONATION_TIERS`), `src/lib/sound-engine.ts` (Web Audio), `src/lib/use-sound.ts` (хуки), `SoundStudio` на `/sound` | синтез без медиафайлов; настройки в `app_settings.sound`, локальная копия в localStorage; оверлей слушает `?sound=1&vol=&pack=` |
+| Звук | `src/lib/sound.ts` (25 сигналов, тембры, `cueForEvent`, `donationCue`/`DONATION_TIERS`, `SoundBindings`/`resolveCue`/`cueToPlay`), `src/lib/sound-engine.ts` (Web Audio), `src/lib/use-sound.ts` (хуки), `SoundStudio` на `/sound` | синтез без медиафайлов; **своя раскладка**: событию → любой сигнал или «без звука»; настройки в `app_settings.sound`, локальная копия в localStorage; оверлей слушает `?sound=1&vol=&pack=` |
+| Анимации реакций | `src/lib/reactions.ts` (`TANK_REACTIONS`, `tankReactionFor`, `actionClass`), `src/components/TankReactions.tsx`, `src/lib/use-tank-reaction.ts` | 25 реакций по кодам эффектов, 5 движений банки; частицы — детерминированная раскладка (без `Math.random` в рендере), классы и keyframes — `globals.css` |
 | Проверка звука | `npm run sound:check` (`scripts/sound-check.ts`) | Web Audio подменяется заглушкой: 150 связок «тембр × сигнал», тишина при громкости 0, резюм спящего контекста, покрытие всех 19 эффектов `DEFAULT_EFFECTS` и четырёх ступеней донатов; гоняется в CI |
 | Отрисовка банки         | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
-| Анимации сцены          | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`)                                   | только transform/opacity, отключаются при `prefers-reduced-motion`                                                                                               |
+| Анимации сцены          | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`, `tank-aura`, `ambient-spore`, `react-*`, `tank-jolt/shake/tilt/pulse/glow`) | только transform/opacity, отключаются при `prefers-reduced-motion`                                                                                               |
 | Болезни и лечение       | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`)                                                                 | состояния выводятся из показателей, переходы пишутся в журнал                                                                                                    |
 | Уведомления             | `src/lib/telegram.ts` (`notifyTelegram`, `sendTelegramMessage`), `/api/integrations/telegram`, `TelegramCard`                          | токен `@BotFather` + chat id в `integration_tokens` (provider `telegram`), наружу — маска; события: стадия, вылупление, болезнь; сбой отправки не ломает тик     |
-| Забота с пульта         | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx`                                                                      | кнопки ухода без кулдаунов чата                                                                                                                                  |
+| Забота с пульта         | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx`                                                                      | кнопки ухода без кулдаунов и антиспама                                                                                                                           |
 | Жизненный цикл в движке | `src/lib/server.ts`                                                                                                                    | `hatchIfReady`, системные события «стадия выросла», ускорение споры заботой                                                                                      |
 | Цели эфира              | `src/lib/goals.ts`                                                                                                                     | метрики и прогресс из журнала, авто-закрытие с системным событием                                                                                                |
-| Статистика эфира        | `src/lib/stats.ts`                                                                                                                     | агрегаты за период: донаты, команды, зрители, мутации, настроение                                                                                                |
+| Статистика эфира        | `src/lib/stats.ts`                                                                                                                     | агрегаты за период: донаты, награды за баллы (поле `commands` для совместимости), зрители, мутации, настроение                                                    |
 | Резервные копии         | `src/lib/backup.ts`                                                                                                                    | экспорт без секретов и полное восстановление с подтверждением                                                                                                    |
 | Статистика донатов      | `src/lib/donations-stats.ts`                                                                                                           | цель эфира и топ донатеров из таблицы `donations` (без кэша, по текущей валюте)                                                                                  |
 | Пайплайн влияния        | `src/lib/server.ts`                                                                                                                    | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()`                                       |
-| Интеграции              | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `twitch-relay.ts`, `donationalerts.ts`          | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, IRC-релей, поллинг и вебхуки донатов                                                  |
+| Интеграции              | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `donationalerts.ts`, `twitch-rewards.ts`        | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, награды за баллы (Helix + EventSub), поллинг и вебхуки донатов                        |
 | Мастер настройки        | `src/lib/setup.ts`, `/setup`, `SetupWizard.tsx`                                                                                        | пошаговый установщик: состояние шагов выводится из реальных данных, прогресс — в `app_settings`                                                                  |
 | Доступ к данным         | `src/db/schema.ts`, `src/db/index.ts`, `src/db/bootstrap.ts`                                                                           | Drizzle-схема, пул `pg`, идемпотентный DDL для свежих/старых БД                                                                                                  |
 | Аутентификация          | `src/lib/auth.ts`                                                                                                                      | bcrypt-хеши, JWT (`jose`) в httpOnly-cookie, `getSession()`                                                                                                      |
@@ -74,8 +75,8 @@
 `applyInfluence(input)` в `src/lib/server.ts` — сердце приложения. Вход:
 
 ```ts
-{ source: "web" | "twitch_chat" | "donation_alerts" | "twitch_pubsub" | "system",
-  actorName?, message?, effectCode?, amount?, currency?, externalId?, mushroomId?, userId? }
+{ source: "web" | "donation_alerts" | "twitch_pubsub" | "channel_points" | "system",
+  actorName?, message?, effectCode?, amount?, currency?, externalId?, mushroomId?, userId?, ownerControl? }
 ```
 
 Шаги:
@@ -84,8 +85,9 @@
    повторная доставка вебхука возвращает `{ duplicate: true }`, ничего не меняя.
 2. **Выбор гриба.** Явный `mushroomId` или активный гриб (`is_active = true`).
 3. **Тик времени.** `tickAndPersist()` догоняет брожение за прошедшие секунды.
-4. **Определение эффекта.** Явный `effectCode` → сумма доната (`effectForAmount`) → парсер команды
-   чата (`parseChat`) → `chat`/`help`/`rename`.
+4. **Определение эффекта.** Явный `effectCode` → сумма доната (`effectForAmount`). Если нет ни того,
+   ни другого (например пришло сообщение чата) — `400 commands_disabled`: гриб слушает только донаты
+   и награды за баллы канала.
 5. **Кулдаун.** Для бесплатных действий — серверная проверка по `(гриб, автор, эффект, время)`.
 6. **Применение.** Дельты к характеристикам, мутация окраски/стадии, переименование.
 7. **Запись.** Строка в `influence_events` (с дельтами и репликой) и, для донатов, в `donations`.
@@ -179,12 +181,12 @@ PUT /api/integrations/apps ──► provider_apps (БД) ◄── env fallback
 откуда взять ключи: сначала строка в `provider_apps`, затем переменные окружения. Секреты никогда
 не уходят в браузер: DTO содержит `clientId`, маску секрета и `hasSecret`.
 
-**Twitch.** `connectTwitchRelay(channel)` берёт токен через `getTwitchAccessToken()`: если access
-token истекает в ближайшие 5 минут, он обновляется по `refresh_token` (Twitch ротирует refresh-токен
-на каждом обновлении). С токеном релей входит как `PASS oauth:…` / `NICK <login>` и читает IRCv3
-tags — в журнал попадает `display-name`. Без токена — анонимный `justinfan…`. Если Twitch отклоняет
-токен (`Login authentication failed`), релей откатывается к анонимному режиму и пишет причину в
-`lastError`. В движок по-прежнему попадают **только команды** (`parseChat`), обычный чат не засоряет журнал.
+**Twitch.** IRC-релея больше нет (1.15.0): чат не читается и не пишется, команд нет. Токен нужен
+только ради наград за баллы — `getTwitchAccessToken()` обновляет access token по `refresh_token`,
+когда до истечения остаётся меньше 5 минут. Выкупы приходят двумя путями: опрос
+`/channel_points/custom_rewards/redemptions?status=UNFULFILLED` (`pollRewardRedemptions`) и EventSub-колбэк
+`/api/integrations/twitch/event`; оба используют один и тот же `externalId` `twitch-redemption:<id>`,
+поэтому повторная доставка не двигает гриб дважды.
 
 **Донаты.**
 
@@ -234,14 +236,15 @@ Turbopack выносит `serverExternalPackages` (`pg`, `ws`, `bcryptjs`) в с
   `/api/health`, страницы `/`, `/download`, `/mushrooms`, `/effects`, `/history`, `/integrations`,
   `/setup`, `/login`, `/overlay`, бандл `/api/mushrooms/active`, OAuth-приложения и статус Twitch,
   вход демо-аккаунтом, шаги мастера с токеном вебхука, сохранение внешности гриба, универсальный
-  вебхук (401 без токена → 200 с токеном), команду чата и прозрачность оверлея. Работает без
+  вебхук (401 без токена → 200 с токеном), эффект из пульта, отказ чат-командам (`400 commands_disabled`),
+  донат без `effectCode`, награду за баллы и прозрачность оверлея. Работает без
   браузера — только `fetch`, поэтому годится для CI.
 - Автотестов бизнес-логики пока нет: движок (`src/lib/game.ts`) чистый и изоморфный —
   это первое место, куда стоит добавить unit-тесты (`node --test` или vitest).
 
 ## Куда развивать дальше
 
-- Баллы канала Twitch (PubSub/Helix) как бесплатный ресурс зрителя.
+- Больше реакций и живых сцен: сейчас на каждый эффект одна вспышка — можно добавить вариации.
 - DonationAlerts WebSocket (Centrifugo) вместо поллинга (refresh-токен уже реализован).
 - Хранение агрегатов (топ донатеров, история стадий) отдельными таблицами.
 - Шифрование `provider_apps.client_secret` ключом из `AUTH_SECRET` (сейчас — доверенная БД).

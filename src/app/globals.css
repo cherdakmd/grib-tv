@@ -909,6 +909,355 @@ select.field-input {
   transform-origin: center;
 }
 
+
+/* ===========================================================================
+   Реакции банки (1.15.0): на каждое событие — вспышка частиц и движение банки.
+   Данные приходят из src/lib/reactions.ts, классы — отсюда. Только transform и
+   opacity: в OBS сцена не перерисовывается и не роняет FPS.
+   =========================================================================== */
+.tank-aura {
+  animation: aura-breathe 7.5s ease-in-out infinite;
+  transform-origin: center;
+}
+@keyframes aura-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+/* фоновые споры вокруг банки: медленно поднимаются и гаснут */
+.ambient-spore {
+  position: absolute;
+  bottom: 30%;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 246, 214, 0.75);
+  box-shadow: 0 0 6px rgba(255, 246, 214, 0.6);
+  opacity: 0;
+  animation-name: spore-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  pointer-events: none;
+}
+@keyframes spore-drift {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 0.55;
+  }
+  75% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(14px, -190px) scale(1);
+  }
+}
+
+/* --- движение самой банки ------------------------------------------------- */
+.tank-jolt {
+  animation: tank-jolt 620ms cubic-bezier(0.28, 0.9, 0.32, 1);
+  transform-origin: 50% 88%;
+}
+@keyframes tank-jolt {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  22% {
+    transform: translateY(-9px) scale(1.025, 0.975);
+  }
+  48% {
+    transform: translateY(2px) scale(0.99, 1.012);
+  }
+  72% {
+    transform: translateY(-2px) scale(1.006);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.tank-shake {
+  animation: tank-shake 700ms ease-in-out;
+  transform-origin: 50% 90%;
+}
+@keyframes tank-shake {
+  0%,
+  100% {
+    transform: rotate(0deg) translateX(0);
+  }
+  12% {
+    transform: rotate(-1.6deg) translateX(-4px);
+  }
+  28% {
+    transform: rotate(1.5deg) translateX(4px);
+  }
+  44% {
+    transform: rotate(-1.1deg) translateX(-3px);
+  }
+  62% {
+    transform: rotate(0.9deg) translateX(2px);
+  }
+  80% {
+    transform: rotate(-0.4deg) translateX(-1px);
+  }
+}
+
+.tank-tilt {
+  animation: tank-tilt 900ms ease-out;
+  transform-origin: 50% 92%;
+}
+@keyframes tank-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-4.2deg);
+  }
+  60% {
+    transform: rotate(-1.2deg);
+  }
+}
+
+.tank-pulse {
+  animation: tank-pulse 800ms ease-in-out;
+  transform-origin: 50% 88%;
+}
+@keyframes tank-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.045, 1.02);
+  }
+  70% {
+    transform: scale(0.99, 0.995);
+  }
+}
+
+.tank-glow {
+  animation: tank-glow 1100ms ease-in-out;
+}
+@keyframes tank-glow {
+  0%,
+  100% {
+    filter: none;
+  }
+  35% {
+    filter: brightness(1.14) saturate(1.18) drop-shadow(0 0 18px rgba(233, 200, 255, 0.55));
+  }
+  70% {
+    filter: brightness(1.05) saturate(1.08);
+  }
+}
+
+/* --- вспышка и частицы --------------------------------------------------- */
+.react-flash {
+  animation-name: react-flash;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+  pointer-events: none;
+}
+@keyframes react-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.react-particle {
+  position: absolute;
+  bottom: 26%;
+  color: var(--tint, #ffd166);
+  font-family: var(--font-display, inherit);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0;
+  animation-timing-function: cubic-bezier(0.22, 0.7, 0.3, 1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* пузыри — круглые, всплывают и лопаются */
+.react-bubble {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.18) 62%, transparent 70%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  animation-name: react-rise;
+  font-size: 0;
+}
+/* сердечки, ноты, монеты, искры — глифы */
+.react-heart,
+.react-note,
+.react-coin,
+.react-spark,
+.react-zzz,
+.react-flake {
+  animation-name: react-rise;
+}
+.react-coin {
+  font-size: 16px;
+  color: #ffd166;
+}
+.react-heart {
+  color: #ff9ec4;
+}
+.react-note {
+  color: #d9b8ff;
+}
+.react-spark {
+  color: #fff3c4;
+}
+.react-zzz {
+  color: #c9d6ff;
+  font-style: italic;
+}
+.react-flake {
+  color: #b6d97a;
+}
+
+@keyframes react-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0px), -170px) scale(1.1) rotate(18deg);
+  }
+}
+
+/* пар: мягкие полупрозрачные струйки вверх */
+.react-steam {
+  width: 16px;
+  height: 30px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  filter: blur(2px);
+  animation-name: react-steam-rise;
+  font-size: 0;
+}
+@keyframes react-steam-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scaleY(0.6);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0px), -150px) scaleY(1.5);
+  }
+}
+
+/* сахар: крупинки падают сверху вниз и растворяются */
+.react-sugar {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: #fff8e1;
+  box-shadow: 0 0 6px rgba(255, 241, 180, 0.8);
+  bottom: auto;
+  top: 6%;
+  font-size: 0;
+  animation-name: react-sugar-fall;
+}
+@keyframes react-sugar-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0px), 180px) scale(0.9);
+  }
+}
+
+/* капли воды при мытье: стекают по стеклу */
+.react-drop {
+  width: 8px;
+  height: 12px;
+  border-radius: 60% 60% 60% 60% / 70% 70% 40% 40%;
+  background: linear-gradient(to bottom, rgba(190, 240, 255, 0.9), rgba(120, 200, 255, 0.35));
+  bottom: auto;
+  top: 12%;
+  font-size: 0;
+  animation-name: react-drop-slide;
+}
+@keyframes react-drop-slide {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.7);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0px), 150px) scale(1.05);
+  }
+}
+
+/* эмодзи-акценты всплывают чуть выше и медленнее */
+.react-emoji {
+  animation-name: react-emoji-float;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+  opacity: 0;
+  bottom: 34%;
+}
+@keyframes react-emoji-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-72px) scale(1);
+  }
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

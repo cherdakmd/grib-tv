@@ -21,10 +21,8 @@ import { normalizeSoundSettings } from "./sound";
 import {
   AILMENT_META,
   CARE_CODES,
-  COMMAND_ALIASES,
   ailmentsOf,
   DEFAULT_EFFECTS,
-  buildHelpText,
   applyDeltas,
   applyTick,
   clamp,
@@ -32,9 +30,7 @@ import {
   moodOf,
   mutateAppearance,
   neglectHours,
-  parseChat,
   parseGrowthLog,
-  parseRenameAnywhere,
   petVitalsOf,
   reactionFor,
   isSpore,
@@ -185,8 +181,6 @@ export function toSettingsDTO(s: AppSettingsRow): SettingsDTO {
     donationGoalTitle: s.donationGoalTitle ?? "",
     donationGoalStartedAt: (s.donationGoalStartedAt ?? s.updatedAt ?? new Date()).toISOString(),
     channelRewardsEnabled: Boolean(s.channelRewardsEnabled),
-    twitchBotEnabled: s.twitchBotEnabled,
-    twitchRelayEnabled: s.twitchRelayEnabled,
     daCurrency: s.daCurrency,
     mutateThreshold: s.mutateThreshold,
     superFeedThreshold: s.superFeedThreshold,
@@ -208,8 +202,6 @@ export async function getSettingsRow(): Promise<AppSettingsRow> {
   return {
     id: 1,
     twitchChannel: "grib_lab_tv",
-    twitchBotEnabled: true,
-    twitchRelayEnabled: false,
     daWebhookSecret: "",
     daCurrency: "RUB",
     mutateThreshold: 1000,
@@ -385,7 +377,7 @@ export async function listEventRows(mushroomId?: string | null, limit = 30): Pro
 // ===========================================================================
 // The influence pipeline — one service for every way viewers touch the mushroom
 // ===========================================================================
-export type InfluenceSource = "web" | "twitch_chat" | "donation_alerts" | "twitch_pubsub" | "channel_points" | "system";
+export type InfluenceSource = "web" | "donation_alerts" | "twitch_pubsub" | "channel_points" | "system";
 
 export type InfluenceInput = {
   mushroomId?: string | null;
@@ -447,7 +439,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       ? "Анонимный донатер"
       : input.source === "channel_points"
         ? "Зритель с баллами"
-        : input.source === "twitch_chat" || input.source === "twitch_pubsub"
+        : input.source === "twitch_pubsub"
           ? "Зритель Twitch"
           : "Гость лаборатории");
   const message = (input.message ?? "").trim().slice(0, 500);
@@ -455,8 +447,9 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   const currency = (input.currency ?? settings.daCurrency ?? "RUB").slice(0, 8);
 
   // --- Resolve which effect this interaction triggers ----------------------
+  // Чата-команд больше нет: гриб реагирует на донаты (по сумме) и на награды,
+  // выкупленные за баллы канала. Стример управляет грибом из пульта.
   let code: string;
-  let pendingRename: string | null = null;
 
   if (input.effectCode) {
     code = input.effectCode;
@@ -467,41 +460,23 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       { toxic: moodOf(mushroom) === "toxic" },
     );
   } else {
-    const parsed = parseChat(message);
-    if (parsed.kind === "effect") code = parsed.code;
-    else if (parsed.kind === "rename") {
-      code = "rename";
-      pendingRename = parsed.name;
-    } else if (parsed.kind === "help") code = "help";
-    else if (parsed.kind === "cooldowns") code = "cooldowns";
-    else code = "chat";
-  }
-
-  // Donation messages may also contain !имя NewName.
-  if (input.source === "donation_alerts") {
-    const renamed = parseRenameAnywhere(message);
-    if (renamed) pendingRename = renamed;
+    return {
+      status: 400,
+      body: {
+        error: "commands_disabled",
+        message:
+          "Команды чата отключены: гриб реагирует только на донаты и награды за баллы канала. Донат с суммой или награда из /integrations.",
+      },
+    };
   }
 
   const effectRow: EffectRow | null =
     (await db.query.effects.findFirst({ where: eq(effects.code, code) })) ?? null;
   const effectDef = DEFAULT_EFFECTS.find((d) => d.code === code);
-  const passive = code === "chat" || code === "help" || code === "rename" || code === "cooldowns";
-  const deltas: Record<string, number> = passive
-    ? {}
-    : { ...((effectRow?.deltas ?? effectDef?.deltas ?? {}) as Record<string, number>) };
-  const label =
-    code === "chat"
-      ? input.source === "twitch_chat" || input.source === "twitch_pubsub"
-        ? "Сообщение Twitch-чата"
-        : "Сообщение в лаборатории"
-      : code === "help"
-        ? "Список команд"
-        : code === "cooldowns"
-          ? "Проверка кулдаунов"
-          : code === "rename"
-            ? "Переименование гриба"
-            : (effectRow?.label ?? effectDef?.label ?? code);
+  const deltas: Record<string, number> = {
+    ...((effectRow?.deltas ?? effectDef?.deltas ?? {}) as Record<string, number>),
+  };
+  const label = effectRow?.label ?? effectDef?.label ?? code;
   const special = effectRow?.special ?? effectDef?.special ?? null;
   const cooldown = effectRow?.cooldownSeconds ?? effectDef?.cooldownSeconds ?? 0;
   const globalCooldown = effectRow?.globalCooldownSeconds ?? 0;
@@ -512,7 +487,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
     input.source === "twitch_pubsub";
 
   // --- Command cooldowns: per viewer + shared across the channel -----------
-  if (!isPaid && !passive && !input.ownerControl) {
+  if (!isPaid && !input.ownerControl) {
     const now = Date.now();
     const rows = await db
       .select({ createdAt: influenceEvents.createdAt, actorName: influenceEvents.actorName })
@@ -587,7 +562,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
 
   // --- Streak bonus: the third action in a minute hits harder --------------
   let streakNote = "";
-  if (!passive) {
+  {
     const recentMine = await db
       .select({ id: influenceEvents.id })
       .from(influenceEvents)
@@ -603,43 +578,6 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       deltas.growth = (deltas.growth ?? 0) + 1;
       streakNote = ` Серия x${recentMine.length + 1} — гриб в восторге от внимания!`;
     }
-  }
-
-  // `!кд` — tell the viewer exactly what is on cooldown right now.
-  if (code === "cooldowns") {
-    const now = Date.now();
-    const rows = await db
-      .select({ effectCode: influenceEvents.effectCode, actorName: influenceEvents.actorName, createdAt: influenceEvents.createdAt })
-      .from(influenceEvents)
-      .where(
-        and(
-          eq(influenceEvents.mushroomId, mushroom.id),
-          eq(influenceEvents.actorName, actorName),
-          gt(influenceEvents.createdAt, new Date(now - 120_000)),
-        ),
-      );
-    const active = (await db.query.effects.findMany({ where: eq(effects.enabled, true) }))
-      .filter((e) => e.cooldownSeconds > 0)
-      .map((e) => {
-        const last = rows
-          .filter((r) => r.effectCode === e.code)
-          .map((r) => new Date(r.createdAt).getTime())
-          .sort((a, b) => b - a)[0];
-        if (!last) return null;
-        const left = Math.ceil((last + e.cooldownSeconds * 1000 - now) / 1000);
-        return left > 0 ? `${COMMAND_ALIASES[e.code]?.[0] ?? `!${e.code}`}: ${left} с` : null;
-      })
-      .filter(Boolean);
-
-    const line =
-      active.length > 0
-        ? `Кулдауны сейчас: ${active.join(", ")}. Напоминаю: ${buildHelpText(await db.query.effects.findMany({ where: eq(effects.enabled, true) }))}`
-        : "Все команды готовы — гриб заждался внимания!";
-
-    return {
-      status: 200,
-      body: { reaction: line, command: "cooldowns" },
-    };
   }
 
   // --- Apply state changes -------------------------------------------------
@@ -680,10 +618,6 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
     if (picks.length) comboNote = ` Комбо-бонус: ${picks.map((p) => p.label.toLowerCase()).join(", ")}.`;
   }
 
-  if (pendingRename) {
-    mushroom.name = pendingRename.slice(0, 60);
-  }
-
   // Care actions reset the neglect clock and calm the culture down.
   const cares = CARE_CODES.includes(code) || isPaid;
   if (cares) mushroom.lastCareAt = new Date();
@@ -692,21 +626,14 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   const memory =
     input.source === "system" || input.ownerControl ? null : await memoryOf(mushroom.id, actorName);
 
-  const helpCatalog = code === "help" ? await db.query.effects.findMany({ where: eq(effects.enabled, true) }) : null;
-  let reaction =
-    code === "help" && helpCatalog
-      ? buildHelpText(helpCatalog)
-      : reactionFor(code, {
-          name: mushroom.name,
-          mood: moodOf(mushroom),
-          stage: mushroom.stage,
-          actor: actorName,
-          memory,
-        });
+  let reaction = reactionFor(code, {
+    name: mushroom.name,
+    mood: moodOf(mushroom),
+    stage: mushroom.stage,
+    actor: actorName,
+    memory,
+  });
   reaction += comboNote + streakNote;
-  if (pendingRename && code !== "rename") {
-    reaction += ` Кстати, новое имя — «${mushroom.name}».`;
-  }
 
   await db
     .update(mushrooms)

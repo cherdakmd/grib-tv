@@ -3,8 +3,8 @@
  * smoke.mjs — дымовой тест собранного сервера (без браузера).
  *
  * Поднимает standalone-сервер (desktop/runtime или .next/standalone) на свободном
- * порту и проверяет health, страницы, API, применение команды чата, прозрачность
- * оверлея и защиту /api/download.
+ * порту и проверяет health, страницы, API, влияние донатов и наград за баллы,
+ * прозрачность оверлея и защиту /api/download.
  *
  * Запуск: npm run smoke   (сначала нужен npm run build; DATABASE_URL — из .env или окружения)
  */
@@ -214,17 +214,61 @@ try {
     bundle?.mushroom?.name ? `гриб «${bundle.mushroom.name}», эффектов ${bundle.effects.length}` : "нет данных",
   );
 
-  // 4. влияние через чат (команда !help — без побочных эффектов на характеристики)
+  // 4. влияние из пульта (кнопка эффекта) — единственный путь кроме денег
   const actionRes = await fetch(`${base}/api/actions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_test", message: "!help" }),
+    body: JSON.stringify({ source: "web", actorName: "smoke_test", effectCode: "pet" }),
   });
   const action = await actionRes.json().catch(() => ({}));
   check(
-    "POST /api/actions → команда чата",
-    actionRes.status === 200 && action?.event?.effectCode === "help" && Boolean(action?.event?.reaction),
+    "POST /api/actions → эффект из пульта",
+    actionRes.status === 200 && action?.event?.effectCode === "pet" && Boolean(action?.event?.reaction),
     action?.event?.effectCode ?? `HTTP ${actionRes.status}`,
+  );
+
+  // 4b0. команд чата больше нет: запрос без эффекта и без суммы отклоняется
+  const chatRes = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "web", actorName: "smoke_chat", message: "!чай" }),
+  });
+  const chatBody = await chatRes.json().catch(() => ({}));
+  check(
+    "команды чата отключены → 400 commands_disabled",
+    chatRes.status === 400 && chatBody?.error === "commands_disabled",
+    `HTTP ${chatRes.status} ${chatBody?.error ?? ""}`,
+  );
+
+  // 4b1. донат приходит без effectCode — эффект выбирается по сумме
+  const donateRes = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "donation_alerts", actorName: "smoke_donor", amount: 1500, currency: "RUB" }),
+  });
+  const donate = await donateRes.json().catch(() => ({}));
+  check(
+    "донат 1500 ₽ → мифическая мутация по сумме",
+    donateRes.status === 200 && donate?.event?.effectCode === "mythic_mutate" && donate?.event?.source === "donation_alerts",
+    donate?.event?.effectCode ?? `HTTP ${donateRes.status}`,
+  );
+
+  // 4b2. награда за баллы канала с явным effectCode
+  const pointsRes = await fetch(`${base}/api/actions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source: "channel_points",
+      actorName: "smoke_points",
+      effectCode: "feed_tea",
+      externalId: `smoke-points-${Date.now()}`,
+    }),
+  });
+  const points = await pointsRes.json().catch(() => ({}));
+  check(
+    "награда за баллы → эффект применён",
+    pointsRes.status === 200 && points?.event?.source === "channel_points" && points?.event?.effectCode === "feed_tea",
+    points?.event?.effectCode ?? `HTTP ${pointsRes.status}`,
   );
 
   // 4a. токсичность, настроение и статистика донатов в бандле
@@ -237,15 +281,15 @@ try {
     `toxicity=${bundle?.mushroom?.toxicity}, mood=${bundle?.mushroom?.mood}`,
   );
 
-  // 4a2. забота снимает токсичность (!помыть) и отдаёт динамический !help
+  // 4a2. забота из пульта снимает токсичность и упирается в кулдаун
   const washRes = await fetch(`${base}/api/actions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!помыть" }),
+    body: JSON.stringify({ source: "web", actorName: "smoke_wash", effectCode: "wash" }),
   });
   const wash = await washRes.json().catch(() => ({}));
   check(
-    "POST !помыть → deltas.toxicity < 0",
+    "эффект «промыть» → deltas.toxicity < 0",
     washRes.status === 200 && Number(wash?.event?.deltas?.toxicity) < 0,
     wash?.event?.effectCode ?? `HTTP ${washRes.status}`,
   );
@@ -253,29 +297,13 @@ try {
   const washAgain = await fetch(`${base}/api/actions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!помыть" }),
+    body: JSON.stringify({ source: "web", actorName: "smoke_wash", effectCode: "wash" }),
   });
   const washAgainBody = await washAgain.json().catch(() => ({}));
   check(
-    "повторный !помыть → 429 с retryAfter",
+    "повторный эффект → 429 с retryAfter",
     washAgain.status === 429 && washAgainBody?.error === "cooldown" && Number(washAgainBody?.retryAfter) > 0,
     `HTTP ${washAgain.status} retryAfter=${washAgainBody?.retryAfter}`,
-  );
-
-  const cdRes = await fetch(`${base}/api/actions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: "twitch_chat", actorName: "smoke_wash", message: "!кд" }),
-  });
-  const cd = await cdRes.json().catch(() => ({}));
-  check(
-    "POST !кд → список кулдаунов",
-    cdRes.status === 200 &&
-      cd?.command === "cooldowns" &&
-      String(cd?.reaction ?? "")
-        .toLowerCase()
-        .includes("кулдаун"),
-    `HTTP ${cdRes.status}`,
   );
 
   // 4b. OAuth-приложения и статус Twitch (credentials можно задать прямо в UI)
@@ -289,9 +317,17 @@ try {
   const twitchRes = await fetch(`${base}/api/integrations/twitch`);
   const twitch = await twitchRes.json().catch(() => ({}));
   check(
-    "GET /api/integrations/twitch → статус и релей",
-    twitchRes.status === 200 && Boolean(twitch?.twitch) && Boolean(twitch?.relay),
+    "GET /api/integrations/twitch → статус канала",
+    twitchRes.status === 200 && Boolean(twitch?.twitch) && twitch?.relay === undefined,
     `configured=${twitch?.twitch?.configured}`,
+  );
+
+  // чат-команды убраны: EventSub-колбэк больше не применяет сообщения
+  const eventInfo = await fetch(`${base}/api/integrations/twitch/event`).then((r) => r.json()).catch(() => ({}));
+  check(
+    "EventSub-колбэк объявляет команды отключёнными",
+    eventInfo?.commands === "disabled" && Array.isArray(eventInfo?.handles),
+    String(eventInfo?.commands),
   );
 
   // 4c. мастер настройки: логин → snapshot с токеном вебхука
@@ -636,6 +672,82 @@ try {
       soundLayerSrc.includes("useSoundCues") &&
       siteLayoutSrc.includes("SoundLayer"),
     "пульт + OBS + шапка + SoundLayer",
+  );
+
+  // --- свои звуки: привязки сигналов к событиям ---
+  const soundStudioSrc = readFileSync(join(root, "src", "components", "SoundStudio.tsx"), "utf8");
+  check(
+    "звук: можно выбрать сигнал для каждого события",
+    soundSrc.includes("export function resolveCue") &&
+      soundSrc.includes("export function cueToPlay") &&
+      soundSrc.includes("export function bindingOptions") &&
+      soundSrc.includes("bindings: SoundBindings") &&
+      /bindings\?/.test(soundSrc) &&
+      soundStudioSrc.includes("setBinding") &&
+      soundStudioSrc.includes("Свои звуки") &&
+      soundSrc.includes('label: "Без звука"'),
+    "resolveCue + cueToPlay + студия со списком",
+  );
+  check(
+    "своя раскладка доходит до пульта и OBS",
+    readFileSync(join(root, "src", "lib", "use-sound.ts"), "utf8").includes("cueToPlay(") &&
+      overlayClientSrc.includes("bindings: soundDefaults.bindings"),
+    "useSoundCues → cueToPlay, оверлей берёт привязки из настроек",
+  );
+
+  // --- анимации банки: реакции на события ---
+  const reactionsSrc = readFileSync(join(root, "src", "lib", "reactions.ts"), "utf8");
+  const tankReactionsSrc = readFileSync(join(root, "src", "components", "TankReactions.tsx"), "utf8");
+  const tankStageSrc = readFileSync(join(root, "src", "components", "TankStage.tsx"), "utf8");
+  const reactionCodes = [...reactionsSrc.matchAll(/R\("(\w+)"/g)].map((m) => m[1]);
+  const effectCodes = [...gameSrc.matchAll(/^\s{4}code: "([a-z_]+)",$/gm)].map((m) => m[1]);
+  const missingReactions = effectCodes.filter((code) => !reactionCodes.includes(code));
+  check(
+    "анимации: у каждого эффекта своя реакция банки",
+    reactionCodes.length >= 24 && missingReactions.length === 0,
+    `реакций ${reactionCodes.length}, без реакции: ${missingReactions.join(", ") || "нет"}`,
+  );
+  check(
+    "анимации: частицы, вспышка и движения банки подключены к сцене",
+    tankStageSrc.includes("TankReactions") &&
+      tankStageSrc.includes("useTankReaction") &&
+      tankStageSrc.includes("tank-aura") &&
+      tankStageSrc.includes("ambient-spore") &&
+      overlayClientSrc.includes("TankReactions") &&
+      tankReactionsSrc.includes("react-particle") &&
+      /"jolt"|"shake"|"tilt"|"pulse"|"glow"/.test(reactionsSrc),
+    "TankReactions + useTankReaction + aura/споры",
+  );
+  check(
+    "анимации: новые keyframes в CSS",
+    [
+      ".tank-jolt",
+      ".tank-shake",
+      ".tank-tilt",
+      ".tank-pulse",
+      ".tank-glow",
+      "@keyframes react-rise",
+      ".react-bubble",
+      "@keyframes react-sugar-fall",
+      "@keyframes aura-breathe",
+      ".ambient-spore",
+    ].every((token) => css.includes(token)),
+    "10 новых keyframes/классов",
+  );
+
+  // --- команд чата больше нет ---
+  const settingsFormSrc = readFileSync(join(root, "src", "components", "SettingsForm.tsx"), "utf8");
+  check(
+    "чат-команды убраны: только донаты и баллы канала",
+    !gameSrc.includes("parseChat") &&
+      !gameSrc.includes("EFFECT_ALIASES") &&
+      !existsSync(join(root, "src", "lib", "twitch-relay.ts")) &&
+      !existsSync(join(root, "src", "app", "api", "integrations", "twitch", "relay")) &&
+      !settingsFormSrc.includes("twitchBotEnabled") &&
+      serverSrc.includes('error: "commands_disabled"') &&
+      simulatorSrc.includes('id: "points"') &&
+      !simulatorSrc.includes("COMMAND_HINTS"),
+    "parseChat и IRC-релей удалены, в пульте вкладка «Баллы канала»",
   );
 
   // --- уведомления в Telegram ---

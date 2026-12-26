@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 
 const SOURCE_TABS = [
   { key: "", label: "Все события" },
-  { key: "twitch_chat", label: "Twitch-чат" },
+  { key: "channel_points", label: "Баллы канала" },
+  { key: "twitch_pubsub", label: "Биты Twitch" },
   { key: "donation_alerts", label: "DonationAlerts" },
   { key: "web", label: "Пульт / веб" },
 ];
@@ -99,7 +100,7 @@ export default async function HistoryPage({
                   active ? "bg-tea-950 text-cream-50 shadow" : "border border-tea-700/15 bg-white/70 text-tea-800/70 hover:border-tea-400/50 hover:text-tea-950",
                 )}
               >
-                {t.key === "twitch_chat" && <TwitchIcon size={14} />}
+                {(t.key === "channel_points" || t.key === "twitch_pubsub") && <TwitchIcon size={14} />}
                 {t.key === "donation_alerts" && <DonationAlertsMark size={15} />}
                 {t.label}
               </Link>
@@ -137,7 +138,7 @@ export default async function HistoryPage({
 
         {events.map((e) => {
           const isDonation = e.source === "donation_alerts" && typeof e.amount === "number";
-          const isTwitch = e.source === "twitch_chat" || e.source === "twitch_pubsub";
+          const isTwitch = e.source === "channel_points" || e.source === "twitch_pubsub";
           return (
             <article
               key={e.id}

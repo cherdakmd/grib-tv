@@ -216,8 +216,6 @@ export const overlayPresets = pgTable("overlay_presets", {
 export const appSettings = pgTable("app_settings", {
   id: integer("id").primaryKey().default(1),
   twitchChannel: text("twitch_channel").notNull().default("grib_lab_tv"),
-  twitchBotEnabled: boolean("twitch_bot_enabled").notNull().default(true),
-  twitchRelayEnabled: boolean("twitch_relay_enabled").notNull().default(false),
   daWebhookSecret: text("da_webhook_secret").notNull().default(""),
   daCurrency: text("da_currency").notNull().default("RUB"),
   mutateThreshold: integer("mutate_threshold").notNull().default(1000),

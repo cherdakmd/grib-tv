@@ -43,7 +43,7 @@ export default function SiteFooter() {
         <div>
           <Logo light />
           <p className="mt-4 max-w-xs text-[0.86rem] font-semibold leading-relaxed text-cream-200/70">
-            Живой симулятор чайного гриба (SCOBY) для стримеров: зрители Twitch влияют командами чата, а донатеры
+            Живой симулятор чайного гриба (SCOBY) для стримеров: зрители Twitch тратят баллы канала на награды, а донатеры
             DonationAlerts запускают щедрые эффекты и мутации.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">

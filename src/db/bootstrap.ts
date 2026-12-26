@@ -11,8 +11,6 @@ import { db } from "./index";
 const DDL = `CREATE TABLE IF NOT EXISTS "app_settings" (
 	"id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
 	"twitch_channel" text DEFAULT 'grib_lab_tv' NOT NULL,
-	"twitch_bot_enabled" boolean DEFAULT true NOT NULL,
-	"twitch_relay_enabled" boolean DEFAULT false NOT NULL,
 	"da_webhook_secret" text DEFAULT '' NOT NULL,
 	"da_currency" text DEFAULT 'RUB' NOT NULL,
 	"mutate_threshold" integer DEFAULT 1000 NOT NULL,
@@ -214,7 +212,6 @@ CREATE TABLE IF NOT EXISTS "overlay_presets" (
 );`;
 
 const COLUMN_MIGRATIONS: string[] = [
-  `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "twitch_relay_enabled" boolean DEFAULT false NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_step" integer DEFAULT 0 NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_completed_at" timestamp with time zone;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "setup_overlay_done" boolean DEFAULT false NOT NULL;`,

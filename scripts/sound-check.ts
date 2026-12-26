@@ -102,7 +102,9 @@ const pendingTimers: Array<() => void> = [];
 };
 
 async function main(): Promise<void> {
-  const { SOUND_CUES, SOUND_PACKS, cueForEvent } = await import("../src/lib/sound");
+  const { SOUND_CUES, SOUND_PACKS, cueForEvent, cueToPlay, resolveCue, bindingOptions, normalizeSoundSettings } = await import(
+    "../src/lib/sound"
+  );
   const { playCue } = await import("../src/lib/sound-engine");
 
   const packs: Array<"auto" | keyof typeof SOUND_PACKS> = ["auto", ...(Object.keys(SOUND_PACKS) as Array<keyof typeof SOUND_PACKS>)];
@@ -177,6 +179,44 @@ async function main(): Promise<void> {
     }
   }
   if (failures === 0) console.log("донаты озвучены по ступеням: 50 / 150 / 600 / 1500 ₽");
+
+  // Своя раскладка: любое событие можно переозвучить или заглушить, и привязка
+  // не должна «протекать» мимо групп.
+  const base = normalizeSoundSettings({});
+  const replaced = normalizeSoundSettings({ bindings: { tea: "coin", pet: "off", nothing: "coin" } });
+  if (resolveCue(replaced, "tea") !== "coin") {
+    failures += 1;
+    console.log("✗ привязка tea → coin не применилась");
+  }
+  if (cueToPlay(replaced, "tea") !== "coin") {
+    failures += 1;
+    console.log("✗ cueToPlay не отдал выбранный для чая сигнал");
+  }
+  if (resolveCue(replaced, "pet") !== null) {
+    failures += 1;
+    console.log("✗ «без звука» для pet не сработало");
+  }
+  if (cueToPlay(replaced, "pet") !== null) {
+    failures += 1;
+    console.log("✗ cueToPlay вернул сигнал для заглушённого события");
+  }
+  if (resolveCue(base, "tea") !== "tea") {
+    failures += 1;
+    console.log("✗ без привязок событие должно играть родной сигнал");
+  }
+  if (cueToPlay({ ...base, groups: { ...base.groups, care: false } }, "tea") !== null) {
+    failures += 1;
+    console.log("✗ выключенная группа «уход» не заглушила чай");
+  }
+  if (Object.prototype.hasOwnProperty.call(replaced.bindings, "nothing")) {
+    failures += 1;
+    console.log("✗ нормализация пропустила несуществующее событие в привязки");
+  }
+  if (bindingOptions().length !== SOUND_CUES.length + 2) {
+    failures += 1;
+    console.log("✗ список выбора должен содержать родной звук, тишину и все сигналы");
+  }
+  if (failures === 0) console.log(`своя раскладка работает: ${SOUND_CUES.length} слотов, «без звука» и группы учтены`);
 
   if (failures > 0) {
     console.log(`\n✗ Проверка звука провалена: ${failures} проблем.`);
