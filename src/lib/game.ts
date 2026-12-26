@@ -448,9 +448,11 @@ export type MushroomLook = {
   fizz: number;
 };
 
-export const ART_STYLES: Record<string, { label: string; hint: string }> = {
-  real: { label: "Реалистичный", hint: "Стекло, свет, блики и живые пузырьки — как в настоящей банке" },
-  toon: { label: "Мультяшный", hint: "Прежний рисованный вид с толстым контуром" },
+export const ART_STYLES: Record<string, { label: string; hint: string; icon: string }> = {
+  real: { label: "Реалистичный", hint: "Стекло, свет, блики и живые пузырьки — как в настоящей банке", icon: "◍" },
+  toon: { label: "Мультяшный", hint: "Прежний рисованный вид с толстым контуром", icon: "✎" },
+  pixel: { label: "Пиксельный", hint: "8-бит: сетка 4×4, дизеринг и пошаговые анимации", icon: "▦" },
+  neon: { label: "Неоновый", hint: "Тёмный корпус, светящиеся трубки и сканлайн — для тёмных сцен", icon: "✧" },
 };
 
 export const SCOBY_TONES: Record<string, { label: string; light: string; mid: string; dark: string; edge: string }> = {

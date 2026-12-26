@@ -330,22 +330,109 @@ try {
       edited?.mushroom?.jarShape ?? `HTTP ${editRes.status}`,
     );
 
-    // стиль графики: реальная сцена или мультяшная — переключается и сохраняется
-    const artRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+    // стиль графики: все четыре рендера переключаются и сохраняются
+    const artSeen = [];
+    let artOk = true;
+    for (const art of ["toon", "pixel", "neon", "real"]) {
+      const res = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ art }),
+      });
+      const body = await res.json().catch(() => ({}));
+      artSeen.push(`${art}→${body?.mushroom?.art ?? res.status}`);
+      if (!(res.status === 200 && body?.mushroom?.art === art)) artOk = false;
+    }
+    check("PATCH /api/mushrooms/:id → четыре стиля графики (real/toon/pixel/neon)", artOk, artSeen.join(" "));
+
+    const badArt = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ art: "toon" }),
+      body: JSON.stringify({ art: "vaporwave-9000" }),
     });
-    const artBody = await artRes.json().catch(() => ({}));
+    const badArtBody = await badArt.json().catch(() => ({}));
     check(
-      "PATCH /api/mushrooms/:id → стиль графики toon",
-      artRes.status === 200 && artBody?.mushroom?.art === "toon",
-      artBody?.mushroom?.art ?? `HTTP ${artRes.status}`,
+      "неизвестный стиль графики не ломает гриб (откат к real)",
+      badArt.status === 200 && badArtBody?.mushroom?.art === "real",
+      badArtBody?.mushroom?.art ?? `HTTP ${badArt.status}`,
     );
 
     const studioRes = await fetch(`${base}/mushrooms/${bundle.mushroom.id}/edit`, { headers: { cookie } });
     check("страница студии SCOBY", studioRes.status === 200, `HTTP ${studioRes.status}`);
   }
+
+  // 4d2. статические инварианты четырёх рендеров: их нельзя проверить через
+  // HTTP (SVG рисуется в браузере), зато можно проверить исходники.
+  const tankDir = join(root, "src", "components", "mushroom");
+  const tankSrc = {};
+  for (const name of ["RealTank", "ToonTank", "PixelTank", "NeonTank"]) {
+    const file = join(tankDir, `${name}.tsx`);
+    tankSrc[name] = existsSync(file) ? readFileSync(file, "utf8") : "";
+  }
+  const css = readFileSync(join(root, "src", "app", "globals.css"), "utf8");
+
+  check(
+    "четыре рендера на месте и рисуют один и тот же холст 320×400",
+    Object.values(tankSrc).every((src) => src.includes('viewBox="0 0 320 400"')),
+    Object.entries(tankSrc)
+      .map(([n, src]) => `${n}:${src ? "ok" : "нет файла"}`)
+      .join(" "),
+  );
+
+  const animatedClasses = [
+    ...new Set(
+      [...css.matchAll(/\.((?:jelly|eye|caustic|meniscus|glass|mote|droplet|zzz|glow|scoby|pixel|neon)[a-z-]*)\s*\{[^}]*animation:/g)].map(
+        (m) => m[1],
+      ),
+    ),
+  ];
+  const animatedTagViolations = [];
+  for (const [name, src] of Object.entries(tankSrc)) {
+    for (const line of src.split("\n")) {
+      if (animatedClasses.some((cls) => line.includes(`"${cls}`)) && /\stransform="/.test(line)) {
+        animatedTagViolations.push(`${name}: ${line.trim().slice(0, 60)}`);
+      }
+    }
+  }
+  check(
+    "анимация и transform не на одном теге (иначе гриб уезжает из банки)",
+    animatedClasses.length >= 14 && animatedTagViolations.length === 0,
+    animatedTagViolations[0] ?? `классов с анимацией: ${animatedClasses.length}`,
+  );
+
+  const pixelSrc = tankSrc.PixelTank;
+  check(
+    "пиксельный стиль: сетка crispEdges, дизеринг и ступенчатые анимации",
+    pixelSrc.includes("crispEdges") &&
+      /pattern id=\{\`\$\{uid\}-dither/.test(pixelSrc) &&
+      /\.pixel-bob[\s\S]{0,120}steps\(/.test(css) &&
+      /\.pixel-bubble[\s\S]{0,160}steps\(/.test(css),
+    pixelSrc.length ? "источник прочитан" : "нет файла",
+  );
+
+  const neonSrc = tankSrc.NeonTank;
+  check(
+    "неоновый стиль: свечение через blur, сканлайн и мерцание",
+    neonSrc.includes("feGaussianBlur") &&
+      neonSrc.includes("neon-scan") &&
+      neonSrc.includes("neon-flicker") &&
+      /\.neon-rise[\s\S]{0,200}animation:/.test(css),
+    neonSrc.length ? "источник прочитан" : "нет файла",
+  );
+
+  const dispatcherSrc = readFileSync(join(root, "src", "components", "MushroomTank.tsx"), "utf8");
+  check(
+    "диспетчер знает все четыре стиля",
+    ["RealTank", "ToonTank", "PixelTank", "NeonTank"].every((n) => dispatcherSrc.includes(n)),
+    "MushroomTank.tsx",
+  );
+
+  const backupSrc = readFileSync(join(root, "src", "lib", "backup.ts"), "utf8");
+  check(
+    "бэкап переносит любой стиль графики, а не только real/toon",
+    backupSrc.includes("normalizeLook({ art:") && !backupSrc.includes('row.art === "toon"'),
+    "backup.ts",
+  );
 
   // 4e. универсальный вебхук донатов: без токена — 401, с токеном — эффект
   const noTokenWebhook = await fetch(`${base}/api/webhooks/donations`, {

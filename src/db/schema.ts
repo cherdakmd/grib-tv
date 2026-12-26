@@ -79,7 +79,7 @@ export const mushrooms = pgTable("mushrooms", {
   accessory: text("accessory").notNull().default("none"), // none | glasses | bow | hat | flower | cap
   pattern: text("pattern").notNull().default("plain"), // plain | spots | stripes | rings | stars
   fizz: integer("fizz").notNull().default(5), // 1..10 — bubble intensity
-  art: text("art").notNull().default("real"), // real | toon — стиль отрисовки сцены
+  art: text("art").notNull().default("real"), // real | toon | pixel | neon — стиль отрисовки сцены
   notes: text("notes"),
   lastTickAt: timestamp("last_tick_at", { withTimezone: true }).notNull().defaultNow(),
   // Last time a viewer actually cared for the mushroom (any free care command

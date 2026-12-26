@@ -557,6 +557,165 @@ select.field-input {
   transform-box: fill-box;
 }
 
+
+/* ===========================================================================
+   Пиксельный стиль: всё двигается ступеньками, как на 8-битной консоли.
+   =========================================================================== */
+@keyframes pixel-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.pixel-bob {
+  animation: pixel-bob 1.6s steps(2, end) infinite;
+  transform-box: fill-box;
+}
+
+@keyframes pixel-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  92%,
+  96% {
+    transform: scaleY(0);
+  }
+}
+.pixel-blink {
+  animation: pixel-blink 5.4s steps(1, end) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes pixel-bubble {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-108px);
+    opacity: 0;
+  }
+}
+.pixel-bubble {
+  animation: pixel-bubble 5.2s steps(10, end) infinite;
+  transform-box: fill-box;
+}
+
+@keyframes pixel-zzz {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+.pixel-zzz {
+  animation: pixel-zzz 2.6s steps(4, end) infinite;
+  transform-box: fill-box;
+}
+
+/* ===========================================================================
+   Неоновый стиль: мерцание вывески, пульс свечения, сканлайн и искры.
+   =========================================================================== */
+@keyframes neon-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  41% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0.55;
+  }
+  43% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  79% {
+    opacity: 0.3;
+  }
+  80% {
+    opacity: 1;
+  }
+}
+.neon-flicker {
+  animation: neon-flicker 9s linear infinite;
+}
+
+@keyframes neon-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.neon-pulse {
+  animation: neon-pulse 3.8s ease-in-out infinite;
+}
+
+@keyframes neon-rise {
+  0% {
+    transform: translateY(0) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-130px) scale(1.1);
+    opacity: 0;
+  }
+}
+.neon-rise {
+  animation: neon-rise 7s linear infinite;
+  transform-box: fill-box;
+}
+
+@keyframes neon-scan {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(210px);
+    opacity: 0;
+  }
+}
+.neon-scan {
+  animation: neon-scan 6.5s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

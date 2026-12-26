@@ -180,6 +180,14 @@ function OptionChips<T extends { label: string; hint?: string }>({
   );
 }
 
+// Плашки-иконки для «Стиля графики»: у каждого рендера свой характер.
+const ART_ICON: Record<string, string> = {
+  real: "radial-gradient(circle at 35% 30%, #fff3d0, #d9b47c 60%, #8b6236)",
+  toon: "linear-gradient(160deg,#fff3d0,#e8c89a)",
+  pixel: "linear-gradient(160deg,#cdeaf7,#8fc9a8 70%,#6d9b5b)",
+  neon: "radial-gradient(circle at 50% 40%, #2a1040, #0a0714)",
+};
+
 export default function MushroomStudio({ initial, mushroomId }: { initial?: MushroomDTO | null; mushroomId?: string }) {
   const router = useRouter();
   const isEdit = Boolean(mushroomId);
@@ -507,9 +515,14 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
                       <span className="flex items-center gap-2 text-[0.82rem] font-extrabold text-tea-950">
                         <span
                           className="grid h-6 w-6 place-items-center rounded-full text-[0.7rem]"
-                          style={{ background: key === "real" ? "radial-gradient(circle at 35% 30%, #fff3d0, #d9b47c 60%, #8b6236)" : "linear-gradient(160deg,#fff3d0,#e8c89a)" }}
+                          style={{
+                            background:
+                              ART_ICON[key] ??
+                              "linear-gradient(160deg,#fff3d0,#e8c89a)",
+                            color: key === "neon" ? "#3ef2ff" : undefined,
+                          }}
                         >
-                          {key === "real" ? "◍" : "✎"}
+                          {art.icon}
                         </span>
                         {art.label}
                       </span>

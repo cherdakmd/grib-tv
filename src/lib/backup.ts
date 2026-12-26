@@ -10,6 +10,7 @@ import {
   mushrooms,
   streamGoals,
 } from "@/db/schema";
+import { normalizeLook } from "./game";
 import { ensureSeed } from "./seed";
 
 // ===========================================================================
@@ -188,7 +189,8 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
         accessory: String(row.accessory ?? "none"),
         pattern: String(row.pattern ?? "plain"),
         fizz: Number(row.fizz ?? 5),
-        art: row.art === "toon" ? "toon" : "real",
+        // любое известное оформление переживает бэкап; мусор сводим к "real"
+        art: normalizeLook({ art: typeof row.art === "string" ? row.art : undefined }).art,
         notes: row.notes ? String(row.notes).slice(0, 500) : null,
         lastTickAt: toDate(row.lastTickAt) ?? new Date(),
         lastCareAt: toDate(row.lastCareAt) ?? new Date(),
