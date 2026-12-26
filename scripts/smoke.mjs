@@ -420,6 +420,22 @@ try {
     neonSrc.length ? "источник прочитан" : "нет файла",
   );
 
+  const gameSrc = readFileSync(join(root, "src", "lib", "game.ts"), "utf8");
+  const presetBlock = gameSrc.slice(gameSrc.indexOf("export const LOOK_PRESETS"), gameSrc.indexOf("export const DEFAULT_LOOK"));
+  const presetArts = [...presetBlock.matchAll(/art: "(\w+)"/g)].map((m) => m[1]);
+  check(
+    "пресеты характера покрывают все четыре стиля графики",
+    ["real", "toon", "pixel", "neon"].every((art) => presetArts.includes(art)),
+    `стили в пресетах: ${[...new Set(presetArts)].join(", ") || "нет"}`,
+  );
+  check(
+    "пресеты-образы переключают стиль, остальные его не отбирают",
+    /switchArt: true/.test(presetBlock) && /art: preset\.switchArt \? preset\.look\.art : f\.art/.test(
+      readFileSync(join(root, "src", "components", "MushroomStudio.tsx"), "utf8"),
+    ),
+    `${(presetBlock.match(/switchArt: true/g) ?? []).length} пресета-образа`,
+  );
+
   const dispatcherSrc = readFileSync(join(root, "src", "components", "MushroomTank.tsx"), "utf8");
   check(
     "диспетчер знает все четыре стиля",

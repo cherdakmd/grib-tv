@@ -221,8 +221,9 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
   const stage = stageMeta(previewStage);
 
   const applyPreset = (preset: (typeof LOOK_PRESETS)[number]) => {
-    // Пресет меняет внешность, но не отбирает выбранный стиль графики.
-    setForm((f) => ({ ...f, ...preset.look, art: f.art }));
+    // Обычный пресет меняет внешность, но не отбирает выбранный стиль графики;
+    // пресеты-«образы» (Аркада, Киберпанк) переключают и сам стиль.
+    setForm((f) => ({ ...f, ...preset.look, art: preset.switchArt ? preset.look.art : f.art }));
     setSaved(false);
   };
 
@@ -325,8 +326,14 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
                 type="button"
                 onClick={() => applyPreset(p)}
                 title={p.hint}
-                className="rounded-full border border-tea-700/15 bg-cream-50 px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400 hover:bg-cream-100 active:scale-95"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[0.7rem] font-extrabold transition active:scale-95",
+                  p.switchArt
+                    ? "border-tea-500/40 bg-tea-500/10 text-tea-900 hover:bg-tea-500/20"
+                    : "border-tea-700/15 bg-cream-50 text-tea-800 hover:border-tea-400 hover:bg-cream-100",
+                )}
               >
+                {p.switchArt && <span aria-hidden>{ART_STYLES[p.look.art]?.icon}</span>}
                 {p.label}
               </button>
             ))}
@@ -339,7 +346,8 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
             </button>
           </div>
           <p className="text-[0.68rem] font-semibold leading-relaxed text-tea-900/50">
-            Пресеты меняют только внешность. Имя, чай и характеристики остаются вашими.
+            Пресеты меняют только внешность. «Ретро-кепка», «Аркада» и «Киберпанк» заодно переключают стиль графики.
+            Имя, чай и характеристики остаются вашими.
           </p>
         </div>
       </section>

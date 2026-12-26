@@ -504,36 +504,58 @@ export const PATTERNS: Record<string, { label: string; hint: string }> = {
   stars: { label: "Звёзды", hint: "Грибная магия" },
 };
 
-export const LOOK_PRESETS: Array<{ id: string; label: string; hint: string; look: MushroomLook }> = [
+export const LOOK_PRESETS: Array<{
+  id: string;
+  label: string;
+  hint: string;
+  /** Пресет-«образ» переключает и стиль графики, а не только форму и тон. */
+  switchArt?: boolean;
+  look: MushroomLook;
+}> = [
   {
     id: "classic",
     label: "Бабуля",
-    hint: "Тёплая классика с очками",
+    hint: "Тёплая классика с очками (реалистичная)",
     look: { art: "real", tagline: "Бабушка всех SCOBY", jarShape: "classic", scobyTone: "cream", eyeStyle: "dot", accessory: "glasses", pattern: "rings", fizz: 5 },
   },
   {
-    id: "neon",
-    label: "Неон",
-    hint: "Лиловая колба и искорки",
+    id: "sparkles",
+    label: "Искры",
+    hint: "Лиловая колба и искорки (реалистичная)",
     look: { art: "real", tagline: "Брожу ярче всех", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "none", pattern: "stars", fizz: 9 },
   },
   {
     id: "royal",
     label: "Королевский",
-    hint: "Медовый трон и бантик",
+    hint: "Медовый трон и бантик (реалистичный)",
     look: { art: "real", tagline: "Его Величество SCOBY", jarShape: "round", scobyTone: "honey", eyeStyle: "star", accessory: "bow", pattern: "stripes", fizz: 6 },
   },
   {
     id: "zen",
     label: "Дзен",
-    hint: "Мятный горшок и сонный взгляд",
+    hint: "Мятный горшок и сонный взгляд (реалистичный)",
     look: { art: "real", tagline: "Тише, я брожу", jarShape: "pot", scobyTone: "mint", eyeStyle: "sleepy", accessory: "flower", pattern: "plain", fizz: 3 },
   },
   {
     id: "retro",
     label: "Ретро-кепка",
-    hint: "Высокая банка, кепка и пятна",
-    look: { art: "real", tagline: "Чай со вкусом 90-х", jarShape: "tall", scobyTone: "peach", eyeStyle: "dot", accessory: "cap", pattern: "spots", fizz: 7 },
+    hint: "Мультяшный стиль: высокая банка, кепка и пятна",
+    switchArt: true,
+    look: { art: "toon", tagline: "Чай со вкусом 90-х", jarShape: "tall", scobyTone: "peach", eyeStyle: "dot", accessory: "cap", pattern: "spots", fizz: 7 },
+  },
+  {
+    id: "arcade",
+    label: "Аркада",
+    hint: "Пиксельный стиль: 8-бит, звёзды и кепка",
+    switchArt: true,
+    look: { art: "pixel", tagline: "Играю в 8 бит", jarShape: "tall", scobyTone: "mint", eyeStyle: "star", accessory: "cap", pattern: "stars", fizz: 9 },
+  },
+  {
+    id: "cyber",
+    label: "Киберпанк",
+    hint: "Неоновый стиль: колба, очки и сканлайн",
+    switchArt: true,
+    look: { art: "neon", tagline: "Брожу в неоне", jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "glasses", pattern: "rings", fizz: 8 },
   },
 ];
 
