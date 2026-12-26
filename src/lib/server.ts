@@ -31,11 +31,14 @@ import {
   mutateAppearance,
   neglectHours,
   parseChat,
+  parseGrowthLog,
   parseRenameAnywhere,
   petVitalsOf,
   reactionFor,
   isSpore,
   stageMeta,
+  isLiveNow,
+  withGrowthPoint,
   type EffectDTO,
   type EventDTO,
   type MushroomDTO,
@@ -127,6 +130,7 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     neonAccent: m.neonAccent ?? "cyan",
     neonScan: m.neonScan ?? true,
     pixelPalette: m.pixelPalette ?? "modern",
+    growthLog: parseGrowthLog(m.growthLog),
     lastCareAt: (m.lastCareAt ?? m.updatedAt).toISOString(),
     notes: m.notes,
     createdAt: m.createdAt.toISOString(),
@@ -316,7 +320,17 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
   const dtSeconds = (Date.now() - new Date(m.lastTickAt).getTime()) / 1000;
   const prevStage = m.stage;
   if (dtSeconds >= 1) {
-    applyTick(m, dtSeconds);
+    // «Эфир» = свежая активность в банке (команды, донаты, эффекты). Вне эфира
+    // гриб продолжает расти, но медленнее — чтобы ночью питомец не «убегал».
+    const lastActivity = await db
+      .select({ createdAt: influenceEvents.createdAt })
+      .from(influenceEvents)
+      .where(eq(influenceEvents.mushroomId, m.id))
+      .orderBy(desc(influenceEvents.createdAt))
+      .limit(1);
+    const live = isLiveNow(lastActivity[0]?.createdAt ?? null);
+    applyTick(m, dtSeconds, { live });
+    m.growthLog = JSON.stringify(withGrowthPoint(m.growthLog, m.growth)) as never;
     m.lastTickAt = new Date();
     await db
       .update(mushrooms)
@@ -332,6 +346,7 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
         energy: Math.round(Number(m.energy ?? 80)),
         sleeping: Boolean(m.sleeping),
         stage: m.stage,
+        growthLog: String(m.growthLog ?? "[]"),
         lastTickAt: m.lastTickAt,
       })
       .where(eq(mushrooms.id, m.id));

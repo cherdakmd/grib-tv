@@ -1,7 +1,7 @@
 {
   "name": "grib-tv-desktop",
   "productName": "GribTV",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Гриб.TV — симулятор чайного гриба для стрима: Twitch-чат, донаты DonationAlerts и OBS-оверлеи. Десктоп-приложение для ПК стримера.",
   "private": true,
   "main": "main.cjs",

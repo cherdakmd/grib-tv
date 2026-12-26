@@ -33,35 +33,37 @@
 
 ## Слои
 
-| Слой | Где | Ответственность |
-| --- | --- | --- |
-| Движок (изоморфный) | `src/lib/game.ts` | типы DTO, каталог эффектов, настроение и токсичность, парсер команд чата, тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование |
-| Twitch по коду | `src/lib/integrations/twitch-device.ts` | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея |
-| Награды за баллы | `src/lib/twitch-rewards.ts` | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations` |
-| Питомец (тамагочи) | `src/lib/game.ts` | стадии и возраст, сытость/чистота/бодрость, сон, испарение, вылупление |
-| Память питомца | `src/lib/memory.ts` (`pet_memory`) | kindness/harm по зрителям, тон реплик |
-| Конфиг оверлея | `src/lib/overlay.ts` | разбор/сборка URL, пресеты, нормализация стиля |
-| Студия оверлея | `src/components/OverlayStudio.tsx`, `/overlay-studio` | живой предпросмотр + сохранение пресетов |
-| Рост питомца | `src/lib/game.ts` → `applyTick`, `GROWTH_PER_SECOND`, `growthPace`, `nextStage`, `hoursToNextStage` | непрерывный прирост при хорошем уходе (~2 суток на полный путь), слои SCOBY по возрасту, пороги стадий в `STAGES` |
-| Отрисовка банки | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
-| Анимации сцены | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`) | только transform/opacity, отключаются при `prefers-reduced-motion` |
-| Болезни и лечение | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`) | состояния выводятся из показателей, переходы пишутся в журнал |
-| Забота с пульта | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx` | кнопки ухода без кулдаунов чата |
-| Жизненный цикл в движке | `src/lib/server.ts` | `hatchIfReady`, системные события «стадия выросла», ускорение споры заботой |
-| Цели эфира | `src/lib/goals.ts` | метрики и прогресс из журнала, авто-закрытие с системным событием |
-| Статистика эфира | `src/lib/stats.ts` | агрегаты за период: донаты, команды, зрители, мутации, настроение |
-| Резервные копии | `src/lib/backup.ts` | экспорт без секретов и полное восстановление с подтверждением |
-| Статистика донатов | `src/lib/donations-stats.ts` | цель эфира и топ донатеров из таблицы `donations` (без кэша, по текущей валюте) |
-| Пайплайн влияния | `src/lib/server.ts` | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()` |
-| Интеграции | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `twitch-relay.ts`, `donationalerts.ts` | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, IRC-релей, поллинг и вебхуки донатов |
-| Мастер настройки | `src/lib/setup.ts`, `/setup`, `SetupWizard.tsx` | пошаговый установщик: состояние шагов выводится из реальных данных, прогресс — в `app_settings` |
-| Доступ к данным | `src/db/schema.ts`, `src/db/index.ts`, `src/db/bootstrap.ts` | Drizzle-схема, пул `pg`, идемпотентный DDL для свежих/старых БД |
-| Аутентификация | `src/lib/auth.ts` | bcrypt-хеши, JWT (`jose`) в httpOnly-cookie, `getSession()` |
-| Начальные данные | `src/lib/seed.ts` | идемпотентный сид: демо-стример, 3 гриба, 10 эффектов, история эфира |
-| HTTP-слой | `src/app/api/**` | тонкие route-хендлеры: валидация входа → вызов сервиса → JSON |
-| UI пульта | `src/app/(site)/**`, `src/components/**` | серверные страницы + клиентские острова (Simulator, формы, панели) |
-| OBS-оверлей | `src/app/(overlay)/**`, `src/components/OverlayClient.tsx` | прозрачный виджет, свои query-параметры, без шапки и подвала |
-| Десктоп | `desktop/main.cjs`, `preload.cjs`, `setup.html` | запуск встроенного сервера, трей, меню, окно настройки БД, оверлей поверх окон |
+| Слой                    | Где                                                                                                                                    | Ответственность                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Движок (изоморфный)     | `src/lib/game.ts`                                                                                                                      | типы DTO, каталог эффектов, настроение и токсичность, парсер команд чата, тик брожения, применение дельт, мутации, реплики (включая токсичные), форматирование   |
+| Twitch по коду          | `src/lib/integrations/twitch-device.ts`                                                                                                | Device Code Flow: сессии `device_code` в памяти, опрос `/oauth2/token`, сохранение токена и перезапуск релея                                                     |
+| Награды за баллы        | `src/lib/twitch-rewards.ts`                                                                                                            | Helix `custom_rewards`: создание/обновление наград, опрос `UNFULFILLED`, `applyInfluence` + `FULFILLED`, статус для `/integrations`                              |
+| Питомец (тамагочи)      | `src/lib/game.ts`                                                                                                                      | стадии и возраст, сытость/чистота/бодрость, сон, испарение, вылупление                                                                                           |
+| Память питомца          | `src/lib/memory.ts` (`pet_memory`)                                                                                                     | kindness/harm по зрителям, тон реплик                                                                                                                            |
+| Конфиг оверлея          | `src/lib/overlay.ts`                                                                                                                   | разбор/сборка URL, пресеты, нормализация стиля                                                                                                                   |
+| Студия оверлея          | `src/components/OverlayStudio.tsx`, `/overlay-studio`                                                                                  | живой предпросмотр + сохранение пресетов                                                                                                                         |
+| Рост питомца            | `src/lib/game.ts` → `applyTick`, `GROWTH_PER_SECOND`, `growthPace`, `nextStage`, `hoursToNextStage`                                    | непрерывный прирост при хорошем уходе (~2 суток на полный путь), слои SCOBY по возрасту, пороги стадий в `STAGES`                                                |
+| Расписание роста        | `applyTick(m, dt, { live })`, `isLiveNow`, `OFFLINE_GROWTH_FACTOR = 0.35`, `LIVE_WINDOW_MINUTES = 10`                                  | полная скорость, если в банке была жизнь за 10 минут (последняя запись `influence_events`); в тишине — 35 %                                                      |
+| Журнал роста            | `growth_log` в `mushrooms` (JSON `[{t, g}]`), `withGrowthPoint` / `parseGrowthLog` / `growthDelta`, `src/components/GrowthChart.tsx`   | точка раз в 15 минут, до 240 точек, график на `/stats`; `StatsDTO.now` из `getStats` — чтобы рендер был чистым                                                   |
+| Отрисовка банки         | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
+| Анимации сцены          | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`)                                   | только transform/opacity, отключаются при `prefers-reduced-motion`                                                                                               |
+| Болезни и лечение       | `src/lib/game.ts` (`ailmentsOf`), `src/lib/server.ts` (`syncAilments`)                                                                 | состояния выводятся из показателей, переходы пишутся в журнал                                                                                                    |
+| Забота с пульта         | `src/app/api/care/route.ts`, `src/components/TamagotchiPanel.tsx`                                                                      | кнопки ухода без кулдаунов чата                                                                                                                                  |
+| Жизненный цикл в движке | `src/lib/server.ts`                                                                                                                    | `hatchIfReady`, системные события «стадия выросла», ускорение споры заботой                                                                                      |
+| Цели эфира              | `src/lib/goals.ts`                                                                                                                     | метрики и прогресс из журнала, авто-закрытие с системным событием                                                                                                |
+| Статистика эфира        | `src/lib/stats.ts`                                                                                                                     | агрегаты за период: донаты, команды, зрители, мутации, настроение                                                                                                |
+| Резервные копии         | `src/lib/backup.ts`                                                                                                                    | экспорт без секретов и полное восстановление с подтверждением                                                                                                    |
+| Статистика донатов      | `src/lib/donations-stats.ts`                                                                                                           | цель эфира и топ донатеров из таблицы `donations` (без кэша, по текущей валюте)                                                                                  |
+| Пайплайн влияния        | `src/lib/server.ts`                                                                                                                    | `applyInfluence()` — единственная точка изменения гриба; запросы/мапперы DTO; `getActiveMushroomRow()`, `tickAndPersist()`                                       |
+| Интеграции              | `src/lib/integrations/apps.ts`, `integrations/twitch.ts`, `integrations/donations.ts`, `twitch-relay.ts`, `donationalerts.ts`          | ключи OAuth-приложений из UI, Twitch OAuth/токен, авто-обновление токенов, IRC-релей, поллинг и вебхуки донатов                                                  |
+| Мастер настройки        | `src/lib/setup.ts`, `/setup`, `SetupWizard.tsx`                                                                                        | пошаговый установщик: состояние шагов выводится из реальных данных, прогресс — в `app_settings`                                                                  |
+| Доступ к данным         | `src/db/schema.ts`, `src/db/index.ts`, `src/db/bootstrap.ts`                                                                           | Drizzle-схема, пул `pg`, идемпотентный DDL для свежих/старых БД                                                                                                  |
+| Аутентификация          | `src/lib/auth.ts`                                                                                                                      | bcrypt-хеши, JWT (`jose`) в httpOnly-cookie, `getSession()`                                                                                                      |
+| Начальные данные        | `src/lib/seed.ts`                                                                                                                      | идемпотентный сид: демо-стример, 3 гриба, 10 эффектов, история эфира                                                                                             |
+| HTTP-слой               | `src/app/api/**`                                                                                                                       | тонкие route-хендлеры: валидация входа → вызов сервиса → JSON                                                                                                    |
+| UI пульта               | `src/app/(site)/**`, `src/components/**`                                                                                               | серверные страницы + клиентские острова (Simulator, формы, панели)                                                                                               |
+| OBS-оверлей             | `src/app/(overlay)/**`, `src/components/OverlayClient.tsx`                                                                             | прозрачный виджет, свои query-параметры, без шапки и подвала                                                                                                     |
+| Десктоп                 | `desktop/main.cjs`, `preload.cjs`, `setup.html`                                                                                        | запуск встроенного сервера, трей, меню, окно настройки БД, оверлей поверх окон                                                                                   |
 
 ## Пайплайн влияния
 
@@ -89,22 +91,25 @@
 
 ## Модель данных
 
-| Таблица | Назначение | Ключевые поля |
-| --- | --- | --- |
-| `users` | стримеры и зрители | `email`, `username`, `password_hash`, `role`, `twitch_channel` |
-| `mushrooms` | культуры SCOBY | характеристики, `stage`, `mutation`, `liquid_color`, `is_active`; внешность: `jar_shape`, `scoby_tone`, `eye_style`, `accessory`, `pattern`, `fizz`, `art` (стиль графики: `real`/`toon`/`pixel`/`neon`/`watercolor`), `neon_accent`, `neon_scan`, `pixel_palette`, `tagline` |
-| `effects` | каталог воздействий (CRUD) | `code`, `source`, `min_amount`, `cooldown_seconds`, `deltas` (jsonb), `special` |
-| `influence_events` | журнал эфира | `source`, `actor_name`, `effect_code`, `deltas`, `reaction`, `created_at` |
-| `donations` | нормализованные донаты | `external_id` (уникальный), `amount`, `currency`, `status` |
-| `app_settings` | настройки стрима (одна строка) | канал, пороги сумм, валюта, флаги релея, прогресс мастера (`setup_step`, `setup_completed_at`, `setup_overlay_done`), токен универсального вебхука |
-| `provider_apps` | OAuth-приложения провайдеров | `provider` (уникальный), `client_id`, `client_secret`, `redirect_uri` |
-| `integration_tokens` | токены провайдеров | `provider` (уникальный), `access_token`, `refresh_token`, `expires_at`, `meta` (`login`, `mode`, `scopes`), `last_sync_at` |
+| Таблица              | Назначение                     | Ключевые поля                                                                                                                                                                                                                                                                 |
+| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`              | стримеры и зрители             | `email`, `username`, `password_hash`, `role`, `twitch_channel`                                                                                                                                                                                                                |
+| `mushrooms`          | культуры SCOBY                 | характеристики, `stage`, `mutation`, `liquid_color`, `is_active`; внешность: `jar_shape`, `scoby_tone`, `eye_style`, `accessory`, `pattern`, `fizz`, `art` (стиль графики: `real`/`toon`/`pixel`/`neon`/`watercolor`), `neon_accent`, `neon_scan`, `pixel_palette`, `tagline` |
+| `effects`            | каталог воздействий (CRUD)     | `code`, `source`, `min_amount`, `cooldown_seconds`, `deltas` (jsonb), `special`                                                                                                                                                                                               |
+| `influence_events`   | журнал эфира                   | `source`, `actor_name`, `effect_code`, `deltas`, `reaction`, `created_at`                                                                                                                                                                                                     |
+| `donations`          | нормализованные донаты         | `external_id` (уникальный), `amount`, `currency`, `status`                                                                                                                                                                                                                    |
+| `app_settings`       | настройки стрима (одна строка) | канал, пороги сумм, валюта, флаги релея, прогресс мастера (`setup_step`, `setup_completed_at`, `setup_overlay_done`), токен универсального вебхука                                                                                                                            |
+| `provider_apps`      | OAuth-приложения провайдеров   | `provider` (уникальный), `client_id`, `client_secret`, `redirect_uri`                                                                                                                                                                                                         |
+| `integration_tokens` | токены провайдеров             | `provider` (уникальный), `access_token`, `refresh_token`, `expires_at`, `meta` (`login`, `mode`, `scopes`), `last_sync_at`                                                                                                                                                    |
 
 Особенности:
 
 - `effects.deltas` и `influence_events.deltas` — `jsonb`: движок читает произвольные ключи
   (`health`, `happiness`, `fermentation`, `growth`, `sugarGrams`, `volumeMl`).
 - `mushrooms.growth` — `double precision` (плавный рост), остальные характеристики — целые.
+- `mushrooms.growth_log` — `text` с JSON-массивом точек `{t, g}` (раз в 15 минут, ≤ 240 точек):
+  график истории роста на `/stats` и восстановление при бэкапе. Старые базы получают колонку
+  через идемпотентный `ADD COLUMN IF NOT EXISTS` в `src/db/bootstrap.ts`.
 - Внешность гриба хранится текстовыми ключами (`JAR_SHAPES`, `SCOBY_TONES`, `EYE_STYLES`,
   `ACCESSORIES`, `PATTERNS` в `game.ts`) и нормализуется `normalizeLook()` на входе API — мусор
   из запросов не попадает в базу, а рендер всегда получает валидный пресет.
@@ -172,6 +177,7 @@ tags — в журнал попадает `display-name`. Без токена �
 `lastError`. В движок по-прежнему попадают **только команды** (`parseChat`), обычный чат не засоряет журнал.
 
 **Донаты.**
+
 - `syncDonationAlerts()` берёт валидный токен (`getDaAccessToken` → refresh при необходимости),
   тянет `/api/v1/alerts/donations?page=1` и применяет новые алерты (дедупликация `da-<id>`).
 - `/api/webhooks/donationalerts` принимает официальный объект и Centrifugo-обёртку; если в настройках

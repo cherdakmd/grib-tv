@@ -15,6 +15,8 @@ export type StatsRange = 1 | 7 | 30 | 90;
 export type StatsDTO = {
   days: number;
   since: string;
+  /** Время расчёта (мс) — чтобы графики рисовались без Date.now() в рендере. */
+  now: number;
   totals: {
     events: number;
     commands: number;
@@ -55,7 +57,8 @@ export function normalizeRange(value: unknown): StatsRange {
 }
 
 export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
-  const since = new Date(Date.now() - days * DAY);
+  const nowMs = Date.now();
+  const since = new Date(nowMs - days * DAY);
 
   const [events, donationRows, mushroom] = await Promise.all([
     db
@@ -171,6 +174,7 @@ export async function getStats(days: StatsRange = 7): Promise<StatsDTO> {
   return {
     days,
     since: since.toISOString(),
+    now: nowMs,
     totals: {
       events: events.length,
       commands,

@@ -405,7 +405,7 @@ export default function ToonTank({
 
             {/* плесень: пушистые пятна */}
             {moldy && (
-              <g>
+              <g className="mold-spread">
                 {[
                   { x: -58, y: -14, r: 13 },
                   { x: 48, y: 10, r: 15 },
@@ -538,7 +538,7 @@ export default function ToonTank({
 
       {/* пересыхание: трещины по стеклу */}
       {dryJar && (
-        <g stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" fill="none" strokeLinecap="round">
+        <g className="dry-crack" stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" fill="none" strokeLinecap="round">
           <path d={`M${shape.x + 30} ${shape.y + shape.h - 40} l10 -16 l-6 -14`} />
           <path d={`M${shape.x + shape.w - 34} ${shape.y + shape.h - 60} l-12 -14 l4 -12`} />
           <path d={`M${shape.x + shape.w * 0.5} ${shape.y + shape.h - 22} l8 -12 l-4 -10`} />

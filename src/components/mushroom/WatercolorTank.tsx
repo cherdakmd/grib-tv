@@ -287,6 +287,7 @@ export default function WatercolorTank({
               {moldy &&
                 [0, 1, 2].map((i) => (
                   <circle
+                    className={i === 0 ? "mold-spread" : undefined}
                     key={`mold-${i}`}
                     cx={round(-prx * 0.5 + i * prx * 0.5)}
                     cy={round(-pry * 0.4 + i * pry * 0.25)}
@@ -461,7 +462,7 @@ export default function WatercolorTank({
         </g>
       )}
       {dryJar && (
-        <g stroke={INK_SOFT} strokeWidth="1.1" fill="none" opacity="0.45" filter={`url(#${uid}-edge)`}>
+        <g className="dry-crack" stroke={INK_SOFT} strokeWidth="1.1" fill="none" opacity="0.45" filter={`url(#${uid}-edge)`}>
           <path d={`M${shape.x + 36} ${bottom - 54} l8 -13 l-4 -10`} />
           <path d={`M${shape.x + shape.w - 40} ${bottom - 74} l-9 -11 l3 -9`} />
         </g>

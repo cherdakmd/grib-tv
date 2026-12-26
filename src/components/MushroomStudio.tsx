@@ -23,6 +23,7 @@ import {
   GROWTH_IDEAL_DAYS,
   GROWTH_PER_HOUR,
   hoursToNextStage,
+  OFFLINE_GROWTH_FACTOR,
   NEON_ACCENTS,
   PIXEL_PALETTES,
   EYE_STYLES,
@@ -728,7 +729,9 @@ export default function MushroomStudio({ initial, mushroomId }: { initial?: Mush
                 полный путь — примерно <span className="font-mono">{GROWTH_IDEAL_DAYS} сут</span>.
                 {hoursToNextStage(form.growth) !== null && (
                   <> До следующей стадии ≈ <span className="font-mono">{Math.round(Number(hoursToNextStage(form.growth)))} ч</span>.</>
-                )}
+                )}{" "}
+                В тишине без гостей гриб не спит, но ползёт медленнее:{" "}
+                <span className="font-mono">{Math.round(OFFLINE_GROWTH_FACTOR * 100)}%</span> скорости.
               </p>
             </div>
             <div>

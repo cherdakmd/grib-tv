@@ -155,7 +155,17 @@ try {
   check("/api/health → ok", health.ok === true && health.status === "ok");
 
   // 2. страницы
-  const pages = ["/", "/download", "/mushrooms", "/effects", "/history", "/integrations", "/setup", "/login", "/register"];
+  const pages = [
+    "/",
+    "/download",
+    "/mushrooms",
+    "/effects",
+    "/history",
+    "/integrations",
+    "/setup",
+    "/login",
+    "/register",
+  ];
   const codes = [];
   for (const path of pages) {
     const res = await fetch(`${base}${path}`, { redirect: "manual" });
@@ -167,10 +177,23 @@ try {
   // атрибута transform — иначе CSS-трансформ перетирает позицию и гриб уезжает
   // в угол холста (так и было с желе: банка есть, гриба нет).
   const loginHtml = await (await fetch(`${base}/login`)).text();
-  const animated = ["jelly-sway", "jelly-breathe", "eye-lid", "meniscus-wave", "glass-sweep", "mote", "droplet-slide", "zzz", "scoby-bob"];
+  const animated = [
+    "jelly-sway",
+    "jelly-breathe",
+    "eye-lid",
+    "meniscus-wave",
+    "glass-sweep",
+    "mote",
+    "droplet-slide",
+    "zzz",
+    "scoby-bob",
+  ];
   const brokenTags = [...loginHtml.matchAll(/<[a-zA-Z][^>]*>/g)]
     .map((m) => m[0])
-    .filter((tag) => animated.some((cls) => tag.includes(`class="${cls}`) || tag.includes(` ${cls}"`)) && /\stransform="/.test(tag));
+    .filter(
+      (tag) =>
+        animated.some((cls) => tag.includes(`class="${cls}`) || tag.includes(` ${cls}"`)) && /\stransform="/.test(tag),
+    );
   check(
     "SVG-сцена: анимации не перетирают позицию гриба",
     brokenTags.length === 0,
@@ -247,7 +270,11 @@ try {
   const cd = await cdRes.json().catch(() => ({}));
   check(
     "POST !кд → список кулдаунов",
-    cdRes.status === 200 && cd?.command === "cooldowns" && String(cd?.reaction ?? "").toLowerCase().includes("кулдаун"),
+    cdRes.status === 200 &&
+      cd?.command === "cooldowns" &&
+      String(cd?.reaction ?? "")
+        .toLowerCase()
+        .includes("кулдаун"),
     `HTTP ${cdRes.status}`,
   );
 
@@ -274,7 +301,11 @@ try {
     body: JSON.stringify({ account: "demo", password: "demo1234" }),
   });
   const cookie = (loginRes.headers.get("set-cookie") ?? "").split(";")[0];
-  check("POST /api/auth/login (demo) → сессия", loginRes.status === 200 && cookie.includes("grib_session"), `HTTP ${loginRes.status}`);
+  check(
+    "POST /api/auth/login (demo) → сессия",
+    loginRes.status === 200 && cookie.includes("grib_session"),
+    `HTTP ${loginRes.status}`,
+  );
 
   const setupRes = await fetch(`${base}/api/integrations/setup`, { headers: { cookie } });
   const setup = await setupRes.json().catch(() => ({}));
@@ -290,7 +321,11 @@ try {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "start" }),
   });
-  check("POST /api/integrations/twitch/device без сессии → 401", deviceNoAuth.status === 401, `HTTP ${deviceNoAuth.status}`);
+  check(
+    "POST /api/integrations/twitch/device без сессии → 401",
+    deviceNoAuth.status === 401,
+    `HTTP ${deviceNoAuth.status}`,
+  );
 
   const deviceStart = await fetch(`${base}/api/integrations/twitch/device`, {
     method: "POST",
@@ -321,7 +356,15 @@ try {
     const editRes = await fetch(`${base}/api/mushrooms/${bundle.mushroom.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ jarShape: "flask", scobyTone: "lilac", eyeStyle: "sparkle", accessory: "bow", pattern: "stars", fizz: 8, tagline: "smoke" }),
+      body: JSON.stringify({
+        jarShape: "flask",
+        scobyTone: "lilac",
+        eyeStyle: "sparkle",
+        accessory: "bow",
+        pattern: "stars",
+        fizz: 8,
+        tagline: "smoke",
+      }),
     });
     const edited = await editRes.json().catch(() => ({}));
     check(
@@ -368,7 +411,9 @@ try {
     const junkBody = await junkStyle.json().catch(() => ({}));
     check(
       "неизвестный акцент и палитра откатываются к дефолтам",
-      junkStyle.status === 200 && junkBody?.mushroom?.neonAccent === "cyan" && junkBody?.mushroom?.pixelPalette === "modern",
+      junkStyle.status === 200 &&
+        junkBody?.mushroom?.neonAccent === "cyan" &&
+        junkBody?.mushroom?.pixelPalette === "modern",
       `accent=${junkBody?.mushroom?.neonAccent} pal=${junkBody?.mushroom?.pixelPalette}`,
     );
 
@@ -408,9 +453,11 @@ try {
 
   const animatedClasses = [
     ...new Set(
-      [...css.matchAll(/\.((?:jelly|eye|caustic|meniscus|glass|mote|droplet|zzz|glow|scoby|pixel|neon)[a-z-]*)\s*\{[^}]*animation:/g)].map(
-        (m) => m[1],
-      ),
+      [
+        ...css.matchAll(
+          /\.((?:jelly|eye|caustic|meniscus|glass|mote|droplet|zzz|glow|scoby|pixel|neon)[a-z-]*)\s*\{[^}]*animation:/g,
+        ),
+      ].map((m) => m[1]),
     ),
   ];
   const animatedTagViolations = [];
@@ -479,11 +526,67 @@ try {
   check(
     "все рендеры показывают рост (размер, толщина, слои по возрасту)",
     layerOk,
-    layerFiles.map((n) => `${n}:${(tankSrc[n] ?? "").includes(layerState[layerFiles.indexOf(n)]) ? "ok" : "нет"}`).join(" "),
+    layerFiles
+      .map((n) => `${n}:${(tankSrc[n] ?? "").includes(layerState[layerFiles.indexOf(n)]) ? "ok" : "нет"}`)
+      .join(" "),
   );
 
+  // --- расписание роста: эфир быстрее, тишина медленнее ---
+  check(
+    "рост идёт быстрее в эфире и медленнее в тишине",
+    /export const OFFLINE_GROWTH_FACTOR = 0\.35/.test(gameSrc) &&
+      /export const LIVE_WINDOW_MINUTES = \d+/.test(gameSrc) &&
+      /export function isLiveNow/.test(gameSrc) &&
+      /liveFactor/.test(gameSrc),
+    "OFFLINE_GROWTH_FACTOR=0.35, окно 10 мин",
+  );
 
-  const presetBlock = gameSrc.slice(gameSrc.indexOf("export const LOOK_PRESETS"), gameSrc.indexOf("export const DEFAULT_LOOK"));
+  // --- история роста: журнал точек и график в статистике ---
+  const serverSrc = readFileSync(join(root, "src", "lib", "server.ts"), "utf8");
+  const bootstrapSrc = readFileSync(join(root, "src", "db", "bootstrap.ts"), "utf8");
+  check(
+    "точки роста пишутся в журнал каждые 15 минут",
+    /export function withGrowthPoint/.test(gameSrc) &&
+      /export function parseGrowthLog/.test(gameSrc) &&
+      /export function growthDelta/.test(gameSrc) &&
+      serverSrc.includes("withGrowthPoint(") &&
+      /growth_log/.test(bootstrapSrc),
+    "growth_log + withGrowthPoint",
+  );
+  const statsPageSrc = readFileSync(join(root, "src", "app", "(site)", "stats", "page.tsx"), "utf8");
+  const chartSrc = readFileSync(join(root, "src", "components", "GrowthChart.tsx"), "utf8");
+  check(
+    "в /stats есть график истории роста",
+    statsPageSrc.includes("GrowthChart") &&
+      statsPageSrc.includes("История роста") &&
+      chartSrc.includes("viewBox") &&
+      chartSrc.includes("STAGES"),
+    "карточка «История роста»",
+  );
+
+  // --- болезни: плесень расползается, сухость трескается ---
+  check(
+    "анимации болезней: плесень, трещины, перекис",
+    /\.mold-spread\s*\{[\s\S]{0,120}animation:/.test(css) &&
+      /\.dry-crack path\s*\{[\s\S]{0,140}stroke-dasharray/.test(css) &&
+      /\.sour-fizz\s*\{[\s\S]{0,80}animation:/.test(css) &&
+      /\.mold-hyphae\s*\{[\s\S]{0,80}animation:/.test(css),
+    "mold-spread / dry-crack / sour-fizz",
+  );
+  const ailmentFiles = ["RealTank", "PixelTank", "NeonTank", "WatercolorTank", "ToonTank"];
+  const ailmentOk = ailmentFiles.every(
+    (n) => /mold-spread|pixel-mold/.test(tankSrc[n] ?? "") && (tankSrc[n] ?? "").includes("dry-crack"),
+  );
+  check(
+    "все пять рендеров анимируют болезни",
+    ailmentOk,
+    ailmentFiles.map((n) => `${n}:${(tankSrc[n] ?? "").includes("dry-crack") ? "ok" : "нет"}`).join(" "),
+  );
+
+  const presetBlock = gameSrc.slice(
+    gameSrc.indexOf("export const LOOK_PRESETS"),
+    gameSrc.indexOf("export const DEFAULT_LOOK"),
+  );
   const presetArts = [...presetBlock.matchAll(/art: "(\w+)"/g)].map((m) => m[1]);
   check(
     "пресеты характера покрывают все четыре стиля графики",
@@ -492,9 +595,10 @@ try {
   );
   check(
     "пресеты-образы переключают стиль, остальные его не отбирают",
-    /switchArt: true/.test(presetBlock) && /art: preset\.switchArt \? \(?preset\.look\.art/.test(
-      readFileSync(join(root, "src", "components", "MushroomStudio.tsx"), "utf8"),
-    ),
+    /switchArt: true/.test(presetBlock) &&
+      /art: preset\.switchArt \? \(?preset\.look\.art/.test(
+        readFileSync(join(root, "src", "components", "MushroomStudio.tsx"), "utf8"),
+      ),
     `${(presetBlock.match(/switchArt: true/g) ?? []).length} пресета-образа`,
   );
 
@@ -540,14 +644,11 @@ try {
   const clipTransform = [];
   for (const [name, src] of Object.entries(tankSrc)) {
     for (const line of src.split("\n")) {
-      if (line.includes("clipPath=") && /\stransform[={]/.test(line)) clipTransform.push(`${name}: ${line.trim().slice(0, 56)}`);
+      if (line.includes("clipPath=") && /\stransform[={]/.test(line))
+        clipTransform.push(`${name}: ${line.trim().slice(0, 56)}`);
     }
   }
-  check(
-    "clipPath не стоит на одном теге с transform",
-    clipTransform.length === 0,
-    clipTransform[0] ?? "чисто",
-  );
+  check("clipPath не стоит на одном теге с transform", clipTransform.length === 0, clipTransform[0] ?? "чисто");
 
   const backupSrc = readFileSync(join(root, "src", "lib", "backup.ts"), "utf8");
   check(
@@ -562,13 +663,23 @@ try {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ amount: 100 }),
   });
-  check("POST /api/webhooks/donations без токена → 401", noTokenWebhook.status === 401, `HTTP ${noTokenWebhook.status}`);
+  check(
+    "POST /api/webhooks/donations без токена → 401",
+    noTokenWebhook.status === 401,
+    `HTTP ${noTokenWebhook.status}`,
+  );
 
   if (setup?.webhook?.url) {
     const donationRes = await fetch(setup.webhook.url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "smoke_donor", amount: 350, currency: "RUB", message: "smoke", id: `smoke-${Date.now()}` }),
+      body: JSON.stringify({
+        username: "smoke_donor",
+        amount: 350,
+        currency: "RUB",
+        message: "smoke",
+        id: `smoke-${Date.now()}`,
+      }),
     });
     const donation = await donationRes.json().catch(() => ({}));
     check(
@@ -583,7 +694,10 @@ try {
   const rewards = await rewardsRes.json().catch(() => ({}));
   check(
     "GET /api/channel-rewards → статус и пресеты",
-    rewardsRes.status === 200 && Array.isArray(rewards?.rewards) && (rewards?.presets?.length ?? 0) >= 4 && rewards?.connected === false,
+    rewardsRes.status === 200 &&
+      Array.isArray(rewards?.rewards) &&
+      (rewards?.presets?.length ?? 0) >= 4 &&
+      rewards?.connected === false,
     `canManage=${rewards?.canManage}, presets=${rewards?.presets?.length ?? 0}`,
   );
 
@@ -655,7 +769,9 @@ try {
   const daBody = await daRes.json().catch(() => ({}));
   check(
     "GET /api/integrations/donationalerts → статус + автосинхронизация",
-    daRes.status === 200 && typeof daBody?.autoSync?.enabled === "boolean" && daBody?.donationalerts?.connected === false,
+    daRes.status === 200 &&
+      typeof daBody?.autoSync?.enabled === "boolean" &&
+      daBody?.donationalerts?.connected === false,
     `autoSync.enabled=${daBody?.autoSync?.enabled}`,
   );
 
@@ -704,7 +820,9 @@ try {
   const careBody = await careRes.json().catch(() => ({}));
   check(
     "POST /api/care → эффект заботы в журнале",
-    careRes.status === 200 && careBody?.event?.effectCode === "feed_tea" && typeof careBody?.mushroom?.energy === "number",
+    careRes.status === 200 &&
+      careBody?.event?.effectCode === "feed_tea" &&
+      typeof careBody?.mushroom?.energy === "number",
     `effect=${careBody?.event?.effectCode ?? careBody?.error}`,
   );
 
@@ -750,7 +868,9 @@ try {
   const nannyBody = await nannyRes.json().catch(() => ({}));
   check(
     "GET /api/stats → топ нянек с уровнями",
-    nannyRes.status === 200 && Array.isArray(nannyBody?.topNannies) && (nannyBody.topNannies.length === 0 || typeof nannyBody.topNannies[0].level === "string"),
+    nannyRes.status === 200 &&
+      Array.isArray(nannyBody?.topNannies) &&
+      (nannyBody.topNannies.length === 0 || typeof nannyBody.topNannies[0].level === "string"),
     `nannies=${nannyBody?.topNannies?.length ?? "?"}`,
   );
 
@@ -774,7 +894,9 @@ try {
     `${presetsBody?.presets?.length ?? "?"} пресетов`,
   );
 
-  const styledOverlay = await fetch(`${base}/overlay?stats=1&metrics=energy,satiety&chat=1&lines=3&accent=ff0066&font=140&panel=10&radius=4&bg=dark&pos=tl`);
+  const styledOverlay = await fetch(
+    `${base}/overlay?stats=1&metrics=energy,satiety&chat=1&lines=3&accent=ff0066&font=140&panel=10&radius=4&bg=dark&pos=tl`,
+  );
   const styledHtml = await styledOverlay.text();
   check(
     "GET /overlay с кастомным конфигом → 200 без фона-заглушки",
@@ -785,10 +907,7 @@ try {
   // 5. оверлей: прозрачный фон и виджет
   const overlayRes = await fetch(`${base}/overlay?jar=0&alerts=1`);
   const overlayHtml = await overlayRes.text();
-  check(
-    "GET /overlay → прозрачный фон",
-    overlayRes.status === 200 && overlayHtml.includes("background: transparent"),
-  );
+  check("GET /overlay → прозрачный фон", overlayRes.status === 200 && overlayHtml.includes("background: transparent"));
 
   // 6. безопасность: чужие файлы в /api/download не отдаются
   const badDownload = await fetch(`${base}/api/download/evil.exe`);

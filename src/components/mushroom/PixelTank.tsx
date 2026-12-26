@@ -393,14 +393,14 @@ export default function PixelTank({
                   );
                 })}
 
-              {/* плесень */}
+              {/* плесень: пиксельные пятна расползаются ступеньками */}
               {moldy &&
                 [
                   [0.15, 0.2],
                   [0.75, 0.35],
                   [0.4, 0.7],
                 ].map(([kx, ky], i) => (
-                  <g key={`mold-${i}`}>
+                  <g key={`mold-${i}`} className={i === 0 ? "pixel-mold" : undefined}>
                     <rect x={q(kx * gw * CELL - (gw * CELL) / 2)} y={q(ky * gh * CELL - (gh * CELL) / 2)} width={CELL * 2} height={CELL * 2} fill="#8fae5a" />
                     <rect x={q(kx * gw * CELL - (gw * CELL) / 2 + CELL)} y={q(ky * gh * CELL - (gh * CELL) / 2 - CELL)} width={CELL} height={CELL} fill="#b7ce7a" />
                   </g>
@@ -618,7 +618,7 @@ export default function PixelTank({
 
         {/* пересыхание: ступенчатые трещины */}
         {dryJar && (
-          <g fill="#ffffff" opacity="0.5">
+          <g className="dry-crack" fill="#ffffff" opacity="0.5">
             <rect x={q(shape.x + 34)} y={q(bottom - 56)} width={CELL} height={CELL * 4} />
             <rect x={q(shape.x + 34 + CELL)} y={q(bottom - 44)} width={CELL} height={CELL * 3} />
             <rect x={q(shape.x + w0 - 40)} y={q(bottom - 70)} width={CELL} height={CELL * 3} />

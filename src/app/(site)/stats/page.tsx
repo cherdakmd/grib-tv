@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Activity, Coins, Crown, Dna, Heart, MessageSquareText, Moon, Target, TriangleAlert, Users } from "lucide-react";
-import { cn, formatAmount, formatNumber, MOOD_META, TOXIC_AT } from "@/lib/game";
+import { cn, formatAmount, formatNumber, growthDelta, isLiveNow, MOOD_META, nextStage, parseGrowthLog, TOXIC_AT } from "@/lib/game";
 import { getStats, normalizeRange } from "@/lib/stats";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { mushrooms } from "@/db/schema";
+import { influenceEvents, mushrooms } from "@/db/schema";
 import { memoryBoard } from "@/lib/memory";
 import ToxicityMeter from "@/components/ToxicityMeter";
+import GrowthChart from "@/components/GrowthChart";
 
 export const metadata: Metadata = { title: "Статистика эфира" };
 export const dynamic = "force-dynamic";
@@ -32,6 +33,21 @@ export default async function StatsPage({
   const maxCommands = Math.max(1, ...stats.daily.map((d) => d.commands));
   const maxMoney = Math.max(1, ...stats.daily.map((d) => d.donationSum));
   const mood = MOOD_META[stats.mood.mood];
+  const growthLog = parseGrowthLog(activeMushroom?.growthLog);
+  const pageNow = stats.now;
+  const growth24 = growthDelta(growthLog, 24);
+  const growthWeek = growthDelta(growthLog, 24 * 7);
+  // «Эфир» — та же логика, что в тикере: свежее влияние в банке за 10 минут.
+  const lastInfluence = activeMushroom
+    ? await db
+        .select({ createdAt: influenceEvents.createdAt })
+        .from(influenceEvents)
+        .where(eq(influenceEvents.mushroomId, activeMushroom.id))
+        .orderBy(desc(influenceEvents.createdAt))
+        .limit(1)
+    : [];
+  const liveNow = isLiveNow(lastInfluence[0]?.createdAt ?? null);
+  const nextStep = activeMushroom ? nextStage(activeMushroom.growth) : null;
 
   const cards = [
     { icon: <Coins size={16} />, label: "Донаты", value: formatAmount(stats.totals.donationSum), hint: `${stats.totals.donations} шт · в среднем ${formatAmount(stats.totals.avgDonation)}` },
@@ -81,6 +97,50 @@ export default async function StatsPage({
           </div>
         ))}
       </div>
+
+      {activeMushroom && (
+        <div className="grib-card mt-5 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
+                <Dna size={16} className="text-tea-600" /> История роста · {activeMushroom.name}
+              </p>
+              <p className="mt-1 text-[0.78rem] font-semibold text-tea-900/55">
+                Точка раз в 15 минут. Рост идёт сам, пока в банке порядок:{" "}
+                {liveNow ? "в эфире — на полной скорости" : "вне эфира — медленнее"}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.72rem] font-extrabold ring-1",
+                  liveNow ? "bg-leaf/15 text-[#3f6b28] ring-leaf/30" : "bg-tea-950/[0.06] text-tea-800/60 ring-tea-700/15",
+                )}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full", liveNow ? "bg-leaf" : "bg-tea-700/40")} />
+                {liveNow ? "в эфире" : "вне эфира"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                сейчас {Math.round((activeMushroom.growth ?? 0) * 10) / 10}%
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                за сутки {growth24 >= 0 ? "+" : ""}
+                {growth24}%
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1.5 text-[0.72rem] font-extrabold text-tea-800 ring-1 ring-tea-700/15">
+                за неделю {growthWeek >= 0 ? "+" : ""}
+                {growthWeek}%
+              </span>
+            </div>
+          </div>
+          <GrowthChart className="mt-3" points={growthLog} days={range} current={activeMushroom.growth ?? 0} now={pageNow} />
+          {nextStep && (
+            <p className="mt-2 text-[0.76rem] font-semibold text-tea-900/55">
+              До стадии «{nextStep.label}» осталось {Math.round(nextStep.left * 10) / 10}% роста.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <div className="grib-card p-5">

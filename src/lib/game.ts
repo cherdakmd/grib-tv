@@ -174,6 +174,8 @@ export type MushroomDTO = {
   neonAccent: string;
   neonScan: boolean;
   pixelPalette: string;
+  /** История роста: точки {t, g} для графика. */
+  growthLog: GrowthPoint[];
   lastCareAt: string;
   notes: string | null;
   createdAt: string;
@@ -382,6 +384,69 @@ export function growthPace(ageDays: number): number {
 
 /** Идеальные сутки до полного созревания — для подсказок в интерфейсе. */
 export const GROWTH_IDEAL_DAYS = Math.round((100 / (GROWTH_PER_SECOND * 86400 * 1.05)) * 10) / 10;
+
+/**
+ * Вне эфира гриб растёт медленнее: «эфир» — это активность в банке (команды
+ * чата, донаты, эффекты) за последние LIVE_WINDOW_MINUTES минут.
+ */
+export const OFFLINE_GROWTH_FACTOR = 0.35;
+export const LIVE_WINDOW_MINUTES = 10;
+
+/** Идёт ли эфир: была ли активность за последние LIVE_WINDOW_MINUTES минут. */
+export function isLiveNow(lastActivityAt: string | Date | null | undefined, now = Date.now()): boolean {
+  if (!lastActivityAt) return false;
+  const ts = new Date(lastActivityAt).getTime();
+  if (!Number.isFinite(ts)) return false;
+  return now - ts <= LIVE_WINDOW_MINUTES * 60_000;
+}
+
+/** Точка истории роста: время (мс) и процент. */
+export type GrowthPoint = { t: number; g: number };
+
+export function parseGrowthLog(raw: unknown): GrowthPoint[] {
+  if (Array.isArray(raw)) return raw.filter((p): p is GrowthPoint => Boolean(p) && Number.isFinite((p as GrowthPoint).t) && Number.isFinite((p as GrowthPoint).g));
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parseGrowthLog(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Добавляет точку в историю роста, если с прошлой прошло не меньше everyMs.
+ * Хранится компактно (до max точек), чтобы не раздувать строку в базе.
+ */
+export function withGrowthPoint(
+  raw: unknown,
+  growth: number,
+  now = Date.now(),
+  everyMs = 15 * 60_000,
+  max = 240,
+): GrowthPoint[] {
+  const log = parseGrowthLog(raw);
+  const last = log[log.length - 1];
+  const g = Math.round(growth * 10) / 10;
+  if (last && now - last.t < everyMs) {
+    // обновляем последнюю точку, чтобы график не «телепался» назад
+    const next = [...log];
+    next[next.length - 1] = { ...last, g: Math.max(last.g, g) };
+    return next;
+  }
+  const next = [...log, { t: now, g }];
+  return next.length > max ? next.slice(next.length - max) : next;
+}
+
+/** Прирост роста за последние N часов по истории. */
+export function growthDelta(log: GrowthPoint[], hours: number, now = Date.now()): number {
+  if (log.length === 0) return 0;
+  const since = now - hours * 3_600_000;
+  const past = [...log].reverse().find((p) => p.t <= since);
+  const current = log[log.length - 1];
+  const from = past ? past.g : log[0].g;
+  return Math.round((current.g - from) * 10) / 10;
+}
 
 /** Следующая ступень роста и сколько часов до неё при идеальном уходе. */
 export function nextStage(growth: number): { id: string; label: string; min: number; left: number } | null {
@@ -1049,7 +1114,7 @@ export function isSpore(m: { hatchAt?: string | Date | null; hatchedAt?: string 
  * Besides fermentation it ages the pet: the jar evaporates, dust settles, the
  * SCOBY gets tired, sleeps, and its growth slows down with age.
  */
-export function applyTick(m: VitalsTarget, dtSeconds: number): void {
+export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: boolean }): void {
   const dt = clamp(dtSeconds, 0, 6 * 3600);
   if (dt <= 0.5) return;
 
@@ -1059,6 +1124,8 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   const age = ageDays(m.createdAt ?? null);
   const factor = agingFactor(age);
   const spore = isSpore(m);
+  // Вне эфира рост идёт медленнее — но не останавливается совсем.
+  const liveFactor = opts?.live === false ? OFFLINE_GROWTH_FACTOR : 1;
 
   let cleanliness = clamp(Number(m.cleanliness ?? 80), 0, 100);
   let energy = clamp(Number(m.energy ?? 80), 0, 100);
@@ -1085,7 +1152,7 @@ export function applyTick(m: VitalsTarget, dtSeconds: number): void {
   // --- Growth: comfort, sleep and age all matter --------------------------
   const comfort = (cleanliness >= 40 ? 1 : 0.6) * (energy >= 25 ? 1 : 0.7);
   if (m.health > 40 && m.fermentation > 18 && m.fermentation < 96 && !spore) {
-    m.growth = clamp(m.growth + GROWTH_PER_SECOND * factor * (sleeping ? 1.4 : 1) * comfort * dt, 0, 100);
+    m.growth = clamp(m.growth + GROWTH_PER_SECOND * factor * (sleeping ? 1.4 : 1) * comfort * liveFactor * dt, 0, 100);
   } else if (m.health > 40 && m.fermentation > 10 && m.fermentation < 96 && spore) {
     // Спора зреет медленно и сама — забота ускоряет вылупление.
     m.growth = clamp(m.growth + 0.002 * dt, 0, 100);

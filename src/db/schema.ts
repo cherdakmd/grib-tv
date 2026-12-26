@@ -83,6 +83,8 @@ export const mushrooms = pgTable("mushrooms", {
   neonAccent: text("neon_accent").notNull().default("cyan"), // cyan | magenta | lime | gold | blood
   neonScan: boolean("neon_scan").notNull().default(true), // сканлайн внутри неоновой банки
   pixelPalette: text("pixel_palette").notNull().default("modern"), // modern | gameboy | nes | c64
+  // История роста: JSON [{t: ms, g: %}] — по точке раз в 15 минут, до 240 точек.
+  growthLog: text("growth_log").notNull().default("[]"),
   notes: text("notes"),
   lastTickAt: timestamp("last_tick_at", { withTimezone: true }).notNull().defaultNow(),
   // Last time a viewer actually cared for the mushroom (any free care command

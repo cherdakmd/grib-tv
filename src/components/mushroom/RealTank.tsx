@@ -721,7 +721,7 @@ export default function RealTank({
 
         {/* перекис: зелёная муть и злые пузыри */}
         {sour && (
-          <g>
+          <g className="sour-fizz">
             <rect x={shape.x} y={teaY} width={shape.w} height={Math.max(0, bottom - teaY)} fill="#7a6a1c" opacity="0.18" />
             {[0.2, 0.42, 0.66, 0.84].map((k, i) => (
               <circle
@@ -974,9 +974,9 @@ export default function RealTank({
                     </g>
                   ))}
 
-                {/* плесень */}
+                {/* плесень: расползается и шевелит гифами */}
                 {moldy && (
-                  <g>
+                  <g className="mold-spread">
                     {[
                       [-0.6, -0.3, 12],
                       [0.52, 0.2, 14],
@@ -984,6 +984,7 @@ export default function RealTank({
                     ].map(([kx, ky, r], i) => (
                       <g key={`mold-${i}`}>
                         <circle cx={round(kx * prx)} cy={round(ky * pry * 1.6)} r={r} fill={`url(#${uid}-mold)`} />
+                        <g className="mold-hyphae">
                         {[0, 52, 104, 156, 208, 260, 312].map((deg) => (
                           <line
                             key={deg}
@@ -997,6 +998,7 @@ export default function RealTank({
                             strokeLinecap="round"
                           />
                         ))}
+                        </g>
                       </g>
                     ))}
                   </g>
@@ -1349,7 +1351,7 @@ export default function RealTank({
               opacity="0.35"
               strokeLinecap="round"
             />
-            <g stroke="#ffffff" strokeWidth="1.1" fill="none" strokeLinecap="round" opacity="0.4">
+            <g className="dry-crack" stroke="#ffffff" strokeWidth="1.1" fill="none" strokeLinecap="round" opacity="0.4">
               <path d={`M${shape.x + 30} ${bottom - 42} l9 -15 l-5 -13`} />
               <path d={`M${shape.x + shape.w - 36} ${bottom - 64} l-11 -13 l4 -11`} />
               <path d={`M${cx - 6} ${bottom - 24} l7 -11 l-4 -9`} />

@@ -10,7 +10,7 @@ import {
   mushrooms,
   streamGoals,
 } from "@/db/schema";
-import { normalizeLook } from "./game";
+import { normalizeLook, parseGrowthLog } from "./game";
 import { ensureSeed } from "./seed";
 
 // ===========================================================================
@@ -194,6 +194,7 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
         neonAccent: normalizeLook({ neonAccent: typeof row.neonAccent === "string" ? row.neonAccent : undefined }).neonAccent,
         neonScan: typeof row.neonScan === "boolean" ? row.neonScan : true,
         pixelPalette: normalizeLook({ pixelPalette: typeof row.pixelPalette === "string" ? row.pixelPalette : undefined }).pixelPalette,
+        growthLog: JSON.stringify(parseGrowthLog(row.growthLog)),
         notes: row.notes ? String(row.notes).slice(0, 500) : null,
         lastTickAt: toDate(row.lastTickAt) ?? new Date(),
         lastCareAt: toDate(row.lastCareAt) ?? new Date(),

@@ -389,7 +389,7 @@ export default function NeonTank({
 
         {/* пересыхание */}
         {dryJar && (
-          <g stroke="#ffffff" strokeWidth="1.2" fill="none" opacity="0.45">
+          <g className="dry-crack" stroke="#ffffff" strokeWidth="1.2" fill="none" opacity="0.45">
             <path d={`M${shape.x + 34} ${bottom - 50} l9 -14 l-5 -12`} />
             <path d={`M${shape.x + shape.w - 38} ${bottom - 70} l-10 -12 l3 -10`} />
             <path d={`M${shape.x + 3} ${teaY + 28} q${shape.w * 0.5} 8 ${shape.w - 6} 0`} stroke={MAGENTA} opacity="0.4" />
@@ -462,7 +462,7 @@ export default function NeonTank({
 
       {/* дымок плесени */}
       {moldy && (
-        <g fill={LIME} opacity="0.3" filter={`url(#${uid}-glow-s)`}>
+        <g className="mold-spread" fill={LIME} opacity="0.3" filter={`url(#${uid}-glow-s)`}>
           <ellipse cx={cx - prx * 0.4} cy={pellY - pry * 0.3} rx="22" ry="10" />
           <ellipse cx={cx + prx * 0.5} cy={pellY + pry * 0.1} rx="18" ry="9" />
         </g>

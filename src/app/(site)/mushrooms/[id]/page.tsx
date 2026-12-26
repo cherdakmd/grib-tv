@@ -2,13 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, Candy, CupSoda, Dna, Pencil, ScrollText } from "lucide-react";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { mushrooms } from "@/db/schema";
+import { influenceEvents, mushrooms } from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
 import { listEventRows, toEventDTO } from "@/lib/server";
-import { cn, formatAmount, hoursToNextStage, nextStage, stageMeta, STAGES, TEA_TYPES } from "@/lib/game";
+import {
+  cn,
+  formatAmount,
+  hoursToNextStage,
+  isLiveNow,
+  nextStage,
+  OFFLINE_GROWTH_FACTOR,
+  stageMeta,
+  STAGES,
+  TEA_TYPES,
+} from "@/lib/game";
 import MushroomTank from "@/components/MushroomTank";
 import { ailmentsOf, petVitalsOf } from "@/lib/game";
 import EventFeed from "@/components/EventFeed";
@@ -50,6 +60,14 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
   const vitals = petVitalsOf(m);
   const next = nextStage(m.growth);
   const etaHours = hoursToNextStage(m.growth, vitals.ageDays);
+  const lastInfluence = await db
+    .select({ createdAt: influenceEvents.createdAt })
+    .from(influenceEvents)
+    .where(eq(influenceEvents.mushroomId, m.id))
+    .orderBy(desc(influenceEvents.createdAt))
+    .limit(1);
+  const liveNow = isLiveNow(lastInfluence[0]?.createdAt ?? null);
+  const offlinePct = Math.round(OFFLINE_GROWTH_FACTOR * 100);
   const etaLabel =
     m.stage === "spore"
       ? "вылупится сам или быстрее — с заботой"
@@ -181,6 +199,20 @@ export default async function MushroomDetailPage({ params }: { params: Promise<{
                 );
               })}
             </ol>
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem] font-semibold text-tea-800/60">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.62rem] font-black uppercase tracking-[0.12em] ring-1",
+                  liveNow ? "bg-leaf/20 text-[#3f6b28] ring-leaf/40" : "bg-tea-700/10 text-tea-700 ring-tea-700/20",
+                )}
+              >
+                <span className={cn("size-1.5 rounded-full", liveNow ? "bg-[#5d9a3a]" : "bg-tea-700/50")} />
+                {liveNow ? "эфир" : "тишина"}
+              </span>
+              {liveNow
+                ? "100% скорости — в банке есть жизнь."
+                : `${offlinePct}% скорости — гриб ждёт гостей; уход и донаты ускоряют рост.`}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
