@@ -136,3 +136,35 @@ const size = (p) => {
 console.log(`✓ desktop/runtime готов: server.js (${size(join(target, "server.js"))})`);
 console.log(`  внешние модули Turbopack: исправлено ссылок — ${fixedLinks}${absoluteLinks ? `, осталось абсолютных: ${absoluteLinks}` : ", абсолютных ссылок нет"}`);
 console.log("  Дальше: cd desktop && npm install && npm start   (или npm run dist для установщика)");
+
+// ---------------------------------------------------------------------------
+// ONNX Runtime (движок нейросетевых голосов) приезжает с бинарниками сразу под
+// все платформы — это ~160 МБ. В установщик нужен только свой: остальные
+// каталоги выкидываем, чтобы десктоп не распухал.
+// ---------------------------------------------------------------------------
+const ortRoot = join(target, "node_modules", "onnxruntime-node", "bin");
+if (existsSync(ortRoot)) {
+  const plat = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+  const arch = process.arch === "arm64" ? "arm64" : process.arch === "ia32" ? "x86" : "x64";
+  let pruned = 0;
+  for (const bucket of readdirSync(ortRoot)) {
+    const bucketPath = join(ortRoot, bucket);
+    if (!statSync(bucketPath).isDirectory()) continue;
+    for (const platform of readdirSync(bucketPath)) {
+      const platformPath = join(bucketPath, platform);
+      if (!statSync(platformPath).isDirectory()) continue;
+      if (platform === plat) {
+        for (const inner of readdirSync(platformPath)) {
+          if (inner !== arch) {
+            rmSync(join(platformPath, inner), { recursive: true, force: true });
+            pruned += 1;
+          }
+        }
+      } else {
+        rmSync(platformPath, { recursive: true, force: true });
+        pruned += 1;
+      }
+    }
+  }
+  console.log(`  onnxruntime-node: оставлено ${plat}/${arch}, убрано каталогов — ${pruned}`);
+}

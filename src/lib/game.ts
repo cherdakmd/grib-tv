@@ -1,5 +1,4 @@
 import type { SoundSettings } from "./sound";
-import type { CustomVoice } from "./voice/catalog";
 
 // ===========================================================================
 // game.ts — isomorphic domain core for the Kombucha stream simulator.
@@ -264,12 +263,7 @@ export type SettingsDTO = {
       voice: string;
       rate: number;
       pitch: number;
-      tune?: { pitch: number; rate: number; range: number };
     }>;
-    /** Подстройка своего движка речи. */
-    tune: { pitch: number; rate: number; range: number };
-    /** Свои голоса и дикторы. */
-    customVoices: CustomVoice[];
   };
   setupStep: number;
   setupDone: boolean;

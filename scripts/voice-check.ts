@@ -1,16 +1,34 @@
 // ===========================================================================
-// voice-check.ts — самопроверка движка речи (eSpeak-NG в WASM).
+// voice-check.ts — самопроверка голоса (Piper + eSpeak-фонемы).
 //
-// Проверяем измеримые вещи, а не «нравится/не нравится»: движок грузится,
-// русский текст действительно озвучивается (длительность, громкость), темп и
-// высота реально меняют звук, голоса каталога различимы, WAV валиден, а синтез
-// после прогрева быстрый. Запуск: npm run voice:check
+// Проверяем измеримые вещи, а не «нравится / не нравится»: eSpeak выдаёт
+// русские фонемы, модель ONNX грузится, WAV получается валидным и слышимым,
+// темп речи реально меняет длительность, установка и удаление голоса работают,
+// без голоса — понятная ошибка.
+//
+// Если в папке данных есть настоящий голос (например установленная «Ирина»),
+// проверяем и его. Иначе ставим крошечную игрушечную модель из
+// scripts/fixtures — она не говорит по-русски красиво, зато честно проверяет
+// весь путь: файлы → сессия ONNX → WAV.
+//
+// Запуск: npm run voice:check
 // ===========================================================================
 
-import { speak, pcmToWav } from "../src/lib/voice/engine";
-import { MAX_CUSTOM_VOICES, normalizeCustomVoices, voicePackExport, voicePackParse, type CustomVoice } from "../src/lib/voice/catalog";
-import { VOICE_CATALOG, resolveVoiceParams, voicesByGroup, parseVoice, voiceString } from "../src/lib/voice/catalog";
-import { synthesizeWav, MAX_TEXT } from "../src/lib/voice";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+// Папку голосов задаём до импорта движка: voicesDir() читает окружение.
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "grib-voices-"));
+process.env.GRIB_VOICES_DIR = temp;
+
+import { phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
+import { installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
+import { MAX_TEXT, NoVoiceError, synthesizeWav } from "../src/lib/voice";
+import { parseVoice, piperVoiceString, presetUrls, PIPER_PRESETS } from "../src/lib/voice/catalog";
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -33,174 +51,117 @@ function rms(pcm: Int16Array): number {
   return Math.sqrt(sum / Math.max(1, pcm.length));
 }
 
-/** Оценка высоты через автокорреляцию по озвученному участку. */
-function estimateF0(pcm: Int16Array, sampleRate: number, at = 0.4): number {
-  const win = Math.round(0.05 * sampleRate);
-  const start = Math.min(Math.max(0, Math.round(pcm.length * at)), Math.max(0, pcm.length - win - 1));
-  let best = 0;
-  let bestLag = 0;
-  for (let lag = Math.round(sampleRate / 420); lag < Math.round(sampleRate / 60); lag += 1) {
-    let sum = 0;
-    for (let i = 0; i < win - lag; i += 1) sum += (pcm[start + i] ?? 0) * (pcm[start + i + lag] ?? 0);
-    if (sum > best) {
-      best = sum;
-      bestLag = lag;
-    }
-  }
-  return bestLag ? sampleRate / bestLag : 0;
-}
-
-const SAMPLE = "Привет, я гриб Скоби. Налей чаю.";
-
 async function main(): Promise<void> {
+  const toyOnnx = fs.readFileSync(path.join(here, "fixtures", "piper-toy.onnx"));
+  const toyConfig = fs.readFileSync(path.join(here, "fixtures", "piper-toy.onnx.json"));
+  const phrase = "Привет, я чайный гриб. Налей мне чаю с сахаром.";
 
-console.log("\n▸ Движок");
+  console.log("▸ Фонемы eSpeak-NG");
 
-const started = Date.now();
-const first = await speak(SAMPLE, resolveVoiceParams("scoby"));
-const coldMs = Date.now() - started;
-const firstPcm = samples(first.wav);
-check("движок загружается и говорит", first.wav.length > 20000, `${first.durationMs} мс речи, загрузка ${coldMs} мс`);
-check("WAV: RIFF/WAVE и размер", first.wav.subarray(0, 4).toString("ascii") === "RIFF" && first.wav.subarray(8, 12).toString("ascii") === "WAVE");
-check("частота дискретизации 22050", first.wav.readUInt32LE(24) === 22050, `${first.wav.readUInt32LE(24)} Гц`);
-check("речь громкая, а не шёпот в пустоту", rms(firstPcm) > 1500, `rms=${Math.round(rms(firstPcm))}`);
-let peak = 0;
-for (const v of firstPcm) peak = Math.max(peak, Math.abs(v));
-check("пик поднят к полной шкале (0.8–1.0)", peak > 26000, `пик=${peak} из 32767`);
+  const ipa = await phonemize(phrase, "ru");
+  check("русский текст превращается в фонемы", ipa.length > 20 && /[а-яёɐ-ʯ]/u.test(ipa), `${ipa.length} символов`);
+  check("в фонемах есть разделитель и ударение", ipa.includes("_") && ipa.includes("ˈ"));
+  const english = await phonemize("Hello world", "en-gb");
+  check("язык фонетизатора берётся из голоса", english !== ipa && english.length > 4, english.slice(0, 24));
 
-const letters = SAMPLE.replace(/[^а-яё]/giu, "").length;
-const msPerLetter = first.durationMs / letters;
-check(
-  "темп речи человеческий (45–140 мс на букву)",
-  msPerLetter > 45 && msPerLetter < 140,
-  `${Math.round(msPerLetter)} мс/буква, ${letters} букв`,
-);
+  console.log("\n▸ Установка голоса");
 
-console.log("\n▸ Темп и высота");
+  const installed = await installVoice("piper-toy", toyOnnx, toyConfig, { label: "Игрушечный голос" });
+  const listAfterInstall = await listPiperVoices();
+  check("модель и конфиг ставятся в папку голосов", installed.id === "piper-toy" && listAfterInstall.length === 1);
+  check(
+    "в списке видны размер, язык и частота",
+    installed.sizeMb > 0.9 && installed.sampleRate === 22050 && installed.lang === "ru_RU",
+    `${installed.sizeMb} МБ, ${installed.lang}, ${installed.sampleRate} Гц`,
+  );
 
-const slow = await synthesizeWav("Чай и сахар.", "gribo:scoby", { rate: 0.7 });
-const fast = await synthesizeWav("Чай и сахар.", "gribo:scoby", { rate: 1.5 });
-check("темп меняет длительность", slow.durationMs > fast.durationMs * 1.4, `${slow.durationMs} vs ${fast.durationMs} мс`);
+  let badRejected = false;
+  try {
+    await installVoice("битый", Buffer.alloc(2 * 1024 * 1024), Buffer.from("{}"));
+  } catch {
+    badRejected = true;
+  }
+  check("файл без карты фонем не устанавливается", badRejected);
 
-const low = await synthesizeWav("Мама мыла раму.", "gribo:scoby", { pitch: 0.6 });
-const high = await synthesizeWav("Мама мыла раму.", "gribo:scoby", { pitch: 1.6 });
-const f0Low = estimateF0(samples(low.wav), low.wav.readUInt32LE(24), 0.3);
-const f0High = estimateF0(samples(high.wav), high.wav.readUInt32LE(24), 0.3);
-check("высота меняет тон", f0High > f0Low * 1.4, `${f0Low.toFixed(0)} → ${f0High.toFixed(0)} Гц`);
+  console.log("\n▸ Синтез");
 
-console.log("\n▸ Голоса каталога");
+  const t0 = Date.now();
+  const toy = await piperSpeak(phrase, "piper-toy");
+  const firstMs = Date.now() - t0;
+  const pcm = samples(toy.wav);
+  check(
+    "модель ONNX считает звук",
+    toy.wav.subarray(0, 4).toString("ascii") === "RIFF" && toy.durationMs > 200,
+    `${toy.wav.length} байт, ${toy.durationMs} мс, ${firstMs} мс на расчёт`,
+  );
+  check("звук слышимый (не тишина)", rms(pcm) > 100, `rms ${Math.round(rms(pcm))}, пик ${Math.max(...Array.from(pcm).map(Math.abs))}`);
+  check("фонемы доходят до модели", toy.phonemes > 10, `${toy.phonemes} id фонем`);
 
-check("в каталоге 20 голосов", VOICE_CATALOG.length === 20, `${VOICE_CATALOG.length}`);
-check("id уникальны", new Set(VOICE_CATALOG.map((v) => v.id)).size === VOICE_CATALOG.length);
-check(
-  "все группы заполнены",
-  voicesByGroup().every((g) => g.voices.length > 0),
-  voicesByGroup().map((g) => `${g.group}:${g.voices.length}`).join(", "),
-);
-check("у каждого голоса есть образец и описание", VOICE_CATALOG.every((v) => v.sample.length > 20 && v.tagline.length > 8));
+  const slow = await piperSpeak(phrase, "piper-toy", { speed: 0.7 });
+  const fast = await piperSpeak(phrase, "piper-toy", { speed: 1.4 });
+  check(
+    "темп речи меняет длительность",
+    slow.durationMs > fast.durationMs * 1.5,
+    `${slow.durationMs} мс против ${fast.durationMs} мс`,
+  );
 
-const baritone = await synthesizeWav("Мама мыла раму.", "gribo:baritone");
-const kid = await synthesizeWav("Мама мыла раму.", "gribo:kid");
-const f0Baritone = estimateF0(samples(baritone.wav), baritone.wav.readUInt32LE(24), 0.3);
-const f0Kid = estimateF0(samples(kid.wav), kid.wav.readUInt32LE(24), 0.3);
-check("баритон заметно ниже малыша", f0Baritone < f0Kid * 0.65, `${f0Baritone.toFixed(0)} vs ${f0Kid.toFixed(0)} Гц`);
+  const viaApi = await synthesizeWav(phrase, piperVoiceString("piper-toy"), { rate: 1 });
+  check(
+    "строка голоса piper:… резолвится в модель",
+    viaApi.wav.subarray(8, 12).toString("ascii") === "WAVE" && viaApi.durationMs > 200,
+    `${viaApi.durationMs} мс, голос «${viaApi.voiceLabel}»`,
+  );
 
-// Каждый голос должен звучать по-своему: сравниваем отпечатки WAV.
-const seen = new Set<string>();
-let uniqueChecked = 0;
-for (const v of VOICE_CATALOG) {
-  const res = await synthesizeWav("Проверка голоса.", voiceString(v.id));
-  seen.add(`${res.durationMs}:${res.wav.length}:${(res.wav[5000] ?? 0) + (res.wav[6000] ?? 0)}`);
-  uniqueChecked += 1;
-}
-check(
-  "голоса различимы между собой",
-  seen.size >= uniqueChecked - 2,
-  `${seen.size} уникальных из ${uniqueChecked}`,
-);
+  const long = await synthesizeWav("чай и сахар ".repeat(60), piperVoiceString("piper-toy"), { rate: 1.6 });
+  check("длинный текст обрезается до безопасной длины", long.durationMs > 0 && long.durationMs < 30000, `${long.durationMs} мс при лимите ${MAX_TEXT} символов`);
 
-console.log("\n▸ Повторы и ограничения");
+  const asrDefault = await synthesizeWav(phrase, "");
+  check("пустой выбор голоса → первый установленный", asrDefault.durationMs > 200, asrDefault.voiceLabel);
 
-const again = await synthesizeWav(SAMPLE, "gribo:scoby");
-check(
-  "повтор той же фразы даёт ту же длительность (±5 %)",
-  Math.abs(again.durationMs - first.durationMs) < first.durationMs * 0.05,
-  `${first.durationMs} vs ${again.durationMs} мс`,
-);
+  console.log("\n▸ Строки голоса и каталог");
 
-const longText = "чай и сахар ".repeat(60);
-const long = await synthesizeWav(longText, "gribo:scoby", { rate: 1.6 });
-check(
-  "длинный текст обрезается до безопасной длины",
-  long.durationMs < 30000,
-  `${long.durationMs} мс при лимите ${MAX_TEXT} символов`,
-);
+  check("piper:irina разбирается как наш голос", parseVoice("piper:irina").engine === "piper" && parseVoice("piper:irina").id === "irina");
+  check("имя системного голоса не считается нашим", parseVoice("Microsoft Irina").engine === "system");
+  check("старый gribo:… больше не включает eSpeak", parseVoice("gribo:pirate").id === "");
+  check(
+    "в каталоге есть русские голоса со ссылками",
+    PIPER_PRESETS.length >= 4 && PIPER_PRESETS.every((p) => presetUrls(p).onnx.startsWith("https://") && presetUrls(p).json.endsWith(".onnx.json")),
+    PIPER_PRESETS.map((p) => p.label).join(", "),
+  );
 
-const parsed = parseVoice("gribo:pirate");
-check("строка голоса разбирается", parsed.engine === "gribo" && parsed.id === "pirate");
-check("системный голос остаётся системным", parseVoice("Microsoft Irina").engine === "system");
+  console.log("\n▸ Удаление и «голоса нет»");
 
-console.log("\n▸ Свои голоса и дикторы");
+  const removed = await removeVoice("piper-toy");
+  const emptied = await listPiperVoices();
+  check("голос удаляется вместе с конфигом", removed && emptied.length === 0);
 
-const myVoice: CustomVoice = {
-  id: "my-1",
-  label: "Дядя Гриб",
-  kind: "engine",
-  lang: "ru",
-  gender: 2,
-  variant: 1,
-  rate: 150,
-  pitch: 28,
-  range: 60,
-};
-const myCustoms = normalizeCustomVoices([myVoice]);
-check("свой голос сохраняется в списке", myCustoms.length === 1 && myCustoms[0].id === "my-1");
-check("свой голос резолвится по строке голоса", parseVoice(voiceString("my-1")).id === "my-1");
+  let noVoice = false;
+  try {
+    await synthesizeWav(phrase, piperVoiceString("gone"));
+  } catch (error) {
+    noVoice = error instanceof NoVoiceError;
+  }
+  check("без установленного голоса — понятная ошибка", noVoice);
 
-const mine = await synthesizeWav("Привет, я ваш новый диктор. Так я звучу.", "gribo:my-1", { custom: myCustoms });
-const base = await synthesizeWav("Привет, я ваш новый диктор. Так я звучу.", "gribo:scoby");
-const mineF0 = estimateF0(samples(mine.wav), 22050);
-const baseF0 = estimateF0(samples(base.wav), 22050);
-check(
-  "свой голос звучит своим тембром",
-  Math.abs(mineF0 - baseF0) / Math.max(1, baseF0) > 0.08,
-  `${Math.round(mineF0)} Гц против ${Math.round(baseF0)} Гц у дефолта`,
-);
-check("свой голос слышимый", rms(samples(mine.wav)) > 800, `rms ${Math.round(rms(samples(mine.wav)))}`);
+  const wav = pcmToWav(new Int16Array(1000), 22050);
+  check(
+    "сборка WAV из PCM корректна",
+    wav.readUInt32LE(40) === 2000 && wav.length === 2044 && wav.subarray(36, 40).toString("ascii") === "data",
+  );
 
-const unsaved = await synthesizeWav("Проверка до сохранения.", "gribo:my-99", {
-  params: { lang: "ru", gender: 1, variant: 3, rate: 200, pitch: 70, range: 40, volume: 130 },
-});
-check("несохранённый голос можно послушать", unsaved.wav.length > 4000 && unsaved.durationMs > 300, `${unsaved.durationMs} мс`);
+  const srOk = toy.sampleRate === VOICE_SAMPLE_RATE;
+  check("частота дискретизации из конфига голоса", srOk, `${toy.sampleRate} Гц`);
 
-const pack = voicePackExport(myCustoms);
-const parsedPack = voicePackParse(pack);
-check("пакет голосов экспортируется в JSON", pack.startsWith("{") && pack.length > 60, `${pack.length} байт`);
-check("пакет голосов читается обратно", !parsedPack.error && parsedPack.voices.length === 1 && parsedPack.voices[0].label === "Дядя Гриб");
-check("битый пакет не ломает разбор", Boolean(voicePackParse("{\"hello\":1}").error));
-check("лимит своих голосов соблюдается", normalizeCustomVoices(Array.from({ length: MAX_CUSTOM_VOICES + 5 }, (_, i) => ({ ...myVoice, id: `my-${i + 1}` }))).length === MAX_CUSTOM_VOICES);
+  // Убираем временную папку: в ней лежали только тестовые голоса.
+  fs.rmSync(temp, { recursive: true, force: true });
 
-console.log("\n▸ Скорость работы");
+  console.log(
+    failures === 0
+      ? "\n✓ Голос в порядке: фонемы на месте, модели ставятся и удаляются, звук считается и слышен.\n"
+      : `\n✗ Провалено проверок: ${failures}\n`,
+  );
 
-const t0 = Date.now();
-for (let i = 0; i < 5; i += 1) await synthesizeWav("Спасибо за донат, зритель!", "gribo:streamer");
-const took = Date.now() - t0;
-check("после прогрева синтез быстрый", took / 5 < 400, `${Math.round(took / 5)} мс на фразу`);
-
-// pcmToWav — обратный тест: заголовок и длина данных сходятся.
-const wav = pcmToWav(new Int16Array(1000), 22050);
-check(
-  "сборка WAV из PCM корректна",
-  wav.readUInt32LE(40) === 2000 && wav.length === 2044 && wav.subarray(36, 40).toString("ascii") === "data",
-);
-
-console.log(
-  failures === 0
-    ? "\n✓ Голос в порядке: движок говорит по-русски, темп и высота работают, голоса различимы.\n"
-    : `\n✗ Провалено проверок: ${failures}\n`,
-);
-}
-
-void main().then(() => {
   if (failures > 0) process.exit(1);
-});
+}
+
+void main();

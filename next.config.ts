@@ -5,11 +5,23 @@ const nextConfig: NextConfig = {
   // desktop app (Electron) so a streamer can install Гриб.TV on their PC.
   output: "standalone",
   // Keep native / socket libraries outside the bundler.
-  serverExternalPackages: ["ws", "pg", "bcryptjs", "@electric-sql/pglite", "@echogarden/espeak-ng-emscripten"],
+  serverExternalPackages: [
+    "ws",
+    "pg",
+    "bcryptjs",
+    "@electric-sql/pglite",
+    "@echogarden/espeak-ng-emscripten",
+    // Нейросетевой голос: нативная библиотека с бинарниками под каждую ОС.
+    "onnxruntime-node",
+  ],
   // Движок речи грузит словари из своего пакета (24 МБ .data) — их надо
   // протащить в standalone, иначе в собранном приложении голос промолчит.
   outputFileTracingIncludes: {
-    "/api/voice/tts": ["./node_modules/@echogarden/espeak-ng-emscripten/**"],
+    "/api/voice/tts": [
+      "./node_modules/@echogarden/espeak-ng-emscripten/**",
+      "./node_modules/onnxruntime-node/**",
+    ],
+    "/api/voice/install": ["./node_modules/onnxruntime-node/**"],
   },
   // Installers served from /downloads must never be traced into the standalone
   // bundle (they are distributed via the web page, not shipped inside the app).

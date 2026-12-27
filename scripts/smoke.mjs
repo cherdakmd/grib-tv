@@ -10,6 +10,8 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import fs from "node:fs";
+import path from "node:path";
 import net from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1302,48 +1304,81 @@ try {
     headerHtml.includes('href="/settings"') && headerHtml.includes("Ещё"),
   );
 
-  // 6f. свой движок речи: каталог и WAV
-  const voiceCatalog = await fetch(`${base}/api/voice/catalog`);
-  const voiceBody = await voiceCatalog.json().catch(() => ({}));
+  // 6f. голос: нейросетевые модели Piper
+  const emptyCatalog = await fetch(`${base}/api/voice/catalog`);
+  const emptyBody = await emptyCatalog.json().catch(() => ({}));
   check(
-    "GET /api/voice/catalog → 20 голосов своего движка",
-    voiceCatalog.status === 200 && voiceBody.count >= 20 && Array.isArray(voiceBody.voices) && voiceBody.defaultVoice === "gribo:scoby",
-    `count=${voiceBody.count}, default=${voiceBody.defaultVoice}`,
+    "GET /api/voice/catalog → без голосов честно показывает каталог",
+    emptyCatalog.status === 200 && emptyBody.engine === "piper" && Array.isArray(emptyBody.installed) && emptyBody.installed.length === 0 && emptyBody.presets.length >= 4,
+    `installed=${emptyBody.installed?.length}, presets=${emptyBody.presets?.length}`,
   );
+
+  const noVoiceTts = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет", voice: "piper:irina" }),
+  });
+  const noVoiceBody = await noVoiceTts.json().catch(() => ({}));
   check(
-    "каталог разложен по группам и у голосов есть образцы",
-    Array.isArray(voiceBody.groups) &&
-      voiceBody.groups.length === 4 &&
-      voiceBody.voices.every((v) => v.label && v.sample && v.value.startsWith("gribo:")),
-    voiceBody.groups?.join(", "),
+    "POST /api/voice/tts без голоса → 409 и подсказка, а не 500",
+    noVoiceTts.status === 409 && typeof noVoiceBody.error === "string" && Boolean(noVoiceBody.hint),
+    `HTTP ${noVoiceTts.status}`,
+  );
+
+  // Ставим голос из файла — игрушечную модель из fixtures (это же и проверка API установки).
+  const toyOnnxPath = path.join(root, "scripts", "fixtures", "piper-toy.onnx");
+  const toyJsonPath = path.join(root, "scripts", "fixtures", "piper-toy.onnx.json");
+  const installForm = new FormData();
+  installForm.append("onnx", new Blob([fs.readFileSync(toyOnnxPath)], { type: "application/octet-stream" }), "piper-toy.onnx");
+  installForm.append("json", new Blob([fs.readFileSync(toyJsonPath)], { type: "application/json" }), "piper-toy.onnx.json");
+  const installRes = await fetch(`${base}/api/voice/install`, { method: "POST", body: installForm, headers: { cookie } });
+  const installBody = await installRes.json().catch(() => ({}));
+  check(
+    "POST /api/voice/install (файлы) → голос установлен",
+    installRes.status === 200 && installBody.voice?.id === "piper-toy" && installBody.installed?.length === 1,
+    `HTTP ${installRes.status}, ${installBody.voice?.label ?? installBody.error}`,
+  );
+
+  const badInstall = await fetch(`${base}/api/voice/install`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ preset: "нет-такого" }),
+  });
+  check("POST /api/voice/install с неизвестным id → 404", badInstall.status === 404, `HTTP ${badInstall.status}`);
+
+  const catalogNow = await fetch(`${base}/api/voice/catalog`).then((r) => r.json()).catch(() => ({}));
+  check(
+    "установленный голос виден в каталоге для пульта и OBS",
+    Array.isArray(catalogNow.installed) && catalogNow.installed.length === 1 && catalogNow.installed[0].label && catalogNow.defaultVoice === "piper:piper-toy",
+    `default=${catalogNow.defaultVoice}`,
   );
 
   const tts = await fetch(`${base}/api/voice/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "Привет, я гриб Скоби. Налей чаю.", voice: "gribo:scoby" }),
+    body: JSON.stringify({ text: "Привет, я гриб Скоби. Налей чаю.", voice: "piper:piper-toy" }),
   });
   const ttsBuf = Buffer.from(await tts.arrayBuffer());
   const ttsDuration = Number(tts.headers.get("x-duration-ms") ?? 0);
   check(
-    "POST /api/voice/tts → WAV своего синтеза",
+    "POST /api/voice/tts → WAV нейросетевого голоса",
     tts.status === 200 &&
       tts.headers.get("content-type")?.includes("audio/wav") === true &&
       ttsBuf.subarray(0, 4).toString("ascii") === "RIFF" &&
-      ttsBuf.length > 40000 &&
-      ttsDuration > 800,
+      ttsBuf.length > 20000 &&
+      ttsDuration > 200,
     `${ttsBuf.length} байт, ${ttsDuration} мс речи`,
   );
 
   const ttsSlow = await fetch(`${base}/api/voice/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "Чай и сахар.", voice: "gribo:kid", rate: 0.7 }),
+    body: JSON.stringify({ text: "Чай и сахар.", voice: "piper:piper-toy", rate: 0.7 }),
   });
   const ttsFast = await fetch(`${base}/api/voice/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "Чай и сахар.", voice: "gribo:kid", rate: 1.5 }),
+    body: JSON.stringify({ text: "Чай и сахар.", voice: "piper:piper-toy", rate: 1.5 }),
   });
   const slowMs = Number(ttsSlow.headers.get("x-duration-ms") ?? 0);
   const fastMs = Number(ttsFast.headers.get("x-duration-ms") ?? 0);
@@ -1356,7 +1391,7 @@ try {
   });
   check("POST /api/voice/tts с пустым текстом → 400", ttsEmpty.status === 400, `HTTP ${ttsEmpty.status}`);
 
-  const ttsGet = await fetch(`${base}/api/voice/tts?text=${encodeURIComponent("Тишина в банке")}&voice=baritone`);
+  const ttsGet = await fetch(`${base}/api/voice/tts?text=${encodeURIComponent("Тишина в банке")}&voice=piper:piper-toy`);
   const ttsGetBuf = Buffer.from(await ttsGet.arrayBuffer());
   check(
     "GET /api/voice/tts?text=… → WAV (ссылку можно вставить в OBS)",
@@ -1367,101 +1402,28 @@ try {
   const settingsWithVoice = await fetch(`${base}/api/integrations/settings`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", cookie },
-    body: JSON.stringify({
-      speech: { enabled: true, voice: "gribo:pirate", tune: { pitch: 90, rate: 200, range: 45 } },
-    }),
+    body: JSON.stringify({ speech: { enabled: true, voice: "piper:piper-toy", rate: 1.2 } }),
   });
   const voiceSaved = (await settingsWithVoice.json().catch(() => ({})))?.settings?.speech;
   check(
-    "свой голос и тембр сохраняются в настройках",
-    voiceSaved?.voice === "gribo:pirate" && voiceSaved?.tune?.pitch === 90 && voiceSaved?.tune?.rate === 200,
+    "выбранный голос и темп сохраняются в настройках",
+    voiceSaved?.voice === "piper:piper-toy" && voiceSaved?.rate === 1.2,
     `voice=${voiceSaved?.voice}`,
   );
-  const tuneClamp = await fetch(`${base}/api/integrations/settings`, {
+  const rateClamp = await fetch(`${base}/api/integrations/settings`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", cookie },
-    body: JSON.stringify({ speech: { tune: { pitch: 9999, rate: 5, range: 500 } } }),
+    body: JSON.stringify({ speech: { rate: 9 } }),
   });
-  const clamped = (await tuneClamp.json().catch(() => ({})))?.settings?.speech?.tune;
-  check(
-    "тембр клампится в разумные пределы",
-    clamped?.pitch === 99 && clamped?.rate === 80 && clamped?.range === 100,
-    `pitch=${clamped?.pitch}, rate=${clamped?.rate}`,
-  );
+  const clamped = (await rateClamp.json().catch(() => ({})))?.settings?.speech?.rate;
+  check("темп клампится в разумные пределы", clamped === 1.6, `rate=${clamped}`);
 
-  // 6g. свои голоса и дикторы: сохраняются в настройках, видны в каталоге, звучат
-  const myVoice = {
-    id: "my-1",
-    label: "Дядя Гриб",
-    kind: "engine",
-    lang: "ru",
-    gender: 2,
-    variant: 1,
-    rate: 150,
-    pitch: 28,
-    range: 60,
-    sample: "Привет, я ваш новый диктор.",
-    note: "Проверка своих голосов",
-  };
-  const customPatch = await fetch(`${base}/api/integrations/settings`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", cookie },
-    body: JSON.stringify({
-      speech: {
-        customVoices: [myVoice, { id: "my-2", label: "Из системы", kind: "system", voice: "Microsoft Irina" }, { label: "" }],
-      },
-    }),
-  });
-  const customSaved = (await customPatch.json().catch(() => ({})))?.settings?.speech?.customVoices;
+  const delVoice = await fetch(`${base}/api/voice/install?id=piper-toy`, { method: "DELETE", headers: { cookie } });
+  const delBody = await delVoice.json().catch(() => ({}));
   check(
-    "свои голоса и дикторы сохраняются в настройках",
-    customPatch.status === 200 &&
-      Array.isArray(customSaved) &&
-      customSaved.length === 2 &&
-      customSaved[0]?.id === "my-1" &&
-      customSaved[1]?.kind === "system" &&
-      customSaved[1]?.voice === "Microsoft Irina",
-    `сохранено ${customSaved?.length} из 3 (пустой отброшен)`,
-  );
-
-  const customCatalog = await fetch(`${base}/api/voice/catalog`);
-  const customCatalogBody = await customCatalog.json().catch(() => ({}));
-  check(
-    "свои голоса попадают в каталог для пульта и OBS",
-    customCatalog.status === 200 &&
-      Array.isArray(customCatalogBody.custom) &&
-      customCatalogBody.custom.length === 2 &&
-      customCatalogBody.custom[0]?.value === "gribo:my-1" &&
-      customCatalogBody.count === customCatalogBody.voices.length + 2,
-    `count=${customCatalogBody.count}, своих=${customCatalogBody.custom?.length}`,
-  );
-
-  const myTts = await fetch(`${base}/api/voice/tts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: "Дядя Гриб на связи.", voice: "gribo:my-1" }),
-  });
-  const myBuf = Buffer.from(await myTts.arrayBuffer());
-  check(
-    "установленный свой голос звучит по строке gribo:my-…",
-    myTts.status === 200 && myBuf.subarray(0, 4).toString("ascii") === "RIFF" && myBuf.length > 20000,
-    `${myBuf.length} байт`,
-  );
-
-  const draftTts = await fetch(`${base}/api/voice/tts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      text: "Проверка до сохранения.",
-      voice: "gribo:my-99",
-      params: { lang: "ru", gender: 1, variant: 3, rate: 210, pitch: 74, range: 40 },
-    }),
-  });
-  const draftBuf = Buffer.from(await draftTts.arrayBuffer());
-  check(
-    "ещё не сохранённый голос можно послушать (params)",
-    draftTts.status === 200 && draftBuf.subarray(0, 4).toString("ascii") === "RIFF" && draftBuf.length > 20000,
-    `${draftBuf.length} байт`,
+    "DELETE /api/voice/install → голос удалён",
+    delVoice.status === 200 && Array.isArray(delBody.installed) && delBody.installed.length === 0,
+    `HTTP ${delVoice.status}`,
   );
 
   // 7. 404-страница

@@ -1,16 +1,12 @@
 // ===========================================================================
-// voice/engine.ts — движок речи на eSpeak-NG (WASM), установленный вместе с
-// приложением.
+// voice/engine.ts — eSpeak-NG (WASM) как фонетизатор для голосов Piper.
 //
-// Почему так: раньше здесь стоял самодельный формантный синтезатор — он честно
-// работал офлайн, но звучал кашей. eSpeak-NG — настоящий движок с русским
-// словарём и правилами чтения: разборчиво, слышно, с вариациями голоса
-// (мужской/женский, +m1…+m7, +f1…+f5, ru / ru-cl / ru-LV). Он лежит в
-// node_modules и считается на сервере: ни моделей на гигабайт, ни интернета.
-//
-// Модуль синхронный по данным (WAV собирается сразу), но загрузка WASM и
-// словарей — асинхронная, поэтому наружу отдаём Promise. Emscripten-воркер
-// держит состояние голоса, поэтому синтезы сериализуются очередью.
+// Раньше здесь жил «Грибофон» — синтез речи самим eSpeak. Звучал он, мягко
+// говоря, как робот из 90-х, поэтому голоса теперь нейросетевые (Piper, см.
+// piper.ts). Но eSpeak остался в деле: модели Piper обучены на его фонемах,
+// поэтому именно он превращает текст в IPA («p__rʲ_i_vʲ_ˈe_t»), а уже по этим
+// фонемам считается настоящий голос. Ничего не скачивается: 24 МБ словарей
+// лежат внутри приложения.
 // ===========================================================================
 
 import path from "node:path";
@@ -18,43 +14,22 @@ import { createRequire } from "node:module";
 
 export const VOICE_SAMPLE_RATE = 22050;
 
-export type EngineVoice = {
-  /** Язык/диалект: ru, ru-cl (классический), ru-LV (латвийский). */
-  lang: "ru" | "ru-cl" | "ru-LV";
-  /** 1 — мужской, 2 — женский. */
-  gender: 1 | 2;
-  /** Вариант eSpeak: 0 — базовый, 1…7 — мужские, 1…5 — женские. */
-  variant: number;
-  /** Скорость в словах в минуту (80…300). */
-  rate: number;
-  /** Высота 0…99 (50 — середина). */
-  pitch: number;
-  /** Диапазон интонации 0…100: 0 — ровный робот. */
-  range: number;
-  /** Громкость 0…200. */
-  volume: number;
-};
-
-export type SynthResult = { wav: Buffer; durationMs: number; sampleRate: number };
-
 // --- типы emscripten-обёртки eSpeak-NG -------------------------------------
+type VoidPtr = { ptr: number };
+
 type ESpeakWorker = {
   set_voice: (name: string, lang: string, gender: number, age: number, variant: number) => void;
-  set_rate: (rate: number) => void;
-  set_pitch: (pitch: number) => void;
-  set_range: (range: number) => void;
-  set_volume: (volume: number) => void;
-  get_samplerate: () => number;
-  synthesize: (text: string, cb: (audio: Int16Array, events: unknown[]) => boolean) => void;
+  /** Текст → строка фонем IPA, разделённых «_». */
+  text_to_phonemes: (text: string, useIpa: boolean) => VoidPtr;
 };
 
 type ESpeakModule = {
   eSpeakNGWorker: new () => ESpeakWorker;
+  HEAPU8: Uint8Array;
 };
 
-let modulePromise: Promise<ESpeakModule> | null = null;
-let workerPromise: Promise<ESpeakWorker> | null = null;
-/** Очередь: воркер один, состояние голоса глобальное. */
+let workerPromise: Promise<{ worker: ESpeakWorker; module: ESpeakModule }> | null = null;
+/** Очередь: воркер один, состояние голоса в нём глобальное. */
 let queue: Promise<unknown> = Promise.resolve();
 
 function packageDir(): string {
@@ -73,7 +48,7 @@ function packageDir(): string {
   return path.join(process.cwd(), "node_modules", "@echogarden", "espeak-ng-emscripten");
 }
 
-async function loadEngine(): Promise<ESpeakWorker> {
+async function loadEngine(): Promise<{ worker: ESpeakWorker; module: ESpeakModule }> {
   if (!workerPromise) {
     workerPromise = (async () => {
       const dir = packageDir();
@@ -81,9 +56,8 @@ async function loadEngine(): Promise<ESpeakWorker> {
       const factory = (mod.default ?? mod) as unknown as (opts: {
         locateFile: (name: string) => string;
       }) => Promise<ESpeakModule>;
-      modulePromise = factory({ locateFile: (name: string) => path.join(dir, name) });
-      const resolved = await modulePromise;
-      return new resolved.eSpeakNGWorker();
+      const resolved = await factory({ locateFile: (name: string) => path.join(dir, name) });
+      return { worker: new resolved.eSpeakNGWorker(), module: resolved };
     })().catch((error) => {
       workerPromise = null;
       throw error;
@@ -98,30 +72,34 @@ function withLock<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/**
- * «Плохо слышно» — частая беда синтеза: eSpeak отдаёт тихий пик (~15 % шкалы).
- * Поднимаем пик до 90 % полной шкалы, но не более чем в 2.5 раза, и срезаем DC —
- * иначе в OBS голос тонул под музыкой.
- */
-function boost(pcm: Int16Array): void {
-  if (pcm.length === 0) return;
-  let sum = 0;
-  let peak = 0;
-  for (let i = 0; i < pcm.length; i += 1) {
-    sum += pcm[i];
-    const abs = Math.abs(pcm[i]);
-    if (abs > peak) peak = abs;
+/** Строка из памяти WASM: возвращаемый указатель — обычный C-char*. */
+function readCString(module: ESpeakModule, ptr: number): string {
+  const bytes: number[] = [];
+  for (let i = ptr; i < ptr + 16384; i += 1) {
+    const byte = module.HEAPU8[i];
+    if (byte === 0) break;
+    bytes.push(byte);
   }
-  const dc = Math.round(sum / pcm.length);
-  if (peak === 0) return;
-  const gain = Math.min(2.5, (0.9 * 32767) / Math.max(1, peak));
-  for (let i = 0; i < pcm.length; i += 1) {
-    const v = Math.round((pcm[i] - dc) * gain);
-    pcm[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
-  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-/** PCM-байты eSpeak → WAV 16 бит моно. */
+/**
+ * Текст → фонемы IPA в формате eSpeak (`p__rʲ_i_vʲ_ˈe_t`, фонемы через «_»).
+ * `espeakVoice` берётся из конфига голоса Piper (`espeak.voice`, например `ru`).
+ */
+export function phonemize(text: string, espeakVoice = "ru"): Promise<string> {
+  const clean = String(text ?? "").trim();
+  if (!clean) return Promise.resolve("");
+  return withLock(async () => {
+    const { worker, module } = await loadEngine();
+    const voice = espeakVoice || "ru";
+    worker.set_voice(voice, voice, 1, 0, 0);
+    const pointer = worker.text_to_phonemes(clean, true);
+    return readCString(module, pointer.ptr);
+  });
+}
+
+/** PCM-байты → WAV 16 бит моно. */
 export function pcmToWav(pcm: Int16Array, sampleRate: number): Buffer {
   const bytes = pcm.length * 2;
   const buf = Buffer.alloc(44 + bytes);
@@ -142,44 +120,7 @@ export function pcmToWav(pcm: Int16Array, sampleRate: number): Buffer {
   return buf;
 }
 
-/** Синтез текста голосом движка. Сериализован: воркер один на процесс. */
-export function speak(text: string, voice: EngineVoice): Promise<SynthResult> {
-  return withLock(async () => {
-    const worker = await loadEngine();
-    worker.set_voice("ru", voice.lang === "ru" ? "ru" : voice.lang === "ru-cl" ? "ru-cl" : "ru", voice.gender, 0, voice.variant);
-    worker.set_rate(voice.rate);
-    worker.set_pitch(voice.pitch);
-    worker.set_range(voice.range);
-    worker.set_volume(voice.volume);
-
-    const chunks: Int16Array[] = [];
-    worker.synthesize(text, (audio) => {
-      // Копируем: HEAP переиспользуется между колбэками.
-      chunks.push(Int16Array.from(audio));
-      return false;
-    });
-    const total = chunks.reduce((sum, c) => sum + c.length, 0);
-    const pcm = new Int16Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      pcm.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const sampleRate = worker.get_samplerate() || VOICE_SAMPLE_RATE;
-    boost(pcm);
-    return { wav: pcmToWav(pcm, sampleRate), durationMs: Math.round((total / sampleRate) * 1000), sampleRate };
-  });
-}
-
-/** Прогрев: первый синтез тянет 24 МБ словарей, лучше сделать это заранее. */
+/** Прогрев: первый вызов тянет 24 МБ словарей eSpeak, лучше сделать это заранее. */
 export function warmup(): Promise<void> {
-  return speak("прогрев", {
-    lang: "ru",
-    gender: 1,
-    variant: 0,
-    rate: 240,
-    pitch: 50,
-    range: 30,
-    volume: 100,
-  }).then(() => undefined);
+  return phonemize("прогрев", "ru").then(() => undefined);
 }

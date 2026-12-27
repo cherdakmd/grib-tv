@@ -11,6 +11,11 @@ next-env.d.ts
 .env.local
 .env.*.local
 
+# папка данных: база, установленные голоса Piper (.onnx) и манифест
+.grib-data/
+*.onnx
+!scripts/fixtures/*.onnx
+
 # десктоп-приложение: зависимости, собранный runtime и установщики
 desktop/node_modules/
 desktop/runtime/

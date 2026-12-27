@@ -1,60 +1,29 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_VOICE_ID, VOICE_CATALOG, VOICE_GROUPS, customToMeta, voiceString } from "@/lib/voice";
-import type { CustomVoice } from "@/lib/voice";
-import { getSettingsRow, toSettingsDTO } from "@/lib/server";
+import { PIPER_PRESETS, listPiperVoices, presetUrls } from "@/lib/voice";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Свои голоса и дикторы лежат в настройках — отдаём их вместе с каталогом,
-// чтобы выбирать одним кликом и в пульте, и в оверлее для OBS.
-async function loadCustomVoices(): Promise<CustomVoice[]> {
-  try {
-    const settings = toSettingsDTO(await getSettingsRow());
-    return settings.speech.customVoices ?? [];
-  } catch {
-    return [];
-  }
-}
+// ===========================================================================
+// /api/voice/catalog — что можно выбрать и что можно поставить.
+//
+// installed — уже установленные нейросетевые голоса (файлы в папке данных),
+// presets   — голоса каталога, которые приложение скачает само,
+// system    — голоса ОС приходят из браузера, сервер их не видит.
+// ===========================================================================
 
-// Каталог своего движка: всё уже внутри приложения, скачивать нечего.
 export async function GET() {
-  const custom = await loadCustomVoices();
+  const installed = await listPiperVoices();
+  const base = process.env.GRIB_VOICE_PRESET_BASE || undefined;
   return NextResponse.json({
-    engine: "espeak-ng",
-    defaultVoice: voiceString(DEFAULT_VOICE_ID),
-    groups: VOICE_GROUPS,
-    count: VOICE_CATALOG.length + custom.length,
-    voices: VOICE_CATALOG.map((v) => ({
-      id: v.id,
-      value: voiceString(v.id),
-      label: v.label,
-      group: v.group,
-      tagline: v.tagline,
-      tags: v.tags,
-      sample: v.sample,
-      pitch: v.params.pitch,
-      rate: v.params.rate,
-      range: v.params.range,
-      lang: v.params.lang,
-      gender: v.params.gender,
+    engine: "piper",
+    defaultVoice: installed[0] ? `piper:${installed[0].id}` : "",
+    count: installed.length,
+    installed,
+    presets: PIPER_PRESETS.map((preset) => ({
+      ...preset,
+      urls: presetUrls(preset, base),
+      installed: installed.some((v) => v.id === preset.id),
     })),
-    custom: custom.map((v) => {
-      const meta = customToMeta(v);
-      return {
-        id: v.id,
-        value: voiceString(v.id),
-        label: meta.label,
-        group: meta.group,
-        tagline: meta.tagline,
-        sample: v.sample ?? "",
-        pitch: v.pitch,
-        rate: v.rate,
-        range: v.range,
-        lang: v.lang,
-        gender: v.gender,
-        kind: v.kind,
-      };
-    }),
   });
 }

@@ -39,7 +39,7 @@ type SectionId = "sound" | "voice" | "overlay" | "integrations" | "pet" | "data"
 
 const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: React.ReactNode }> = [
   { id: "sound", label: "Звук", hint: "Громкость, тембр, группы, свои сигналы", icon: <Volume2 size={16} /> },
-  { id: "voice", label: "Голос и реплики", hint: "Свой движок, каталог из 20 голосов, свои фразы", icon: <Mic size={16} /> },
+  { id: "voice", label: "Голос и реплики", hint: "Нейросетевые голоса Piper, свои фразы и профили", icon: <Mic size={16} /> },
   { id: "overlay", label: "Оверлей и OBS", hint: "Редактор блоков, ссылки, звук и голос в эфире", icon: <MonitorPlay size={16} /> },
   { id: "integrations", label: "Интеграции", hint: "Twitch, донаты, баллы канала, Telegram", icon: <Plug size={16} /> },
   { id: "pet", label: "Питомец", hint: "Внешность, гардероб, журнал, цели, статистика", icon: <Palette size={16} /> },
@@ -203,11 +203,12 @@ export default function SettingsHub({
             <Mic size={18} className="text-tea-600" /> Голос и реплики
           </h2>
           <p className="mt-1 text-[0.8rem] font-semibold leading-relaxed text-tea-900/55">
-            Два движка на выбор: свой (Грибофон — eSpeak-NG внутри программы: русский словарь и 20 голосов, без
-            интернета) и системный (Web Speech API). Здесь же свои фразы на события, свои болталки и профили голоса.
+            Нейросетевые голоса Piper: ставятся из каталога одной кнопкой или из файла `.onnx` + `.onnx.json`,
+            считаются на этом компьютере — без интернета во время эфира. Второй вариант — системный Web Speech.
+            Здесь же свои фразы на события, свои болталки и профили голоса.
           </p>
           <div className="mt-3">
-            <Spoiler title="Движок, голос, свои реплики и профили" hint="Свой синтезатор + Web Speech, без mp3" icon={<Mic size={15} />} open>
+            <Spoiler title="Движок, голос, свои реплики и профили" hint="Piper (нейросеть) + Web Speech, без интернета" icon={<Mic size={15} />} open>
               <VoiceCard initial={speech ?? DEFAULT_SPEECH} replica={replica} />
             </Spoiler>
           </div>

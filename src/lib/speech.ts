@@ -1,10 +1,10 @@
 // ===========================================================================
 // speech.ts — синтез речи: гриб говорит вслух.
 //
-// Никаких внешних сервисов и mp3: используется Web Speech API браузера
-// (speechSynthesis), поэтому голос работает офлайн и в OBS-браузере. Настройки
-// (тембр, темп, громкость, выбранный голос) живут в базе вместе с остальными —
-// значит, OBS-оверлей говорит тем же голосом, что и пульт.
+// Никаких внешних сервисов: основной голос — нейросеть Piper, она считается
+// нашим сервером (lib/voice), второй вариант — Web Speech API браузера. Настройки
+// (темп, громкость, выбранный голос) живут в базе вместе с остальными — значит,
+// OBS-оверлей говорит тем же голосом, что и пульт.
 //
 // Модуль чистый: тексты и нормализация настроек. Само озвучивание — в
 // use-speech.ts, потому что это браузерный API.
@@ -12,18 +12,15 @@
 
 import { clamp, type EventDTO, type Mood } from "./game";
 import { cosmeticById, DEFAULT_REPLICA_PHRASE } from "./cosmetics";
-import { normalizeCustomVoices, type CustomVoice } from "./voice/catalog";
 
 /** Сохранённый «свой голос»: имя + параметры, чтобы переключаться в один клик. */
 export type VoiceProfile = {
   id: string;
   label: string;
-  /** `gribo:pirate` — свой движок, иначе имя системного голоса. */
+  /** `piper:<id>` — нейросетевой голос, иначе имя системного голоса. */
   voice: string;
   rate: number;
   pitch: number;
-  /** Подстройка тембра своего движка (у старых профилей её нет). */
-  tune?: SpeechSettings["tune"];
 };
 
 export type SpeechSettings = {
@@ -35,8 +32,8 @@ export type SpeechSettings = {
   /** Громкость 0..100. */
   volume: number;
   /**
-   * Строка голоса: `gribo:<id>` — свой движок (см. lib/voice), иначе имя
-   * голоса из speechSynthesis.getVoices(); пусто — автоматически.
+   * Строка голоса: `piper:<id>` — нейросетевой голос из lib/voice, иначе имя
+   * голоса из speechSynthesis.getVoices(); пусто — первый установленный.
    */
   voice: string;
   /** Говорить реплики из событий (донаты, чай, лечение). */
@@ -49,13 +46,6 @@ export type SpeechSettings = {
   chatterLines: string[];
   /** Сохранённые голоса пользователя. */
   profiles: VoiceProfile[];
-  /** Свои голоса и дикторы (установленные вручную или взятые из системы). */
-  customVoices: CustomVoice[];
-  /**
-   * Ручная подстройка своего движка (0 — как в голосе каталога):
-   * высота 0..99, скорость 80..300 слов/мин, диапазон интонации 1..100.
-   */
-  tune: { pitch: number; rate: number; range: number };
 };
 
 export const DEFAULT_SPEECH: SpeechSettings = {
@@ -63,15 +53,13 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   rate: 1,
   pitch: 1.05,
   volume: 80,
-  // По умолчанию — свой движок: он есть всегда, даже без русского голоса в ОС.
-  voice: "gribo:scoby",
+  // Пусто — «первый установленный голос»: так настройки переживают удаление модели.
+  voice: "",
   events: true,
   chatter: false,
   phrases: {},
   chatterLines: [],
   profiles: [],
-  customVoices: [],
-  tune: { pitch: 0, rate: 0, range: 0 },
 };
 
 /** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
@@ -96,24 +84,12 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     phrases: normalizePhrases(raw.phrases),
     chatterLines: normalizeLines(raw.chatterLines),
     profiles: normalizeProfiles(raw.profiles),
-    tune: normalizeTune(raw.tune),
-    customVoices: normalizeCustomVoices(raw.customVoices),
   };
 }
 
-function normalizeTune(input: unknown): SpeechSettings["tune"] {
-  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const pick = (v: unknown, min: number, max: number): number => {
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
-  };
-  return {
-    pitch: pick(raw.pitch, 1, 99),
-    rate: pick(raw.rate, 80, 300),
-    range: pick(raw.range, 1, 100),
-  };
-}
+// Старые настройки хранили голос eSpeak (`gribo:pirate`) и подстройку тембра.
+// Голосов eSpeak больше нет: такой выбор parseVoice() считает «первым
+// установленным», а поле tune просто перестаёт читаться.
 
 function normalizePhrases(input: unknown): Record<string, string> {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -157,7 +133,6 @@ function normalizeProfiles(input: unknown): VoiceProfile[] {
       voice: typeof item.voice === "string" ? item.voice.slice(0, 120) : "",
       rate: clamp(Number(item.rate) || 1, 0.6, 1.6),
       pitch: clamp(Number(item.pitch) || 1, 0.4, 1.8),
-      ...(item.tune ? { tune: normalizeTune(item.tune) } : {}),
     });
     if (out.length >= MAX_PROFILES) break;
   }

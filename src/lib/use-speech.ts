@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechSettings } from "./speech";
 import { speechForEvent } from "./speech";
-import { isGriboVoice, parseVoice } from "./voice/catalog";
+import { parseVoice } from "./voice/catalog";
 import type { EventDTO, Mood } from "./game";
 import { chatterSpeech } from "./speech";
 
@@ -11,19 +11,19 @@ import { chatterSpeech } from "./speech";
 // use-speech.ts — озвучивание реплик гриба.
 //
 // Два движка:
-//   1) свой (gribo:…) — WAV считается на сервере формантным синтезатором,
-//      приходит с /api/voice/tts и играется через <audio>; работает, даже если
-//      в системе нет ни одного русского голоса;
-//   2) системный — Web Speech API браузера (как было раньше).
-// Выбор живёт в строке голоса: «gribo:pirate» или имя системного голоса.
+//   1) нейросетевой (piper:…) — WAV считает наш сервер (Piper + eSpeak-фонемы),
+//      отдаёт /api/voice/tts, играем через <audio>; работает, даже если в
+//      системе нет ни одного русского голоса;
+//   2) системный — Web Speech API браузера.
+// Выбор живёт в строке голоса: «piper:irina» или имя системного голоса.
 // ===========================================================================
 
 type Speech = {
   speak: (text: string) => void;
   voices: Array<{ name: string; lang: string }>;
   supported: boolean;
-  /** Свой движок выбран пользователем. */
-  engine: "gribo" | "system";
+  /** Нейросетевой голос выбран пользователем. */
+  engine: "piper" | "system";
   /** Сказать реплику события (если включено). */
   sayEvent: (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => void;
 };
@@ -47,7 +47,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const engine = parseVoice(settings.voice).engine;
   const browserSpeech = typeof window !== "undefined" && "speechSynthesis" in window;
-  const supported = engine === "gribo" ? true : browserSpeech;
+  const supported = engine === "piper" ? true : browserSpeech;
 
   useEffect(() => {
     if (!supported) return;
@@ -63,7 +63,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   // Свой движок: WAV с сервера + <audio>. Текст один и тот же — из кэша.
   const sayWithEngine = useCallback(
     async (line: string) => {
-      const key = `${settings.voice}|${settings.rate}|${settings.pitch}|${JSON.stringify(settings.tune ?? {})}|${line}`;
+      const key = `${settings.voice}|${settings.rate}|${line}`;
       let url = wavCache.get(key);
       if (!url) {
         const res = await fetch("/api/voice/tts", {
@@ -73,8 +73,6 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
             text: line,
             voice: settings.voice,
             rate: settings.rate,
-            pitch: settings.pitch,
-            tune: settings.tune,
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -96,7 +94,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
       audio.volume = Math.min(1, Math.max(0, settings.volume / 100));
       await audio.play();
     },
-    [settings.voice, settings.rate, settings.pitch, settings.volume, settings.tune],
+    [settings.voice, settings.rate, settings.volume],
   );
 
   const speakSystem = useCallback(
@@ -133,8 +131,8 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
       if (now - lastAt.current < replayMs) return;
       lastAt.current = now;
 
-      // Свой движок: не зависим от системных голосов вообще.
-      if (engine === "gribo") {
+      // Нейросетевой голос: системные голоса не нужны вообще.
+      if (engine === "piper") {
         void sayWithEngine(line).catch(() => speakSystem(line));
         return;
       }
@@ -163,7 +161,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
 export function useEventSpeech(
   events: EventDTO[] | undefined,
   settings: SpeechSettings,
-): { speak: (text: string) => void; voices: Array<{ name: string; lang: string }>; supported: boolean; engine: "gribo" | "system" } {
+): { speak: (text: string) => void; voices: Array<{ name: string; lang: string }>; supported: boolean; engine: "piper" | "system" } {
   const speech = useSpeech(settings);
   const lastId = useRef<string | null>(null);
   const sayRef = useRef(speech.sayEvent);

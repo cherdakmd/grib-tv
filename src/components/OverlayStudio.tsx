@@ -21,8 +21,7 @@ import {
   type StatMetricId,
 } from "@/lib/overlay";
 import { SOUND_CUES } from "@/lib/sound";
-import { parseVoice, voiceString, voicesByGroup } from "@/lib/voice/catalog";
-import type { CustomVoice } from "@/lib/voice/catalog";
+import { parseVoice, piperVoiceString, type PiperVoiceInfo } from "@/lib/voice/catalog";
 
 // ===========================================================================
 // OverlayStudio — полноценный редактор оверлея для OBS (1.16.0).
@@ -229,7 +228,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
   const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
   const [tab, setTab] = useState<TabId>("jar");
   const [presets, setPresets] = useState<Preset[]>([]);
-  const [customVoices, setCustomVoices] = useState<CustomVoice[]>([]);
+  const [customVoices, setCustomVoices] = useState<PiperVoiceInfo[]>([]);
   const [name, setName] = useState("Мой оверлей");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -251,7 +250,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
       const j = await presetRes.json().catch(() => ({}));
       const voices = await voiceRes.json().catch(() => ({}));
       if (Array.isArray(j.presets)) setPresets(j.presets as Preset[]);
-      if (Array.isArray(voices.custom)) setCustomVoices(voices.custom as CustomVoice[]);
+      if (Array.isArray(voices.installed)) setCustomVoices(voices.installed as PiperVoiceInfo[]);
     } catch {
       /* offline */
     }
@@ -769,34 +768,24 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                 <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос</span>
                 <select value={config.voiceName} onChange={(e) => set("voiceName", e.target.value)} className="field-input mt-1">
                   <option value="">Как в настройках</option>
-                  {parsedVoice.engine === "gribo" && parsedVoice.id.startsWith("my-") && !customVoices.some((v) => v.id === parsedVoice.id) && (
-                    <option value={config.voiceName}>Свой голос (нет в базе)</option>
+                  {parsedVoice.engine === "piper" && parsedVoice.id && !customVoices.some((v) => v.id === parsedVoice.id) && (
+                    <option value={config.voiceName}>Голос не найден на диске</option>
                   )}
                   {customVoices.length > 0 && (
-                    <optgroup label="Мои голоса и дикторы">
+                    <optgroup label="Мои голоса (Piper)">
                       {customVoices.map((v) => (
-                        <option key={v.id} value={voiceString(v.id)}>
+                        <option key={v.id} value={piperVoiceString(v.id)}>
                           {v.label}
-                          {v.kind === "system" ? " (из системы)" : ""}
                         </option>
                       ))}
                     </optgroup>
                   )}
-                  {voicesByGroup().map((g) => (
-                    <optgroup key={g.group} label={`Свой движок · ${g.group}`}>
-                      {g.voices.map((v) => (
-                        <option key={v.id} value={voiceString(v.id)}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
                 </select>
               </label>
               <label className="block">
                 <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Системный голос по имени</span>
                 <input
-                  value={config.voiceName.startsWith("gribo:") ? "" : config.voiceName}
+                  value={config.voiceName.startsWith("piper:") ? "" : config.voiceName}
                   onChange={(e) => set("voiceName", e.target.value)}
                   placeholder="пусто — из настроек"
                   className="field-input mt-1"
@@ -805,8 +794,8 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             </div>
             <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-tea-950/[0.04] px-3 py-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/60">
               <Type size={13} className="mt-0.5 shrink-0" />
-              «Свой движок» работает без системных голосов и интернета — 20 голосов из каталога в
-              «Настройки → Голос и реплики». Системное имя нужно, только если хочется голос ОС.
+              Нейросетевые голоса ставятся в «Настройки → Голос и реплики»: каталог Piper или файл
+              `.onnx` + `.onnx.json`. Системное имя нужно, только если хочется голос ОС.
             </p>
           </section>
         )}
