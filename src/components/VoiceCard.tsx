@@ -16,6 +16,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserPlus,
   Volume2,
   Waves,
 } from "lucide-react";
@@ -444,6 +445,18 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               Движок eSpeak-NG внутри программы и голоса системы. Здесь же — <b>свои голоса и дикторы</b>:
               настроить свой, взять системный или установить из файла.
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("voice");
+                requestAnimationFrame(() => {
+                  document.getElementById("settings-my-voices")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                });
+              }}
+              className="mt-2 inline-flex items-center gap-1 rounded-full bg-tea-950/[0.06] px-2.5 py-1 text-[0.68rem] font-extrabold text-tea-800 transition hover:bg-tea-950/12"
+            >
+              <UserPlus size={12} /> Мои голоса · {customs.length}/{MAX_CUSTOM_VOICES}
+            </button>
           </div>
         </div>
         <button
@@ -529,7 +542,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           </div>
 
           {/* --------------------------- МОИ ГОЛОСА --------------------------- */}
-          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
+          <div id="settings-my-voices" className="scroll-mt-24 rounded-2xl border border-tea-700/12 bg-white/60 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
                 Мои голоса и дикторы · {customs.length}/{MAX_CUSTOM_VOICES}
