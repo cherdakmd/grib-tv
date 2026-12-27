@@ -19,9 +19,14 @@ if (!existsSync(join(standalone, "server.js"))) {
   process.exit(1);
 }
 
+// Сборка после предыдущего prepare трассирует desktop/runtime и копирует его
+// внутрь standalone — так runtime начинает вкладываться сам в себя и установщик
+// растёт на десятки мегабайт. Чистим источник и приёмник.
+rmSync(join(standalone, "desktop"), { recursive: true, force: true });
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 cpSync(standalone, target, { recursive: true, verbatimSymlinks: true });
+rmSync(join(target, "desktop"), { recursive: true, force: true });
 
 // Static assets and public folder must sit inside the standalone root.
 const staticSrc = join(root, ".next", "static");

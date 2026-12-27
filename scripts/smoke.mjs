@@ -674,6 +674,17 @@ try {
     "GrowthWeek + growthDaily",
   );
 
+  // --- версии: приложение, десктоп-оболочка и CHANGELOG идут вместе ---
+  const appPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const desktopPkg = JSON.parse(readFileSync(join(root, "desktop", "package.json"), "utf8"));
+  const changelogSrc = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const changelogTop = (changelogSrc.match(/^## \[([\d.]+)\]/m) ?? [])[1];
+  check(
+    "версии приложения и установщика совпадают и есть в CHANGELOG",
+    appPkg.version === desktopPkg.version && changelogTop === appPkg.version,
+    `app ${appPkg.version}, desktop ${desktopPkg.version}, CHANGELOG ${changelogTop}`,
+  );
+
   // --- звук: каталог, движок и подключение к сцене ---
   const soundSrc = readFileSync(join(root, "src", "lib", "sound.ts"), "utf8");
   const engineSrc = readFileSync(join(root, "src", "lib", "sound-engine.ts"), "utf8");
