@@ -11,6 +11,7 @@
 
 import path from "node:path";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 
 export const VOICE_SAMPLE_RATE = 22050;
 
@@ -48,14 +49,34 @@ function packageDir(): string {
   return path.join(process.cwd(), "node_modules", "@echogarden", "espeak-ng-emscripten");
 }
 
+/**
+ * Адрес модуля eSpeak для динамического импорта.
+ *
+ * Важно: путь в Windows (`D:\GribTV\…\espeak-ng.js`) нельзя скармливать
+ * `import()` напрямую — ESM-загрузчик принимает его за URL и падает с
+ * «Received protocol 'd:'». Поэтому всегда переводим путь в `file://`-адрес.
+ */
+export function engineModuleUrl(file: string): string {
+  return pathToFileURL(file).href;
+}
+
 async function loadEngine(): Promise<{ worker: ESpeakWorker; module: ESpeakModule }> {
   if (!workerPromise) {
     workerPromise = (async () => {
       const dir = packageDir();
-      const mod = await import(/* webpackIgnore: true */ path.join(dir, "espeak-ng.js"));
+      let mod: { default?: unknown };
+      try {
+        mod = (await import(/* webpackIgnore: true */ engineModuleUrl(path.join(dir, "espeak-ng.js")))) as { default?: unknown };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Не удалось загрузить eSpeak (фонемы): ${reason}`, { cause: error });
+      }
       const factory = (mod.default ?? mod) as unknown as (opts: {
         locateFile: (name: string) => string;
       }) => Promise<ESpeakModule>;
+      if (typeof factory !== "function") {
+        throw new Error("Модуль eSpeak загрузился, но не отдал фабрику — проверьте установку приложения.");
+      }
       const resolved = await factory({ locateFile: (name: string) => path.join(dir, name) });
       return { worker: new resolved.eSpeakNGWorker(), module: resolved };
     })().catch((error) => {

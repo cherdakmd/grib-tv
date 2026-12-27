@@ -25,7 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "grib-voices-"));
 process.env.GRIB_VOICES_DIR = temp;
 
-import { phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
+import { engineModuleUrl, phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
 import { installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
 import { MAX_TEXT, NoVoiceError, synthesizeWav } from "../src/lib/voice";
 import { parseVoice, piperVoiceString, presetSources, presetUrls, PIPER_PRESETS } from "../src/lib/voice/catalog";
@@ -154,6 +154,16 @@ async function main(): Promise<void> {
 
   const srOk = toy.sampleRate === VOICE_SAMPLE_RATE;
   check("частота дискретизации из конфига голоса", srOk, `${toy.sampleRate} Гц`);
+
+  // Windows-путь нельзя отдавать в import() напрямую: ESM принимает «D:» за
+  // протокол и падает («Received protocol 'd:'»). Проверяем, что путь всегда
+  // превращается в file://-адрес.
+  const engineUrl = engineModuleUrl(path.join(path.sep, "grib", "espeak-ng.js"));
+  check(
+    "модуль eSpeak подключается по file://-адресу (важно для Windows)",
+    engineUrl.startsWith("file://") && !/^[a-z]:/i.test(engineUrl),
+    engineUrl,
+  );
 
   // --- источники скачивания: архив, проверка доступности, подписи ---
   const packBuffer = fs.readFileSync(path.join(here, "fixtures", "piper-pack.zip"));

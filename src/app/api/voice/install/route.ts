@@ -238,6 +238,7 @@ async function runJob(job: InstallJob, sources: VoiceSource[]): Promise<void> {
   for (const state of ready) {
     const source = sources.find((s) => s.id === state.id);
     if (!source) continue;
+    let installed = false;
     try {
       await clean();
       await fetchFromSource(job, state, source, paths, MAX_MODEL_BYTES, MAX_CONFIG_BYTES);
@@ -248,6 +249,7 @@ async function runJob(job: InstallJob, sources: VoiceSource[]): Promise<void> {
         label: preset ? `${preset.label} · ${preset.note}` : undefined,
         source: source.id,
       });
+      installed = true;
       await verifyVoice(job.voiceId);
       state.state = "ok";
       job.state = "done";
@@ -261,6 +263,12 @@ async function runJob(job: InstallJob, sources: VoiceSource[]): Promise<void> {
       state.state = "failed";
       state.error = describe(error);
       job.step = "модель";
+      // Недопроверенный голос не оставляем в списке: пусть лучше будет
+      // понятная ошибка, чем «модель есть, а не говорит».
+      if (installed) {
+        await removeVoice(job.voiceId).catch(() => false);
+        job.voice = undefined;
+      }
       await clean();
     }
   }

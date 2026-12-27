@@ -57,3 +57,26 @@ jobs:
         run: npm run smoke
         env:
           SMOKE_EMBEDDED: "1"
+
+      - name: Проверка голоса (Piper + eSpeak)
+        run: npx tsx scripts/voice-check.ts
+
+  # Отдельная проверка на Windows: там ломались пути в динамическом импорте
+  # eSpeak (`D:` вместо `file://`), и голос не работал только в установщике.
+  voice-windows:
+    name: Голос на Windows (eSpeak + Piper)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Проверка голоса (Piper + eSpeak) на Windows
+        run: npx tsx scripts/voice-check.ts
