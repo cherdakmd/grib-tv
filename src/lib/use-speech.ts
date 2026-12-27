@@ -79,10 +79,10 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   const sayEvent = useCallback(
     (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => {
       if (!settings.enabled || !settings.events) return;
-      const line = speechForEvent(event);
+      const line = speechForEvent(event, settings.phrases);
       if (line) speak(line);
     },
-    [settings.enabled, settings.events, speak],
+    [settings.enabled, settings.events, settings.phrases, speak],
   );
 
   return { speak, voices, supported, sayEvent };
@@ -137,12 +137,13 @@ export function useChatterSpeech(
   useEffect(() => {
     if (!settings.enabled || !settings.chatter || !mood) return;
     // Первая реплика — через полминуты после включения, дальше по интервалу.
-    const first = setTimeout(() => speakRef.current(chatterSpeech(mood, replica)), 30_000);
-    const timer = setInterval(() => speakRef.current(chatterSpeech(mood, replica)), Math.max(45_000, everyMs));
+    const line = () => chatterSpeech(mood, replica, Math.random(), settings.chatterLines);
+    const first = setTimeout(() => speakRef.current(line()), 30_000);
+    const timer = setInterval(() => speakRef.current(line()), Math.max(45_000, everyMs));
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [settings.enabled, settings.chatter, mood, replica, everyMs]);
+  }, [settings.enabled, settings.chatter, settings.chatterLines, mood, replica, everyMs]);
   return speech.speak;
 }

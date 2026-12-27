@@ -9,7 +9,7 @@
 // ===========================================================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cueForEvent, cueToPlay, SOUND_EVENT, SOUND_STORAGE_KEY, type SoundSettings } from "./sound";
+import { cueForEvent, cueToPlay, cueVolume, SOUND_EVENT, SOUND_STORAGE_KEY, type SoundSettings } from "./sound";
 import { playCue, primeAudio } from "./sound-engine";
 
 function readLocal(): SoundSettings | null {
@@ -139,7 +139,7 @@ export function useSoundCues(
       // Своя раскладка: слот может играть другой сигнал или молчать совсем.
       const cue = cueToPlay(current, slot);
       if (!cue) continue;
-      playCue(cue, { pack: current.pack, art, volume: current.volume });
+      playCue(cue, { pack: current.pack, art, volume: cueVolume(current, cue) * 100 });
     }
   }, [events, art]);
 }

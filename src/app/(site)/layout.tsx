@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import MovedToSettings from "@/components/MovedToSettings";
 import SoundLayer from "@/components/SoundLayer";
 import { getSession } from "@/lib/auth";
 import { getSettingsRow, toSettingsDTO } from "@/lib/server";
@@ -29,6 +30,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       />
       {/* Звук на всех страницах, кроме пульта и оверлея — там он уже играет. */}
       <SoundLayer initial={sound} />
+      <MovedToSettings />
       <main className="min-h-[55vh]">{children}</main>
       <SiteFooter />
     </>

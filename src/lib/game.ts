@@ -252,6 +252,12 @@ export type SettingsDTO = {
     voice: string;
     events: boolean;
     chatter: boolean;
+    /** Свои фразы на события: код эффекта → текст. */
+    phrases: Record<string, string>;
+    /** Свои болталки (пусто — встроенные). */
+    chatterLines: string[];
+    /** Сохранённые голоса. */
+    profiles: Array<{ id: string; label: string; voice: string; rate: number; pitch: number }>;
   };
   setupStep: number;
   setupDone: boolean;

@@ -1244,6 +1244,64 @@ try {
     `GET volume=${soundRest?.volume}`,
   );
 
+  // 6d. громкость по группам, свои реплики и профили голоса
+  const groupsPatch = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({
+      sound: { groupVolume: { care: 55, chat: 0, health: 120 } },
+      speech: {
+        phrases: { feed_tea: "Спасибо, {name}!" },
+        chatterLines: ["Скоби жуёт сахар", ""],
+        profiles: [{ label: "Баритон", voice: "Свой голос по имени", rate: 0.8, pitch: 0.6 }],
+      },
+    }),
+  });
+  const groupsBody = await groupsPatch.json().catch(() => ({}));
+  const groupsSound = groupsBody?.settings?.sound;
+  const groupsSpeech = groupsBody?.settings?.speech;
+  check(
+    "PATCH /api/integrations/settings → громкость по группам нормализуется (0..100)",
+    groupsPatch.status === 200 &&
+      groupsSound?.groupVolume?.care === 55 &&
+      groupsSound?.groupVolume?.chat === 0 &&
+      groupsSound?.groupVolume?.health === 100 &&
+      groupsSound?.groupVolume?.growth === 100,
+    `care=${groupsSound?.groupVolume?.care}, health=${groupsSound?.groupVolume?.health}`,
+  );
+  check(
+    "свои реплики сохраняются и пустые строки выкидываются",
+    groupsSpeech?.phrases?.feed_tea === "Спасибо, {name}!" &&
+      Array.isArray(groupsSpeech?.chatterLines) &&
+      groupsSpeech.chatterLines.length === 1,
+    `phrases=${JSON.stringify(groupsSpeech?.phrases)}, lines=${groupsSpeech?.chatterLines?.length}`,
+  );
+  check(
+    "профили голоса сохраняются с меткой и темпом",
+    Array.isArray(groupsSpeech?.profiles) &&
+      groupsSpeech.profiles[0]?.label === "Баритон" &&
+      groupsSpeech.profiles[0]?.rate === 0.8,
+    `profiles=${JSON.stringify(groupsSpeech?.profiles)}`,
+  );
+
+  // 6e. единая страница настроек: разделы, спойлеры, голос и оверлей на месте
+  const settingsPage = await fetch(`${base}/settings`);
+  const settingsHtml = await settingsPage.text();
+  check(
+    "GET /settings → единая страница настроек с разделами",
+    settingsPage.status === 200 &&
+      settingsHtml.includes("Настройки") &&
+      settingsHtml.includes("settings-sound") &&
+      settingsHtml.includes("settings-voice") &&
+      settingsHtml.includes("settings-overlay"),
+    `HTTP ${settingsPage.status}`,
+  );
+  const headerHtml = (await (await fetch(`${base}/`)).text()) || "";
+  check(
+    "шапка ведёт в «Настройки» и не расползается на десяток пунктов",
+    headerHtml.includes('href="/settings"') && headerHtml.includes("Ещё"),
+  );
+
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);
   check("несуществующая страница → 404", notFound.status === 404, `HTTP ${notFound.status}`);

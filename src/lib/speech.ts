@@ -13,6 +13,15 @@
 import { clamp, type EventDTO, type Mood } from "./game";
 import { cosmeticById, DEFAULT_REPLICA_PHRASE } from "./cosmetics";
 
+/** Сохранённый «свой голос»: имя + параметры, чтобы переключаться в один клик. */
+export type VoiceProfile = {
+  id: string;
+  label: string;
+  voice: string;
+  rate: number;
+  pitch: number;
+};
+
 export type SpeechSettings = {
   enabled: boolean;
   /** Темп: 0.6 — медленно, 1.6 — скороговорка. */
@@ -27,6 +36,12 @@ export type SpeechSettings = {
   events: boolean;
   /** Болтать самому раз в N секунд (пузырь + голос). */
   chatter: boolean;
+  /** Свой текст реплики на событие (код эффекта → фраза). Пусто — встроенная. */
+  phrases: Record<string, string>;
+  /** Свои болталки для настроения (пусто — встроенные). */
+  chatterLines: string[];
+  /** Сохранённые голоса пользователя. */
+  profiles: VoiceProfile[];
 };
 
 export const DEFAULT_SPEECH: SpeechSettings = {
@@ -37,7 +52,15 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   voice: "",
   events: true,
   chatter: false,
+  phrases: {},
+  chatterLines: [],
+  profiles: [],
 };
+
+/** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
+export const MAX_PHRASES = 40;
+export const MAX_CHATTER_LINES = 30;
+export const MAX_PROFILES = 8;
 
 export function normalizeSpeechSettings(input: unknown): SpeechSettings {
   const raw = (input ?? {}) as Partial<Record<keyof SpeechSettings, unknown>>;
@@ -53,7 +76,58 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     voice: typeof raw.voice === "string" ? raw.voice.slice(0, 120) : "",
     events: raw.events === undefined ? DEFAULT_SPEECH.events : Boolean(raw.events),
     chatter: raw.chatter === undefined ? DEFAULT_SPEECH.chatter : Boolean(raw.chatter),
+    phrases: normalizePhrases(raw.phrases),
+    chatterLines: normalizeLines(raw.chatterLines),
+    profiles: normalizeProfiles(raw.profiles),
   };
+}
+
+function normalizePhrases(input: unknown): Record<string, string> {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [code, value] of Object.entries(raw)) {
+    if (count >= MAX_PHRASES) break;
+    if (typeof value !== "string") continue;
+    const text = value.trim().slice(0, 180);
+    if (!text || !/^[a-z_]+$/.test(code)) continue;
+    out[code] = text;
+    count += 1;
+  }
+  return out;
+}
+
+function normalizeLines(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const value of input) {
+    if (typeof value !== "string") continue;
+    const line = value.trim().slice(0, 180);
+    if (!line) continue;
+    out.push(line);
+    if (out.length >= MAX_CHATTER_LINES) break;
+  }
+  return out;
+}
+
+function normalizeProfiles(input: unknown): VoiceProfile[] {
+  if (!Array.isArray(input)) return [];
+  const out: VoiceProfile[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const label = typeof item.label === "string" ? item.label.trim().slice(0, 40) : "";
+    if (!label) continue;
+    out.push({
+      id: typeof item.id === "string" && item.id ? item.id.slice(0, 40) : `voice-${out.length + 1}`,
+      label,
+      voice: typeof item.voice === "string" ? item.voice.slice(0, 120) : "",
+      rate: clamp(Number(item.rate) || 1, 0.6, 1.6),
+      pitch: clamp(Number(item.pitch) || 1, 0.4, 1.8),
+    });
+    if (out.length >= MAX_PROFILES) break;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,9 +176,44 @@ export function signaturePhrase(replica: string | null | undefined): string {
   return cosmeticById(replica)?.phrase ?? DEFAULT_REPLICA_PHRASE;
 }
 
+/** События, для которых можно прописать свою фразу (то, что гриб говорит чаще всего). */
+export const SPEECH_EVENTS: Array<{ code: string; label: string }> = [
+  { code: "feed_tea", label: "Подлили чая" },
+  { code: "add_sugar", label: "Добавили сахар" },
+  { code: "pet", label: "Погладили" },
+  { code: "talk", label: "Поговорили" },
+  { code: "sing", label: "Спели песню" },
+  { code: "wash", label: "Помыли банку" },
+  { code: "play", label: "Поиграли" },
+  { code: "sleep", label: "Уложили спать" },
+  { code: "heal", label: "Полечили" },
+  { code: "drain", label: "Слили лишнее" },
+  { code: "overfill", label: "Перелив («через край»)" },
+  { code: "donation_boost", label: "Донат" },
+  { code: "big_feed", label: "Большая подача" },
+  { code: "super_feed", label: "Царская подача" },
+  { code: "feast_combo", label: "Пир-комбо" },
+  { code: "restore", label: "Реанимация" },
+  { code: "mythic_mutate", label: "Мифическая мутация" },
+  { code: "toxin", label: "Пранк-токсин" },
+];
+
 /** Что гриб скажет про конкретное событие (null — молчим). */
-export function speechForEvent(event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">): string | null {
+export function speechForEvent(
+  event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">,
+  phrases?: Record<string, string> | null,
+): string | null {
   const code = String(event.effectCode ?? "");
+  // Своя фраза важнее встроенной: стример сам решает, что говорит гриб.
+  const custom = phrases?.[code];
+  if (custom && custom.trim()) {
+    const money = amountWords(event.amount);
+    const who = String(event.actorName ?? "").trim();
+    return custom
+      .replace(/\{name\}/gi, who)
+      .replace(/\{amount\}/gi, String(Math.round(Number(event.amount ?? 0))))
+      .replace(/\{money\}/gi, money || "донат");
+  }
   const lines = EVENT_LINES[code];
   const money = amountWords(event.amount);
   if (lines && lines.length > 0 && code !== "donation_boost" && code !== "big_feed" && code !== "super_feed") {
@@ -119,7 +228,17 @@ export function speechForEvent(event: Pick<EventDTO, "effectCode" | "actorName" 
 }
 
 /** Свободная болтовня по настроению — с учётом надетой реплики. */
-export function chatterSpeech(mood: Mood, replica: string | null | undefined, seed = Math.random()): string {
+export function chatterSpeech(
+  mood: Mood,
+  replica: string | null | undefined,
+  seed = Math.random(),
+  customLines?: string[] | null,
+): string {
+  // Свои болталки, если стример их написал: они важнее встроенных.
+  if (customLines && customLines.length > 0) {
+    const idx = Math.min(customLines.length - 1, Math.floor(seed * customLines.length));
+    return customLines[idx];
+  }
   const pool = MOOD_LINES[mood] ?? MOOD_LINES.calm;
   // Раз в три реплики гриб говорит свою «фирменную» фразу из коллекции.
   if (seed < 0.34) return signaturePhrase(replica);

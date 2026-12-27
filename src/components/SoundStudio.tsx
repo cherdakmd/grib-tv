@@ -65,6 +65,8 @@ export default function SoundStudio({
   );
 
   const setGroup = (group: SoundGroup, value: boolean) => update({ groups: { [group]: value } as SoundSettings["groups"] });
+  const setGroupVolume = (group: SoundGroup, value: number) =>
+    update({ groupVolume: { ...settings.groupVolume, [group]: value } as SoundSettings["groupVolume"] });
 
   // --- своя раскладка сигналов ---------------------------------------------
   const setBinding = (slot: SoundCueId, value: SoundBinding | "") => {
@@ -225,24 +227,47 @@ export default function SoundStudio({
           <p className="font-display text-[1rem] font-black text-tea-950">Группы событий</p>
           <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">Выключите то, что не нужно слышать в эфире.</p>
           <div className="mt-3 space-y-2">
-            {(Object.keys(SOUND_GROUPS) as SoundGroup[]).map((group) => (
-              <label
-                key={group}
-                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5"
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-[#5d9a3a]"
-                  checked={settings.groups[group] !== false}
-                  onChange={(e) => setGroup(group, e.target.checked)}
-                />
-                <span>
-                  <span className="block text-[0.78rem] font-extrabold text-tea-950">{SOUND_GROUPS[group].label}</span>
-                  <span className="block text-[0.68rem] font-semibold text-tea-800/55">{SOUND_GROUPS[group].hint}</span>
-                </span>
-              </label>
-            ))}
+            {(Object.keys(SOUND_GROUPS) as SoundGroup[]).map((group) => {
+              const gain = settings.groupVolume?.[group] ?? 100;
+              const off = settings.groups[group] === false;
+              return (
+                <div key={group} className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-[#5d9a3a]"
+                      checked={!off}
+                      onChange={(e) => setGroup(group, e.target.checked)}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-[0.78rem] font-extrabold text-tea-950">{SOUND_GROUPS[group].label}</span>
+                        <span className={cn("font-mono text-[0.7rem] font-bold", gain === 0 ? "text-berry" : "text-tea-800/60")}>
+                          {gain}%
+                        </span>
+                      </span>
+                      <span className="block text-[0.68rem] font-semibold text-tea-800/55">{SOUND_GROUPS[group].hint}</span>
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={gain}
+                    disabled={off}
+                    onChange={(e) => setGroupVolume(group, Number(e.target.value))}
+                    className="mt-1.5 w-full accent-tea-600 disabled:opacity-40"
+                    aria-label={`Громкость группы «${SOUND_GROUPS[group].label}»`}
+                  />
+                </div>
+              );
+            })}
           </div>
+          <p className="mt-2 text-[0.68rem] font-semibold leading-relaxed text-tea-900/45">
+            Громкость группы — доля от общей: донаты можно оставить громкими, а уход и болтовню сделать тише, не
+            выключая их совсем.
+          </p>
         </div>
 
         <div className="grib-card p-5">

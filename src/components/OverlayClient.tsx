@@ -125,6 +125,7 @@ export default function OverlayClient({
       volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
       pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
       groups: soundDefaults.groups,
+      groupVolume: soundDefaults.groupVolume,
       bindings,
     };
   }, [config.sound, config.soundVolume, config.soundPack, config.alertCue, soundDefaults]);

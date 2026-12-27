@@ -188,6 +188,8 @@ export type SoundSettings = {
   /** auto — тембр под текущий стиль банки. */
   pack: SoundPackChoice;
   groups: SoundGroupMap;
+  /** Громкость каждой группы отдельно, 0–100 (100 — как общая громкость). */
+  groupVolume: Record<SoundGroup, number>;
   /** Ручная привязка сигналов к событиям: «на чай поставить монетку» и т.п. */
   bindings: SoundBindings;
 };
@@ -197,6 +199,7 @@ export const DEFAULT_SOUND: SoundSettings = {
   volume: 55,
   pack: "auto",
   groups: { care: true, chat: true, donations: true, growth: true, health: true },
+  groupVolume: { care: 100, chat: 100, donations: 100, growth: 100, health: 100 },
   bindings: {},
 };
 
@@ -248,6 +251,13 @@ export function normalizeSoundSettings(input: unknown): SoundSettings {
     if (typeof groupsRaw[key] === "boolean") groups[key] = groupsRaw[key] as boolean;
   }
 
+  const groupVolume: Record<SoundGroup, number> = { ...DEFAULT_SOUND.groupVolume };
+  const groupVolumeRaw = (raw.groupVolume && typeof raw.groupVolume === "object" ? raw.groupVolume : {}) as Record<string, unknown>;
+  for (const key of Object.keys(SOUND_GROUPS) as SoundGroup[]) {
+    const n = Number(groupVolumeRaw[key]);
+    if (Number.isFinite(n)) groupVolume[key] = Math.min(100, Math.max(0, Math.round(n)));
+  }
+
   const bindings: SoundBindings = {};
   const bindingsRaw = (raw.bindings && typeof raw.bindings === "object" ? raw.bindings : {}) as Record<string, unknown>;
   for (const [slot, value] of Object.entries(bindingsRaw)) {
@@ -255,7 +265,7 @@ export function normalizeSoundSettings(input: unknown): SoundSettings {
     if (value === "off" || CUE_IDS.has(value)) bindings[slot as SoundCueId] = value as SoundBinding;
   }
 
-  return { enabled, volume, pack, groups, bindings };
+  return { enabled, volume, pack, groups, groupVolume, bindings };
 }
 
 /** Тембр для конкретной сцены: auto → стиль графики гриба. */
@@ -264,6 +274,13 @@ export function resolvePack(choice: SoundPackChoice, art?: string | null): Sound
   const style = (art ?? "").toLowerCase();
   if (style in SOUND_PACKS) return style as SoundPackId;
   return "real";
+}
+
+/** Громкость сигнала: общая × громкость группы (0–100 → 0–1). */
+export function cueVolume(settings: SoundSettings, cue: SoundCueId): number {
+  const def = SOUND_CUES.find((c) => c.id === cue);
+  const groupGain = def ? (settings.groupVolume?.[def.group] ?? 100) / 100 : 1;
+  return Math.max(0, Math.min(1, (settings.volume / 100) * groupGain));
 }
 
 /** Играть ли сигнал при текущих настройках (и включена ли группа события). */
