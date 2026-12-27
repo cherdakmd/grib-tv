@@ -21,6 +21,7 @@ import {
   type StatMetricId,
 } from "@/lib/overlay";
 import { SOUND_CUES } from "@/lib/sound";
+import { voiceString, voicesByGroup } from "@/lib/voice/catalog";
 
 // ===========================================================================
 // OverlayStudio — полноценный редактор оверлея для OBS (1.16.0).
@@ -757,17 +758,33 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
               <Slider label="Высота голоса" value={Math.round(config.voicePitch * 100)} min={40} max={180} suffix="%" onChange={(v) => set("voicePitch", v / 100)} />
               <label className="block">
                 <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос</span>
+                <select value={config.voiceName} onChange={(e) => set("voiceName", e.target.value)} className="field-input mt-1">
+                  <option value="">Как в настройках</option>
+                  {voicesByGroup().map((g) => (
+                    <optgroup key={g.group} label={`Свой движок · ${g.group}`}>
+                      {g.voices.map((v) => (
+                        <option key={v.id} value={voiceString(v.id)}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Системный голос по имени</span>
                 <input
-                  value={config.voiceName}
+                  value={config.voiceName.startsWith("gribo:") ? "" : config.voiceName}
                   onChange={(e) => set("voiceName", e.target.value)}
-                  placeholder="пусто — автоматически (русский)"
+                  placeholder="пусто — из настроек"
                   className="field-input mt-1"
                 />
               </label>
             </div>
             <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-tea-950/[0.04] px-3 py-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/60">
               <Type size={13} className="mt-0.5 shrink-0" />
-              Имена голосов зависят от системы: список доступных есть на странице «Студия звука» → «Голос гриба».
+              «Свой движок» работает без системных голосов и интернета — 20 голосов из каталога в
+              «Настройки → Голос и реплики». Системное имя нужно, только если хочется голос ОС.
             </p>
           </section>
         )}

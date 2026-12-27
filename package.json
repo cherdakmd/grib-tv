@@ -12,6 +12,7 @@
     "typegen": "next typegen",
     "verify": "npm run typegen && npm run typecheck && npm run lint && npm run build",
     "sound:check": "tsx scripts/sound-check.ts",
+    "voice:check": "tsx scripts/voice-check.ts",
     "smoke": "node scripts/smoke.mjs",
     "db:push": "drizzle-kit push --config=drizzle.config.json",
     "db:generate": "drizzle-kit generate --config=drizzle.config.json",
@@ -52,5 +53,5 @@
     "url": "https://github.com/cherdakmd/grib-tv.git"
   },
   "homepage": "https://github.com/cherdakmd/grib-tv",
-  "version": "1.17.0"
+  "version": "1.18.0"
 }

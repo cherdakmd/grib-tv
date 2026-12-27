@@ -3,20 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechSettings } from "./speech";
 import { speechForEvent } from "./speech";
+import { isGriboVoice, parseVoice } from "./voice/catalog";
 import type { EventDTO, Mood } from "./game";
 import { chatterSpeech } from "./speech";
 
 // ===========================================================================
-// use-speech.ts — озвучивание реплик гриба (Web Speech API).
+// use-speech.ts — озвучивание реплик гриба.
 //
-// Голос синтезируется браузером: ни mp3, ни сети. В OBS это работает так же,
-// как в пульте — источник «Браузер» умеет speechSynthesis.
+// Два движка:
+//   1) свой (gribo:…) — WAV считается на сервере формантным синтезатором,
+//      приходит с /api/voice/tts и играется через <audio>; работает, даже если
+//      в системе нет ни одного русского голоса;
+//   2) системный — Web Speech API браузера (как было раньше).
+// Выбор живёт в строке голоса: «gribo:pirate» или имя системного голоса.
 // ===========================================================================
 
 type Speech = {
   speak: (text: string) => void;
   voices: Array<{ name: string; lang: string }>;
   supported: boolean;
+  /** Свой движок выбран пользователем. */
+  engine: "gribo" | "system";
   /** Сказать реплику события (если включено). */
   sayEvent: (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => void;
 };
@@ -30,10 +37,17 @@ function pickVoice(voices: SpeechSynthesisVoice[], name: string): SpeechSynthesi
   return voices.find((v) => v.lang?.toLowerCase().startsWith("ru")) ?? voices[0] ?? null;
 }
 
+/** Кэш готовых WAV: одну и ту же фразу не считаем дважды. */
+const wavCache = new Map<string, string>();
+const WAV_CACHE_LIMIT = 40;
+
 export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   const [voices, setVoices] = useState<Array<{ name: string; lang: string }>>([]);
   const lastAt = useRef(0);
-  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const engine = parseVoice(settings.voice).engine;
+  const browserSpeech = typeof window !== "undefined" && "speechSynthesis" in window;
+  const supported = engine === "gribo" ? true : browserSpeech;
 
   useEffect(() => {
     if (!supported) return;
@@ -46,15 +60,48 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
     return () => window.speechSynthesis.removeEventListener("voiceschanged", read);
   }, [supported]);
 
-  const speak = useCallback(
-    (text: string) => {
-      if (!settings.enabled || !supported) return;
-      const line = String(text ?? "").trim();
-      if (!line) return;
-      const now = Date.now();
-      // Не тараторим: две фразы ближе двух секунд — это шум в эфире.
-      if (now - lastAt.current < replayMs) return;
-      lastAt.current = now;
+  // Свой движок: WAV с сервера + <audio>. Текст один и тот же — из кэша.
+  const sayWithEngine = useCallback(
+    async (line: string) => {
+      const key = `${settings.voice}|${settings.rate}|${settings.pitch}|${JSON.stringify(settings.tune ?? {})}|${line}`;
+      let url = wavCache.get(key);
+      if (!url) {
+        const res = await fetch("/api/voice/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: line,
+            voice: settings.voice,
+            rate: settings.rate,
+            pitch: settings.pitch,
+            tune: settings.tune,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        url = URL.createObjectURL(blob);
+        if (wavCache.size >= WAV_CACHE_LIMIT) {
+          const first = wavCache.keys().next().value;
+          if (first) {
+            const stale = wavCache.get(first);
+            if (stale) URL.revokeObjectURL(stale);
+            wavCache.delete(first);
+          }
+        }
+        wavCache.set(key, url);
+      }
+      const audio = audioRef.current ?? new Audio();
+      audioRef.current = audio;
+      audio.src = url;
+      audio.volume = Math.min(1, Math.max(0, settings.volume / 100));
+      await audio.play();
+    },
+    [settings.voice, settings.rate, settings.pitch, settings.volume, settings.tune],
+  );
+
+  const speakSystem = useCallback(
+    (line: string) => {
+      if (!browserSpeech) return;
       try {
         const list = window.speechSynthesis.getVoices();
         const utter = new SpeechSynthesisUtterance(line);
@@ -73,7 +120,27 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
         /* браузер без синтеза — просто молчим */
       }
     },
-    [settings.enabled, settings.voice, settings.rate, settings.pitch, settings.volume, supported, replayMs],
+    [browserSpeech, settings.voice, settings.rate, settings.pitch, settings.volume],
+  );
+
+  const speak = useCallback(
+    (text: string) => {
+      if (!settings.enabled) return;
+      const line = String(text ?? "").trim();
+      if (!line) return;
+      const now = Date.now();
+      // Не тараторим: две фразы ближе двух секунд — это шум в эфире.
+      if (now - lastAt.current < replayMs) return;
+      lastAt.current = now;
+
+      // Свой движок: не зависим от системных голосов вообще.
+      if (engine === "gribo") {
+        void sayWithEngine(line).catch(() => speakSystem(line));
+        return;
+      }
+      speakSystem(line);
+    },
+    [settings.enabled, engine, sayWithEngine, speakSystem, replayMs],
   );
 
   const sayEvent = useCallback(
@@ -85,7 +152,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
     [settings.enabled, settings.events, settings.phrases, speak],
   );
 
-  return { speak, voices, supported, sayEvent };
+  return { speak, voices, supported, engine, sayEvent };
 }
 
 /**
@@ -96,7 +163,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
 export function useEventSpeech(
   events: EventDTO[] | undefined,
   settings: SpeechSettings,
-): { speak: (text: string) => void; voices: Array<{ name: string; lang: string }>; supported: boolean } {
+): { speak: (text: string) => void; voices: Array<{ name: string; lang: string }>; supported: boolean; engine: "gribo" | "system" } {
   const speech = useSpeech(settings);
   const lastId = useRef<string | null>(null);
   const sayRef = useRef(speech.sayEvent);
@@ -119,7 +186,7 @@ export function useEventSpeech(
     sayRef.current(top);
   }, [events, settings.enabled]);
 
-  return { speak: speech.speak, voices: speech.voices, supported: speech.supported };
+  return { speak: speech.speak, voices: speech.voices, supported: speech.supported, engine: speech.engine };
 }
 
 /** Болтовня питомца: реплика по настроению и надетой фразе. */

@@ -1,7 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, MessageCircle, Mic, Plus, RotateCcw, Sparkles, Trash2, Volume2 } from "lucide-react";
+import {
+  Check,
+  Cpu,
+  Loader2,
+  MessageCircle,
+  Mic,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Volume2,
+  Waves,
+} from "lucide-react";
 import { cn } from "@/lib/game";
 import {
   DEFAULT_SPEECH,
@@ -14,18 +27,37 @@ import {
   type VoiceProfile,
 } from "@/lib/speech";
 import { useSpeech } from "@/lib/use-speech";
+import {
+  DEFAULT_VOICE_ID,
+  VOICE_CATALOG,
+  catalogVoice,
+  parseVoice,
+  resolveVoiceParams,
+  voiceString,
+  voicesByGroup,
+  type VoiceGroup,
+} from "@/lib/voice/catalog";
 
 // ===========================================================================
-// VoiceCard — «Голос гриба»: синтез речи браузером (Web Speech API).
+// VoiceCard — «Голос гриба».
 //
-// Три вкладки: голос (тембр, темп, высота, свой голос из системы), реплики
-// (свой текст на каждое событие и свои болталки) и профили (готовые наборы
-// «голос + темп + высота», которые переключаются одним кликом).
+// Два движка на выбор:
+//   • свой (Грибофон) — формантный синтезатор внутри приложения: 20 голосов
+//     считаются на месте, ничего не скачивается и не зависит от системных
+//     голосов;
+//   • системный — Web Speech API браузера.
+// Дальше — свои реплики на события, свои болталки и профили голоса.
 // ===========================================================================
 
 const SAMPLES: Array<{ id: string; label: string; text: string }> = [
   { id: "hello", label: "Знакомство", text: "Привет, я чайный гриб. Брожу тут потихоньку." },
-  { id: "donate", label: "Донат", text: speechForEvent({ effectCode: "big_feed", actorName: "Аня", amount: 500, source: "donation_alerts" }) ?? "Спасибо за донат!" },
+  {
+    id: "donate",
+    label: "Донат",
+    text:
+      speechForEvent({ effectCode: "big_feed", actorName: "Аня", amount: 500, source: "donation_alerts" }) ??
+      "Спасибо за донат!",
+  },
   { id: "mood", label: "Настроение", text: "Брожение — это и есть жизнь." },
 ];
 
@@ -42,12 +74,20 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   const [settings, setSettings] = useState<SpeechSettings>(() => normalizeSpeechSettings(initial));
   const { voices, supported, speak } = useSpeech({ ...settings, enabled: true }, 400);
   const [tab, setTab] = useState<TabId>("voice");
+  const [group, setGroup] = useState<VoiceGroup | "все">("все");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [profileName, setProfileName] = useState("");
+  const [previewing, setPreviewing] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
   const seq = useRef(0);
+
+  const engine = parseVoice(settings.voice).engine;
+  const activeId = engine === "gribo" ? catalogVoice(parseVoice(settings.voice).id).id : "";
+  const active = engine === "gribo" ? catalogVoice(activeId) : null;
+  const resolved = useMemo(() => resolveVoiceParams(activeId || DEFAULT_VOICE_ID, settings.tune), [activeId, settings.tune]);
 
   const persist = useCallback(async (next: SpeechSettings) => {
     setBusy(true);
@@ -78,16 +118,57 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     });
   };
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
+  // Плеер создаём один раз в эффекте: так его видно и в уборке, и в обработчике.
+  useEffect(() => {
+    const el = new Audio();
+    audio.current = el;
+    return () => {
+      el.pause();
+      el.removeAttribute("src");
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, []);
 
   const say = (text: string) => {
     if (!settings.enabled) {
-      setNotice("Сначала включите голос — иначе браузер молчит.");
+      setNotice("Сначала включите голос — иначе он молчит.");
       return;
     }
     speak(text);
+  };
+
+  /** Прослушать голос каталога его собственной фразой, не меняя настройку. */
+  const previewVoice = async (id: string, text: string) => {
+    setPreviewing(id);
+    try {
+      const res = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          voice: voiceString(id),
+          rate: settings.rate,
+          pitch: settings.pitch,
+          tune: settings.tune,
+        }),
+      });
+      if (!res.ok) throw new Error(`Ошибка ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const player = audio.current;
+      if (!player) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      player.src = url;
+      player.volume = Math.min(1, Math.max(0, settings.volume / 100));
+      player.onended = () => URL.revokeObjectURL(url);
+      await player.play();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Не удалось проиграть образец");
+    } finally {
+      setPreviewing(null);
+    }
   };
 
   const phraseCodes = useMemo(() => Object.keys(settings.phrases ?? {}), [settings.phrases]);
@@ -111,11 +192,15 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       voice: settings.voice,
       rate: settings.rate,
       pitch: settings.pitch,
+      tune: settings.tune,
     };
     update({ profiles: [...(settings.profiles ?? []), profile] });
     setProfileName("");
     setNotice(`Голос «${profile.label}» сохранён.`);
   };
+
+  const groups = voicesByGroup();
+  const shown = group === "все" ? VOICE_CATALOG : VOICE_CATALOG.filter((v) => v.group === group);
 
   return (
     <section className="grib-card p-5">
@@ -127,9 +212,8 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           <div>
             <p className="font-display text-[1rem] font-black text-tea-950">Голос гриба</p>
             <p className="mt-1 max-w-xl text-[0.8rem] font-semibold leading-relaxed text-tea-900/60">
-              Синтез речи браузером (Web Speech API): ни mp3, ни интернета. Здесь же — <b>свой голос</b> (из
-              установленных в системе), <b>свои реплики</b> на события и профили голоса, чтобы переключать характер
-              одним кликом.
+              Два движка: <b>свой</b> — 20 голосов считаются прямо в программе, без интернета и без системных
+              голосов, — и <b>системный</b> (Web Speech API). Здесь же свои реплики на события и профили голоса.
             </p>
           </div>
         </div>
@@ -146,20 +230,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
         </button>
       </div>
 
-      {!supported && (
-        <p className="mt-3 rounded-xl border border-berry/25 bg-berry/10 px-3 py-2 text-[0.76rem] font-bold text-berry">
-          Этот браузер не умеет синтез речи. Возьмите Chrome, Edge или Safari — в OBS (CEF) голос тоже работает.
-        </p>
-      )}
-      {supported && voices.length === 0 && (
-        <p className="mt-3 rounded-xl border border-[#b8860b]/25 bg-[#b8860b]/10 px-3 py-2 text-[0.76rem] font-bold text-[#8a6208]">
-          Голоса ещё не загрузились (браузер подтягивает их лениво). Нажмите любую кнопку-образец — список появится.
-        </p>
-      )}
-
       <div className="mt-3 flex flex-wrap gap-1.5">
         {[
-          { id: "voice" as const, label: "Голос" },
+          { id: "voice" as const, label: "Движок и голос" },
           { id: "phrases" as const, label: "Свои реплики" },
           { id: "profiles" as const, label: "Профили голоса" },
         ].map((t) => (
@@ -178,73 +251,314 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
         ))}
       </div>
 
-      {/* ------------------------------- ГОЛОС ------------------------------- */}
+      {/* ------------------------- ДВИЖОК И ГОЛОС ------------------------- */}
       {tab === "voice" && (
         <div className="mt-4 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос из системы</span>
-              <select value={settings.voice} onChange={(e) => update({ voice: e.target.value })} className="field-input mt-1">
-                <option value="">Автоматически (русский)</option>
-                {voices.map((v) => (
-                  <option key={`${v.name}-${v.lang}`} value={v.name}>
-                    {v.lang || "—"} · {v.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Свой голос по имени</span>
-              <input
-                value={settings.voice}
-                onChange={(e) => update({ voice: e.target.value })}
-                placeholder="например, Microsoft Irina"
-                className="field-input mt-1"
-              />
-              <span className="mt-1 block text-[0.66rem] font-semibold leading-snug text-tea-900/45">
-                Имя можно вписать руками, если голоса нет в списке. Новые голоса ставятся в системе: Windows —
-                «Параметры → Время и язык → Речь», macOS — «Системные настройки → Специальные возможности → Речь».
+          {/* Выбор движка */}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => update({ voice: voiceString(activeId || DEFAULT_VOICE_ID) })}
+              aria-pressed={engine === "gribo"}
+              className={cn(
+                "rounded-2xl border p-3 text-left transition",
+                engine === "gribo"
+                  ? "border-transparent bg-gradient-to-br from-[#f4ecff] to-[#e8fbff] ring-2 ring-[#7b3ff2]/50"
+                  : "border-tea-700/15 bg-white/60 hover:border-tea-400",
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Cpu size={15} className="text-[#7b3ff2]" />
+                <b className="font-display text-[0.86rem] font-black text-tea-950">Свой движок · Грибофон</b>
+                {engine === "gribo" && <Check size={14} className="ml-auto text-leaf" />}
               </span>
-            </label>
+              <span className="mt-1 block text-[0.72rem] font-semibold leading-snug text-tea-900/60">
+                Формантный синтезатор внутри приложения: 20 голосов, 4 слайдера тембра. Ничего не скачивается, работает
+                даже там, где в системе нет русского голоса, — и звучит одинаково в пульте, в OBS и в десктопе.
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => update({ voice: "" })}
+              aria-pressed={engine === "system"}
+              className={cn(
+                "rounded-2xl border p-3 text-left transition",
+                engine === "system"
+                  ? "border-transparent bg-tea-100 ring-2 ring-tea-500"
+                  : "border-tea-700/15 bg-white/60 hover:border-tea-400",
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Waves size={15} className="text-tea-700" />
+                <b className="font-display text-[0.86rem] font-black text-tea-950">Системный · Web Speech</b>
+                {engine === "system" && <Check size={14} className="ml-auto text-leaf" />}
+              </span>
+              <span className="mt-1 block text-[0.72rem] font-semibold leading-snug text-tea-900/60">
+                Голоса операционной системы: их набор зависит от Windows / macOS / Linux. Плюс — живая интонация,
+                минус — на Linux их часто нет вовсе.
+              </span>
+            </button>
+          </div>
+
+          {engine === "system" && !supported && (
+            <p className="rounded-xl border border-berry/25 bg-berry/10 px-3 py-2 text-[0.76rem] font-bold text-berry">
+              Этот браузер не умеет системный синтез. Переключитесь на «Свой движок» — он работает везде.
+            </p>
+          )}
+
+          {/* Каталог своего движка */}
+          {engine === "gribo" && (
+            <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+                  Каталог голосов · {VOICE_CATALOG.length}
+                </p>
+                <span className="rounded-full bg-leaf/15 px-2 py-0.5 text-[0.64rem] font-black uppercase tracking-wide text-[#3f6b28]">
+                  всё внутри, скачивать нечего
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {(["все", ...groups.map((g) => g.group)] as Array<VoiceGroup | "все">).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGroup(g)}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[0.68rem] font-extrabold transition",
+                      group === g ? "bg-tea-950 text-cream-50" : "bg-tea-950/[0.06] text-tea-800/70 hover:bg-tea-950/10",
+                    )}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+              <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                {shown.map((v) => {
+                  const selected = v.id === activeId;
+                  return (
+                    <li key={v.id}>
+                      <div
+                        className={cn(
+                          "flex items-start gap-2 rounded-xl border px-2.5 py-2 transition",
+                          selected ? "border-tea-600 bg-tea-100" : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => update({ voice: voiceString(v.id) })}
+                          className="min-w-0 flex-1 text-left"
+                          aria-pressed={selected}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <b className="text-[0.82rem] font-black text-tea-950">{v.label}</b>
+                            <span className="text-[0.6rem] font-black uppercase tracking-wide text-tea-900/35">
+                              {v.group}
+                            </span>
+                            {selected && <Check size={12} className="text-leaf" />}
+                          </span>
+                          <span className="mt-0.5 block text-[0.68rem] font-semibold leading-snug text-tea-900/55">
+                            {v.tagline}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void previewVoice(v.id, v.sample)}
+                          aria-label={`Послушать голос ${v.label}`}
+                          className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-tea-700 ring-1 ring-tea-700/15 transition hover:bg-tea-100"
+                        >
+                          {previewing === v.id ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {active && (
+                <p className="mt-2 rounded-xl bg-tea-950/[0.04] px-2.5 py-2 text-[0.7rem] font-semibold leading-snug text-tea-900/60">
+                  <b className="text-tea-950">{active.label}</b>: {active.tagline}. Образец — «{active.sample}»
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Системный голос */}
+          {engine === "system" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос из системы</span>
+                <select value={settings.voice} onChange={(e) => update({ voice: e.target.value })} className="field-input mt-1">
+                  <option value="">Автоматически (русский)</option>
+                  {voices.map((v) => (
+                    <option key={`${v.name}-${v.lang}`} value={v.name}>
+                      {v.lang || "—"} · {v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Свой голос по имени</span>
+                <input
+                  value={settings.voice}
+                  onChange={(e) => update({ voice: e.target.value })}
+                  placeholder="например, Microsoft Irina"
+                  className="field-input mt-1"
+                />
+                <span className="mt-1 block text-[0.66rem] font-semibold leading-snug text-tea-900/45">
+                  Имя можно вписать руками, если голоса нет в списке. Новые голоса ставятся в системе: Windows —
+                  «Параметры → Время и язык → Речь», macOS — «Системные настройки → Специальные возможности → Речь».
+                </span>
+              </label>
+              {supported && voices.length === 0 && (
+                <p className="rounded-xl border border-[#b8860b]/25 bg-[#b8860b]/10 px-3 py-2 text-[0.76rem] font-bold text-[#8a6208] sm:col-span-2">
+                  Голоса ещё не загрузились (браузер подтягивает их лениво). Нажмите любую кнопку-образец — список
+                  появится.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Тембр своего движка */}
+          {engine === "gribo" && (
+            <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+                  Тембр · свои настройки поверх голоса
+                </p>
+                <button
+                  type="button"
+                  onClick={() => update({ tune: { f0: 0, formant: 0, breath: 0, rough: 0 } })}
+                  className="inline-flex items-center gap-1 text-[0.64rem] font-black uppercase text-tea-600 hover:underline"
+                >
+                  <RotateCcw size={10} /> как в каталоге
+                </button>
+              </div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
+                    Тон · {Math.round(resolved.f0)} Гц
+                  </span>
+                  <input
+                    type="range"
+                    min={55}
+                    max={400}
+                    step={1}
+                    value={Math.round(resolved.f0)}
+                    onChange={(e) => update({ tune: { ...settings.tune, f0: Number(e.target.value) } })}
+                    className="mt-1.5 w-full accent-tea-600"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
+                    Тембр тракта · {resolved.formant.toFixed(2)}×
+                  </span>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.4}
+                    step={0.01}
+                    value={resolved.formant}
+                    onChange={(e) => update({ tune: { ...settings.tune, formant: Number(e.target.value) } })}
+                    className="mt-1.5 w-full accent-tea-600"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
+                    Дыхание · {Math.round(resolved.breath * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(resolved.breath * 100)}
+                    onChange={(e) => update({ tune: { ...settings.tune, breath: Number(e.target.value) } })}
+                    className="mt-1.5 w-full accent-tea-600"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
+                    Хрипотца · {Math.round(resolved.rough * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(resolved.rough * 100)}
+                    onChange={(e) => update({ tune: { ...settings.tune, rough: Number(e.target.value) } })}
+                    className="mt-1.5 w-full accent-tea-600"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Общие параметры речи */}
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">
               <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
                 Темп · {settings.rate.toFixed(2)}×
               </span>
-              <input type="range" min={0.6} max={1.6} step={0.05} value={settings.rate} onChange={(e) => update({ rate: Number(e.target.value) })} className="mt-2 w-full accent-tea-600" />
+              <input
+                type="range"
+                min={0.6}
+                max={1.6}
+                step={0.05}
+                value={settings.rate}
+                onChange={(e) => update({ rate: Number(e.target.value) })}
+                className="mt-2 w-full accent-tea-600"
+              />
             </label>
             <label className="block">
               <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
                 Высота · {settings.pitch.toFixed(2)}
               </span>
-              <input type="range" min={0.4} max={1.8} step={0.05} value={settings.pitch} onChange={(e) => update({ pitch: Number(e.target.value) })} className="mt-2 w-full accent-tea-600" />
+              <input
+                type="range"
+                min={0.4}
+                max={1.8}
+                step={0.05}
+                value={settings.pitch}
+                onChange={(e) => update({ pitch: Number(e.target.value) })}
+                className="mt-2 w-full accent-tea-600"
+              />
             </label>
-            <label className="block sm:col-span-2">
+            <label className="block">
               <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Громкость · {settings.volume}%</span>
-              <input type="range" min={0} max={100} value={settings.volume} onChange={(e) => update({ volume: Number(e.target.value) })} className="mt-2 w-full accent-tea-600" />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={settings.volume}
+                onChange={(e) => update({ volume: Number(e.target.value) })}
+                className="mt-2 w-full accent-tea-600"
+              />
             </label>
           </div>
 
-          <div>
-            <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Быстрые характеры</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {VOICE_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  title={p.hint}
-                  onClick={() => update({ rate: p.rate, pitch: p.pitch })}
-                  className={cn(
-                    "rounded-xl border px-3 py-1.5 text-[0.74rem] font-extrabold transition",
-                    Math.abs(settings.rate - p.rate) < 0.03 && Math.abs(settings.pitch - p.pitch) < 0.03
-                      ? "border-tea-600 bg-tea-600 text-cream-50"
-                      : "border-tea-700/20 bg-white/70 text-tea-800/70 hover:border-tea-400",
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
+          {engine === "system" && (
+            <div>
+              <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Быстрые характеры</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {VOICE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={p.hint}
+                    onClick={() => update({ rate: p.rate, pitch: p.pitch })}
+                    className={cn(
+                      "rounded-xl border px-3 py-1.5 text-[0.74rem] font-extrabold transition",
+                      Math.abs(settings.rate - p.rate) < 0.03 && Math.abs(settings.pitch - p.pitch) < 0.03
+                        ? "border-tea-600 bg-tea-600 text-cream-50"
+                        : "border-tea-700/20 bg-white/70 text-tea-800/70 hover:border-tea-400",
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap gap-1.5">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-tea-950/[0.05] px-3 py-2 text-[0.74rem] font-extrabold text-tea-800">
@@ -368,35 +682,38 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       {tab === "profiles" && (
         <div className="mt-4 space-y-3">
           <p className="text-[0.76rem] font-semibold leading-relaxed text-tea-900/60">
-            Профиль — это сохранённый «свой голос»: имя голоса, темп и высота. Удобно держать «Гриб-баритон» для
-            вечерних эфиров и «Малыш» для утренних.
+            Профиль — это сохранённый «свой голос»: голос каталога или системный, тембр, темп и высота. Удобно держать
+            «Гриб-баритон» для вечерних эфиров и «Малыш» для утренних.
           </p>
           {settings.profiles.length === 0 ? (
             <p className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2 text-[0.76rem] font-semibold text-tea-900/50">
-              Пока пусто. Настройте голос на вкладке «Голос» и нажмите «Сохранить как свой голос».
+              Пока пусто. Настройте голос на вкладке «Движок и голос» и нажмите «Сохранить как свой голос».
             </p>
           ) : (
             <ul className="flex flex-col gap-1.5">
               {settings.profiles.map((p) => {
-                const active = p.rate === settings.rate && p.pitch === settings.pitch && p.voice === settings.voice;
+                const isGribo = parseVoice(p.voice).engine === "gribo";
+                const label = isGribo ? catalogVoice(parseVoice(p.voice).id).label : p.voice || "авто";
+                const activeProfile =
+                  p.rate === settings.rate && p.pitch === settings.pitch && p.voice === settings.voice;
                 return (
                   <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-cream-50/80 px-2.5 py-2 ring-1 ring-tea-700/10">
                     <span className="min-w-0 flex-1">
                       <b className="text-[0.82rem] font-black text-tea-950">{p.label}</b>
                       <span className="ml-2 text-[0.68rem] font-semibold text-tea-900/50">
-                        {p.voice || "авто"} · {p.rate.toFixed(2)}× · {p.pitch.toFixed(2)}
+                        {label} · {p.rate.toFixed(2)}× · {p.pitch.toFixed(2)}
                       </span>
                     </span>
                     <button
                       type="button"
-                      onClick={() => update({ voice: p.voice, rate: p.rate, pitch: p.pitch })}
+                      onClick={() => update({ voice: p.voice, rate: p.rate, pitch: p.pitch, tune: p.tune ?? settings.tune })}
                       className={cn(
                         "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[0.7rem] font-extrabold transition",
-                        active ? "bg-leaf/20 text-[#3f6b28]" : "bg-tea-950/[0.06] text-tea-800 hover:bg-tea-950/10",
+                        activeProfile ? "bg-leaf/20 text-[#3f6b28]" : "bg-tea-950/[0.06] text-tea-800 hover:bg-tea-950/10",
                       )}
                     >
-                      {active ? <Check size={12} /> : <Sparkles size={12} />}
-                      {active ? "Включён" : "Применить"}
+                      {activeProfile ? <Check size={12} /> : <Sparkles size={12} />}
+                      {activeProfile ? "Включён" : "Применить"}
                     </button>
                     <button
                       type="button"

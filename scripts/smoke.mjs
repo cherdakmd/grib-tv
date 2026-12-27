@@ -1302,6 +1302,93 @@ try {
     headerHtml.includes('href="/settings"') && headerHtml.includes("Ещё"),
   );
 
+  // 6f. свой движок речи: каталог и WAV
+  const voiceCatalog = await fetch(`${base}/api/voice/catalog`);
+  const voiceBody = await voiceCatalog.json().catch(() => ({}));
+  check(
+    "GET /api/voice/catalog → 20 голосов своего движка",
+    voiceCatalog.status === 200 && voiceBody.count >= 20 && Array.isArray(voiceBody.voices) && voiceBody.defaultVoice === "gribo:scoby",
+    `count=${voiceBody.count}, default=${voiceBody.defaultVoice}`,
+  );
+  check(
+    "каталог разложен по группам и у голосов есть образцы",
+    Array.isArray(voiceBody.groups) &&
+      voiceBody.groups.length === 4 &&
+      voiceBody.voices.every((v) => v.label && v.sample && v.value.startsWith("gribo:")),
+    voiceBody.groups?.join(", "),
+  );
+
+  const tts = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет, я гриб Скоби. Налей чаю.", voice: "gribo:scoby" }),
+  });
+  const ttsBuf = Buffer.from(await tts.arrayBuffer());
+  const ttsDuration = Number(tts.headers.get("x-duration-ms") ?? 0);
+  check(
+    "POST /api/voice/tts → WAV своего синтеза",
+    tts.status === 200 &&
+      tts.headers.get("content-type")?.includes("audio/wav") === true &&
+      ttsBuf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      ttsBuf.length > 40000 &&
+      ttsDuration > 800,
+    `${ttsBuf.length} байт, ${ttsDuration} мс речи`,
+  );
+
+  const ttsSlow = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Чай и сахар.", voice: "gribo:kid", rate: 0.7 }),
+  });
+  const ttsFast = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Чай и сахар.", voice: "gribo:kid", rate: 1.5 }),
+  });
+  const slowMs = Number(ttsSlow.headers.get("x-duration-ms") ?? 0);
+  const fastMs = Number(ttsFast.headers.get("x-duration-ms") ?? 0);
+  check("темп речи меняет длительность WAV", slowMs > fastMs * 1.3, `${slowMs} vs ${fastMs} мс`);
+
+  const ttsEmpty = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "   " }),
+  });
+  check("POST /api/voice/tts с пустым текстом → 400", ttsEmpty.status === 400, `HTTP ${ttsEmpty.status}`);
+
+  const ttsGet = await fetch(`${base}/api/voice/tts?text=${encodeURIComponent("Тишина в банке")}&voice=baritone`);
+  const ttsGetBuf = Buffer.from(await ttsGet.arrayBuffer());
+  check(
+    "GET /api/voice/tts?text=… → WAV (ссылку можно вставить в OBS)",
+    ttsGet.status === 200 && ttsGetBuf.subarray(8, 12).toString("ascii") === "WAVE",
+    `HTTP ${ttsGet.status}, ${ttsGetBuf.length} байт`,
+  );
+
+  const settingsWithVoice = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({
+      speech: { enabled: true, voice: "gribo:pirate", tune: { f0: 90, formant: 1.1, breath: 45, rough: 70 } },
+    }),
+  });
+  const voiceSaved = (await settingsWithVoice.json().catch(() => ({})))?.settings?.speech;
+  check(
+    "свой голос и тембр сохраняются в настройках",
+    voiceSaved?.voice === "gribo:pirate" && voiceSaved?.tune?.f0 === 90 && voiceSaved?.tune?.rough === 70,
+    `voice=${voiceSaved?.voice}`,
+  );
+  const tuneClamp = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ speech: { tune: { f0: 9999, formant: 9, breath: 250, rough: 500 } } }),
+  });
+  const clamped = (await tuneClamp.json().catch(() => ({})))?.settings?.speech?.tune;
+  check(
+    "тембр клампится в разумные пределы",
+    clamped?.f0 === 400 && clamped?.formant === 1.4 && clamped?.breath === 100 && clamped?.rough === 100,
+    `f0=${clamped?.f0}, formant=${clamped?.formant}`,
+  );
+
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);
   check("несуществующая страница → 404", notFound.status === 404, `HTTP ${notFound.status}`);

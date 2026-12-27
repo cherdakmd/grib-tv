@@ -257,7 +257,16 @@ export type SettingsDTO = {
     /** Свои болталки (пусто — встроенные). */
     chatterLines: string[];
     /** Сохранённые голоса. */
-    profiles: Array<{ id: string; label: string; voice: string; rate: number; pitch: number }>;
+    profiles: Array<{
+      id: string;
+      label: string;
+      voice: string;
+      rate: number;
+      pitch: number;
+      tune?: { f0: number; formant: number; breath: number; rough: number };
+    }>;
+    /** Подстройка своего движка речи. */
+    tune: { f0: number; formant: number; breath: number; rough: number };
   };
   setupStep: number;
   setupDone: boolean;

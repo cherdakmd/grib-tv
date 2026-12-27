@@ -17,9 +17,12 @@ import { cosmeticById, DEFAULT_REPLICA_PHRASE } from "./cosmetics";
 export type VoiceProfile = {
   id: string;
   label: string;
+  /** `gribo:pirate` — свой движок, иначе имя системного голоса. */
   voice: string;
   rate: number;
   pitch: number;
+  /** Подстройка тембра своего движка (у старых профилей её нет). */
+  tune?: SpeechSettings["tune"];
 };
 
 export type SpeechSettings = {
@@ -30,7 +33,10 @@ export type SpeechSettings = {
   pitch: number;
   /** Громкость 0..100. */
   volume: number;
-  /** Имя голоса из speechSynthesis.getVoices(), пусто — авто. */
+  /**
+   * Строка голоса: `gribo:<id>` — свой движок (см. lib/voice), иначе имя
+   * голоса из speechSynthesis.getVoices(); пусто — автоматически.
+   */
   voice: string;
   /** Говорить реплики из событий (донаты, чай, лечение). */
   events: boolean;
@@ -42,6 +48,11 @@ export type SpeechSettings = {
   chatterLines: string[];
   /** Сохранённые голоса пользователя. */
   profiles: VoiceProfile[];
+  /**
+   * Ручная подстройка своего движка (0 — как в голосе каталога):
+   * f0 в герцах, formant — масштаб тракта, breath/rough — проценты.
+   */
+  tune: { f0: number; formant: number; breath: number; rough: number };
 };
 
 export const DEFAULT_SPEECH: SpeechSettings = {
@@ -49,12 +60,14 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   rate: 1,
   pitch: 1.05,
   volume: 80,
-  voice: "",
+  // По умолчанию — свой движок: он есть всегда, даже без русского голоса в ОС.
+  voice: "gribo:scoby",
   events: true,
   chatter: false,
   phrases: {},
   chatterLines: [],
   profiles: [],
+  tune: { f0: 0, formant: 0, breath: 0, rough: 0 },
 };
 
 /** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
@@ -79,6 +92,22 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     phrases: normalizePhrases(raw.phrases),
     chatterLines: normalizeLines(raw.chatterLines),
     profiles: normalizeProfiles(raw.profiles),
+    tune: normalizeTune(raw.tune),
+  };
+}
+
+function normalizeTune(input: unknown): SpeechSettings["tune"] {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const pick = (v: unknown, min: number, max: number): number => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
+  };
+  return {
+    f0: pick(raw.f0, 55, 400),
+    formant: pick(raw.formant, 0.7, 1.4),
+    breath: pick(raw.breath, 1, 100),
+    rough: pick(raw.rough, 1, 100),
   };
 }
 
@@ -124,6 +153,7 @@ function normalizeProfiles(input: unknown): VoiceProfile[] {
       voice: typeof item.voice === "string" ? item.voice.slice(0, 120) : "",
       rate: clamp(Number(item.rate) || 1, 0.6, 1.6),
       pitch: clamp(Number(item.pitch) || 1, 0.4, 1.8),
+      ...(item.tune ? { tune: normalizeTune(item.tune) } : {}),
     });
     if (out.length >= MAX_PROFILES) break;
   }
