@@ -9,7 +9,9 @@
  * Запуск: npm run smoke   (сначала нужен npm run build; DATABASE_URL — из .env или окружения)
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
@@ -40,8 +42,6 @@ const dotenv = readDotEnv();
 // PGlite во временной папке: ровно так стартует десктоп-приложение.
 const EMBEDDED = process.env.SMOKE_EMBEDDED === "1" || !(process.env.DATABASE_URL || dotenv.DATABASE_URL);
 const DATABASE_URL = EMBEDDED ? "" : process.env.DATABASE_URL || dotenv.DATABASE_URL;
-const { mkdtempSync } = await import("node:fs");
-const { tmpdir } = await import("node:os");
 const GRIB_DATA_DIR = EMBEDDED ? mkdtempSync(join(tmpdir(), "grib-smoke-")) : "";
 
 // ---------------------------------------------------------------------------
@@ -107,6 +107,39 @@ function check(name, ok, detail = "") {
 // ---------------------------------------------------------------------------
 // run
 // ---------------------------------------------------------------------------
+// Локальное зеркало каталога голосов: проверяем настоящее скачивание модели
+// через /api/voice/install, не выходя в интернет и не качая 60 МБ.
+const mirrorRoot = mkdtempSync(join(tmpdir(), "grib-voice-mirror-"));
+const irinaDir = join(mirrorRoot, "ru", "ru_RU", "irina", "medium");
+mkdirSync(irinaDir, { recursive: true });
+copyFileSync(join(root, "scripts", "fixtures", "piper-toy.onnx"), join(irinaDir, "ru_RU-irina-medium.onnx"));
+copyFileSync(join(root, "scripts", "fixtures", "piper-toy.onnx.json"), join(irinaDir, "ru_RU-irina-medium.onnx.json"));
+const mirror = http.createServer((req, res) => {
+  const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "");
+  const file = join(mirrorRoot, rel);
+  if (!file.startsWith(mirrorRoot) || !existsSync(file)) {
+    res.writeHead(404).end("no");
+    return;
+  }
+  const body = readFileSync(file);
+  res.writeHead(200, { "content-length": String(body.length), "content-type": "application/octet-stream" });
+  // Отдаём частями: так проверяем прогресс, а не мгновенный ответ.
+  let offset = 0;
+  const tick = () => {
+    if (offset >= body.length) {
+      res.end();
+      return;
+    }
+    res.write(body.subarray(offset, offset + 512 * 1024));
+    offset += 512 * 1024;
+    setTimeout(tick, 40);
+  };
+  tick();
+});
+await new Promise((resolve) => mirror.listen(0, "127.0.0.1", resolve));
+const mirrorPort = mirror.address().port;
+const mirrorBase = `http://127.0.0.1:${mirrorPort}`;
+
 const port = Number(process.env.SMOKE_PORT || (await freePort()));
 const base = `http://127.0.0.1:${port}`;
 const logLines = [];
@@ -124,6 +157,7 @@ const child = spawn(process.execPath, [join(serverDir, "server.js")], {
     DATABASE_URL,
     ...(EMBEDDED ? { GRIB_DATA_DIR } : {}),
     APP_URL: base,
+    GRIB_VOICE_PRESET_BASE: mirrorBase,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -131,6 +165,7 @@ child.stdout.on("data", (d) => logLines.push(d.toString()));
 child.stderr.on("data", (d) => logLines.push(d.toString()));
 
 const cleanup = () => {
+  mirror.close();
   if (child.exitCode === null) {
     child.kill("SIGTERM");
     setTimeout(() => {
@@ -1312,6 +1347,15 @@ try {
     emptyCatalog.status === 200 && emptyBody.engine === "piper" && Array.isArray(emptyBody.installed) && emptyBody.installed.length === 0 && emptyBody.presets.length >= 4,
     `installed=${emptyBody.installed?.length}, presets=${emptyBody.presets?.length}`,
   );
+  check(
+    "каталог сгруппирован и у каждого голоса есть ссылки на файлы",
+    Array.isArray(emptyBody.groups) &&
+      emptyBody.groups.length >= 5 &&
+      emptyBody.presets.every((p) => p.urls?.onnx?.endsWith(".onnx") && p.urls?.json?.endsWith(".onnx.json")) &&
+      Array.isArray(emptyBody.mirrors) &&
+      emptyBody.mirrors.length >= 1,
+    `groups=${emptyBody.groups?.join(", ")}`,
+  );
 
   const noVoiceTts = await fetch(`${base}/api/voice/tts`, {
     method: "POST",
@@ -1425,6 +1469,62 @@ try {
     delVoice.status === 200 && Array.isArray(delBody.installed) && delBody.installed.length === 0,
     `HTTP ${delVoice.status}`,
   );
+
+  // 6g. скачивание голоса из каталога: задача + прогресс + установка.
+  // За зеркало работает локальный сервер (см. начало файла) — сеть не нужна.
+  const presetRun = await fetch(`${base}/api/voice/install`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ preset: "ru_RU-irina-medium" }),
+  });
+  const presetRunBody = await presetRun.json().catch(() => ({}));
+  const jobId = presetRunBody.job?.jobId;
+  check(
+    "POST /api/voice/install (из каталога) → 202 и задача с id",
+    presetRun.status === 202 && typeof jobId === "string" && presetRunBody.job?.state === "downloading",
+    `HTTP ${presetRun.status}, job=${jobId ?? "—"}`,
+  );
+
+  // Пока качается — состояние задачи должно меняться, а не висеть на нуле.
+  let sawProgress = false;
+  let jobState = "";
+  let jobBody = {};
+  for (let i = 0; i < 100; i += 1) {
+    jobBody = await fetch(`${base}/api/voice/install?job=${encodeURIComponent(jobId)}`, { headers: { cookie } })
+      .then((r) => r.json())
+      .catch(() => ({}));
+    jobState = jobBody.job?.state ?? "";
+    if ((jobBody.job?.received ?? 0) > 0) sawProgress = true;
+    if (jobState === "done" || jobState === "error") break;
+    await sleep(100);
+  }
+  check(
+    "прогресс скачивания виден по GET /api/voice/install?job=",
+    sawProgress || jobBody.job?.received > 0,
+    `received=${jobBody.job?.received ?? 0}/${jobBody.job?.total ?? 0}, step=${jobBody.job?.step ?? "—"}`,
+  );
+  check(
+    "голос из каталога скачался и установился",
+    jobState === "done" && jobBody.job?.voice?.id === "ru_RU-irina-medium" && (jobBody.installed?.length ?? 0) >= 1,
+    `state=${jobState}, ${jobBody.job?.voice?.label ?? jobBody.job?.error ?? ""}`,
+  );
+  const unknownJob = await fetch(`${base}/api/voice/install?job=нет-такой`, { headers: { cookie } });
+  check("GET /api/voice/install с неизвестной задачей → 404", unknownJob.status === 404, `HTTP ${unknownJob.status}`);
+
+  const presetTts = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет, это Ирина.", voice: "piper:ru_RU-irina-medium" }),
+  });
+  const presetWav = Buffer.from(await presetTts.arrayBuffer());
+  check(
+    "скачанный из каталога голос говорит",
+    presetTts.status === 200 && presetWav.subarray(0, 4).toString() === "RIFF" && presetWav.length > 1000,
+    `HTTP ${presetTts.status}, ${presetWav.length} байт`,
+  );
+
+  const delPreset = await fetch(`${base}/api/voice/install?id=ru_RU-irina-medium`, { method: "DELETE", headers: { cookie } });
+  check("DELETE голоса из каталога → 200", delPreset.status === 200, `HTTP ${delPreset.status}`);
 
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);

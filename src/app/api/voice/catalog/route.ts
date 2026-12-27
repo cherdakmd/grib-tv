@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PIPER_PRESETS, listPiperVoices, presetUrls } from "@/lib/voice";
+import { PIPER_GROUPS, PIPER_PRESETS, PIPER_VOICE_MIRRORS, listPiperVoices, presetAllUrls } from "@/lib/voice";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,21 +8,26 @@ export const dynamic = "force-dynamic";
 // /api/voice/catalog — что можно выбрать и что можно поставить.
 //
 // installed — уже установленные нейросетевые голоса (файлы в папке данных),
-// presets   — голоса каталога, которые приложение скачает само,
+// presets   — каталог голосов: группа, размер, прямые ссылки на все зеркала,
+// groups    — порядок групп для интерфейса,
 // system    — голоса ОС приходят из браузера, сервер их не видит.
 // ===========================================================================
 
 export async function GET() {
   const installed = await listPiperVoices();
-  const base = process.env.GRIB_VOICE_PRESET_BASE || undefined;
+  const custom = (process.env.GRIB_VOICE_PRESET_BASE ?? "").trim();
+  const mirrors = custom ? [custom, ...PIPER_VOICE_MIRRORS] : PIPER_VOICE_MIRRORS;
   return NextResponse.json({
     engine: "piper",
     defaultVoice: installed[0] ? `piper:${installed[0].id}` : "",
     count: installed.length,
     installed,
+    groups: PIPER_GROUPS,
+    mirrors,
     presets: PIPER_PRESETS.map((preset) => ({
       ...preset,
-      urls: presetUrls(preset, base),
+      urls: presetAllUrls(preset, mirrors)[0],
+      mirrors: presetAllUrls(preset, mirrors),
       installed: installed.some((v) => v.id === preset.id),
     })),
   });

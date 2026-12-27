@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   Download,
   HardDrive,
   Info,
+  Link2,
   Loader2,
   MessageCircle,
   Mic,
@@ -63,12 +66,39 @@ const SAMPLES: Array<{ id: string; label: string; text: string }> = [
 
 type TabId = "voices" | "phrases" | "profiles";
 
-type CatalogState = {
-  installed: PiperVoiceInfo[];
-  presets: Array<PiperPreset & { urls: { onnx: string; json: string }; installed: boolean }>;
+type CatalogPreset = PiperPreset & {
+  urls: { onnx: string; json: string };
+  mirrors: Array<{ base: string; onnx: string; json: string }>;
+  installed: boolean;
 };
 
-const EMPTY_CATALOG: CatalogState = { installed: [], presets: [] };
+type CatalogState = {
+  installed: PiperVoiceInfo[];
+  presets: CatalogPreset[];
+  groups: string[];
+};
+
+const EMPTY_CATALOG: CatalogState = { installed: [], presets: [], groups: [] };
+
+/** Задача установки на сервере: прогресс приходит опросом. */
+type InstallJob = {
+  jobId: string;
+  voiceId: string;
+  state: "downloading" | "installing" | "done" | "error";
+  label: string;
+  step: string;
+  source: string;
+  received: number;
+  total: number;
+  error?: string;
+  hint?: string;
+  links: { onnx: string; json: string };
+  voice?: { id: string; label: string };
+};
+
+function mb(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+}
 
 export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initial?: SpeechSettings; replica?: string }) {
   const [settings, setSettings] = useState<SpeechSettings>(() => normalizeSpeechSettings(initial));
@@ -80,7 +110,11 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   const [notice, setNotice] = useState<string | null>(null);
   const [profileName, setProfileName] = useState("");
   const [previewing, setPreviewing] = useState<string | null>(null);
-  const [installing, setInstalling] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [job, setJob] = useState<InstallJob | null>(null);
+  const [installUrl, setInstallUrl] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ Русские: true });
+  const [copied, setCopied] = useState<string | null>(null);
   const [systemOpen, setSystemOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,7 +131,11 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       const res = await fetch("/api/voice/catalog", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (Array.isArray(body.installed)) {
-        setCatalog({ installed: body.installed as PiperVoiceInfo[], presets: Array.isArray(body.presets) ? body.presets : [] });
+        setCatalog({
+          installed: body.installed as PiperVoiceInfo[],
+          presets: Array.isArray(body.presets) ? (body.presets as CatalogPreset[]) : [],
+          groups: Array.isArray(body.groups) ? (body.groups as string[]) : [],
+        });
       }
     } catch {
       /* офлайн — работаем с тем, что есть */
@@ -128,14 +166,18 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     }
   }, []);
 
-  const update = (patch: Partial<SpeechSettings>) => {
-    setSettings((prev) => {
-      const next = normalizeSpeechSettings({ ...prev, ...patch });
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void persist(next), 450);
-      return next;
-    });
-  };
+  // Стабильная ссылка: на неё завязан опрос прогресса установки.
+  const update = useCallback(
+    (patch: Partial<SpeechSettings>) => {
+      setSettings((prev) => {
+        const next = normalizeSpeechSettings({ ...prev, ...patch });
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => void persist(next), 450);
+        return next;
+      });
+    },
+    [persist],
+  );
 
   // Плеер создаём один раз в эффекте: так его видно и в уборке, и в обработчике.
   useEffect(() => {
@@ -207,25 +249,78 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     speak(text);
   };
 
-  /** Установка голоса из каталога: сервер сам скачает два файла модели. */
-  const installPreset = async (presetId: string, label: string) => {
-    setInstalling(presetId);
-    setNotice(`Скачиваем «${label}»… 60 МБ, пара минут на домашнем интернете.`);
+  /** Скачивание голоса из каталога: сервер качает в фоне, мы опрашиваем прогресс. */
+  const startPreset = async (preset: CatalogPreset) => {
+    setNotice(`Начинаем скачивание «${preset.label}» (${preset.sizeMb} МБ)…`);
     try {
       const res = await fetch("/api/voice/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ preset: presetId }),
+        body: JSON.stringify({ preset: preset.id }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Ошибка ${res.status}`);
-      setNotice(`Голос «${label}» установлен. Он уже выбран — проверьте кнопкой «Проверить».`);
-      if (body.voice?.id) update({ voice: piperVoiceString(body.voice.id) });
-      await refreshCatalog();
+      if (body.job) setJob(body.job as InstallJob);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Не удалось скачать голос");
-    } finally {
-      setInstalling(null);
+      setNotice(e instanceof Error ? e.message : "Не удалось начать скачивание");
+    }
+  };
+
+  /** Установка по прямой ссылке на .onnx (конфиг качается рядом). */
+  const startUrl = async () => {
+    const url = installUrl.trim();
+    if (!url) return;
+    try {
+      const res = await fetch("/api/voice/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `Ошибка ${res.status}`);
+      if (body.job) setJob(body.job as InstallJob);
+      setInstallUrl("");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Не удалось начать скачивание");
+    }
+  };
+
+  // Опрос задачи: пока качается — раз в секунду, дальше останавливаемся.
+  useEffect(() => {
+    if (!job || job.state === "done" || job.state === "error") return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await fetch(`/api/voice/install?job=${encodeURIComponent(job.jobId)}`, { cache: "no-store" });
+          const body = await res.json().catch(() => ({}));
+          if (body.job) {
+            const next = body.job as InstallJob;
+            setJob(next);
+            if (next.state === "done") {
+              setNotice(`Голос «${next.voice?.label ?? next.label}» установлен и выбран.`);
+              if (next.voice?.id) update({ voice: piperVoiceString(next.voice.id) });
+              void refreshCatalog();
+            }
+          } else if (body.error) {
+            setJob({ ...job, state: "error", error: body.error, hint: body.hint });
+          }
+        } catch {
+          /* сеть моргнула — попробуем на следующем тике */
+        }
+      })();
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [job, refreshCatalog, update]);
+
+  /** Ссылка на файл модели — на случай, если качать надо браузером. */
+  const copyLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(url);
+      setNotice("Ссылка скопирована. Можно скачать браузером и поставить «Из файла».");
+      setTimeout(() => setCopied(null), 2500);
+    } catch {
+      setNotice(url);
     }
   };
 
@@ -239,7 +334,6 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       setNotice("Нужны два файла: `.onnx` (модель) и `.onnx.json` (конфиг голоса). Выберите оба сразу.");
       return;
     }
-    setInstalling("file");
     setNotice("Устанавливаем голос из файла…");
     try {
       const form = new FormData();
@@ -253,13 +347,11 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       await refreshCatalog();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Не удалось установить голос");
-    } finally {
-      setInstalling(null);
     }
   };
 
   const deleteVoice = async (id: string, label: string) => {
-    setInstalling(`del:${id}`);
+    setDeleting(id);
     try {
       const res = await fetch(`/api/voice/install?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       const body = await res.json().catch(() => ({}));
@@ -270,7 +362,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Не удалось удалить голос");
     } finally {
-      setInstalling(null);
+      setDeleting(null);
     }
   };
 
@@ -457,7 +549,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
                         aria-label={`Удалить ${v.label}`}
                         className="rounded-lg p-1 text-berry/70 transition hover:bg-berry/10 hover:text-berry"
                       >
-                        {installing === `del:${v.id}` ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                        {deleting === v.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                       </button>
                     </li>
                   );
@@ -475,7 +567,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           {/* ---------- УСТАНОВКА ---------- */}
           <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Установить голос</p>
+              <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+                Каталог голосов · {catalog.presets.length}
+              </p>
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
@@ -497,48 +591,171 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               }}
             />
 
-            <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-              {(catalog.presets.length > 0
-                ? catalog.presets
-                : [
-                    { id: "irina", label: "Ирина", note: "Женский, спокойный", sizeMb: 63, installed: false, urls: { onnx: "", json: "" }, lang: "ru_RU", quality: "medium" as const, file: "" },
-                  ]
-              ).map((p) => (
-                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-cream-50/70 px-2.5 py-2 ring-1 ring-tea-700/10">
-                  <span className="min-w-0 flex-1">
-                    <b className="block truncate text-[0.8rem] font-black text-tea-950">{p.label}</b>
-                    <span className="text-[0.66rem] font-semibold text-tea-900/55">
-                      {p.note} · {p.sizeMb} МБ
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={Boolean(installing)}
-                    onClick={() => void installPreset(p.id, p.label)}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[0.66rem] font-black uppercase tracking-wide transition",
-                      p.installed
-                        ? "bg-leaf/20 text-[#3f6b28]"
-                        : "bg-tea-950 text-cream-50 hover:bg-tea-800 disabled:opacity-50",
-                    )}
-                  >
-                    {installing === p.id ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : p.installed ? (
-                      <Check size={12} />
+            {/* прогресс скачивания */}
+            {job && (
+              <div className="mt-2 rounded-xl border border-tea-700/15 bg-cream-50/90 px-2.5 py-2">
+                <div className="flex items-center justify-between gap-2 text-[0.72rem] font-extrabold text-tea-900">
+                  <span className="flex items-center gap-1.5">
+                    {job.state === "done" ? (
+                      <Check size={13} className="text-leaf" />
+                    ) : job.state === "error" ? (
+                      <Info size={13} className="text-berry" />
                     ) : (
-                      <Download size={12} />
+                      <Loader2 size={13} className="animate-spin" />
                     )}
-                    {p.installed ? "Есть" : "Скачать"}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    {job.state === "downloading"
+                      ? `«${job.label}»: качаем ${job.step}`
+                      : job.state === "installing"
+                        ? `«${job.label}»: распаковываем и проверяем`
+                        : job.state === "done"
+                          ? `«${job.label}» установлен`
+                          : `«${job.label}» не скачался`}
+                  </span>
+                  {job.state === "downloading" && (
+                    <span className="text-tea-900/60">
+                      {job.total > 0 ? `${mb(job.received)} из ${mb(job.total)}` : mb(job.received)}
+                    </span>
+                  )}
+                </div>
+                {job.state === "downloading" && (
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-tea-950/10">
+                    <div
+                      className="h-full rounded-full bg-tea-700 transition-[width] duration-300"
+                      style={{ width: `${job.total > 0 ? Math.min(100, Math.round((job.received / job.total) * 100)) : 8}%` }}
+                    />
+                  </div>
+                )}
+                {job.source && job.state !== "done" && (
+                  <p className="mt-1 truncate text-[0.64rem] font-semibold text-tea-900/40">источник: {job.source}</p>
+                )}
+                {job.state === "error" && (
+                  <div className="mt-1 space-y-1">
+                    <p className="text-[0.7rem] font-semibold leading-snug text-berry">{job.error}</p>
+                    {job.hint && <p className="text-[0.68rem] font-semibold leading-snug text-tea-900/55">{job.hint}</p>}
+                    <div className="flex flex-wrap gap-1.5">
+                      <a
+                        href={job.links.onnx}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2 py-1 text-[0.64rem] font-extrabold text-tea-800 hover:bg-tea-950/12"
+                      >
+                        <Link2 size={11} /> модель .onnx
+                      </a>
+                      <a
+                        href={job.links.json}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2 py-1 text-[0.64rem] font-extrabold text-tea-800 hover:bg-tea-950/12"
+                      >
+                        <Link2 size={11} /> конфиг .onnx.json
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setJob(null)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[0.64rem] font-extrabold text-tea-700 hover:bg-tea-950/10"
+                      >
+                        скрыть
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* группы каталога */}
+            <div className="mt-2 space-y-1.5">
+              {(catalog.groups.length > 0 ? catalog.groups : ["Русские"]).map((group) => {
+                const items = catalog.presets.filter((p) => p.group === group);
+                if (items.length === 0) return null;
+                const open = openGroups[group] ?? group === "Русские";
+                const ready = items.filter((p) => p.installed).length;
+                return (
+                  <div key={group} className="rounded-xl border border-tea-700/10 bg-cream-50/60">
+                    <button
+                      type="button"
+                      onClick={() => setOpenGroups((prev) => ({ ...prev, [group]: !open }))}
+                      className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left"
+                    >
+                      {open ? <ChevronDown size={13} className="text-tea-700" /> : <ChevronRight size={13} className="text-tea-700" />}
+                      <b className="text-[0.74rem] font-black text-tea-950">{group}</b>
+                      <span className="text-[0.64rem] font-bold text-tea-900/40">
+                        {items.length}
+                        {ready > 0 ? ` · установлено ${ready}` : ""}
+                      </span>
+                    </button>
+                    {open && (
+                      <ul className="space-y-1 px-2 pb-2">
+                        {items.map((p) => (
+                          <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-white/70 px-2 py-1.5 ring-1 ring-tea-700/10">
+                            <span className="min-w-0 flex-1">
+                              <b className="block truncate text-[0.78rem] font-black text-tea-950">
+                                {p.label}
+                                <span className="ml-1.5 rounded-full bg-tea-950/[0.07] px-1.5 py-0.5 text-[0.56rem] font-black uppercase tracking-wide text-tea-800/60">
+                                  {p.locale.replace("_", "-")} · {p.quality}
+                                </span>
+                              </b>
+                              <span className="text-[0.64rem] font-semibold text-tea-900/55">
+                                {p.note} · {p.sizeMb} МБ
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void copyLink(p.urls.onnx)}
+                              aria-label={`Ссылка на ${p.label}`}
+                              className="rounded-lg p-1 text-tea-700/70 transition hover:bg-tea-950/10 hover:text-tea-800"
+                            >
+                              {copied === p.urls.onnx ? <Check size={12} className="text-leaf" /> : <Link2 size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void startPreset(p)}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[0.64rem] font-black uppercase tracking-wide transition",
+                                p.installed ? "bg-leaf/20 text-[#3f6b28]" : "bg-tea-950 text-cream-50 hover:bg-tea-800",
+                              )}
+                            >
+                              {job && job.voiceId === p.id && job.state !== "done" && job.state !== "error" ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : p.installed ? (
+                                <Check size={12} />
+                              ) : (
+                                <Download size={12} />
+                              )}
+                              {p.installed ? "Есть" : "Скачать"}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* по прямой ссылке */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <input
+                value={installUrl}
+                onChange={(e) => setInstallUrl(e.target.value)}
+                placeholder="https://…/voice.onnx — скачать по прямой ссылке"
+                className="field-input min-w-[12rem] flex-1 text-[0.74rem]"
+              />
+              <button
+                type="button"
+                onClick={() => void startUrl()}
+                disabled={!installUrl.trim()}
+                className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2.5 py-1.5 text-[0.66rem] font-black uppercase tracking-wide text-tea-800 transition hover:bg-tea-950/12 disabled:opacity-40"
+              >
+                <Download size={12} /> Скачать
+              </button>
+            </div>
 
             <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-tea-950/[0.04] px-2.5 py-2 text-[0.7rem] font-semibold leading-relaxed text-tea-900/55">
               <Info size={12} className="mt-0.5 shrink-0" />
-              Свой голос: возьмите модель Piper (`.onnx` + `.onnx.json`) — из каталога piper-voices на Hugging Face или
-              из sherpa-onnx — и нажмите «Из файла», выбрав сразу оба файла. Модель останется на этом компьютере.
+              Каталог — проект Piper; каждая модель со своей лицензией. Кнопка со скрепкой копирует прямую ссылку на
+              `.onnx` (рядом лежит `.onnx.json`) — если встроенное скачивание не идёт, скачайте браузером и нажмите
+              «Из файла», выбрав сразу оба файла. Первое зеркало — Hugging Face, второе — hf-mirror (на случай
+              блокировок).
             </p>
           </div>
 

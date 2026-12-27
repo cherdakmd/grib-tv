@@ -12,7 +12,10 @@ import { defaultVoiceId, piperSpeak, voiceInfo, NoVoiceError } from "./piper";
 
 export {
   PIPER_PRESETS,
+  PIPER_GROUPS,
   PIPER_VOICE_BASE,
+  PIPER_VOICE_MIRRORS,
+  presetAllUrls,
   VOICE_PREFIX,
   piperVoiceString,
   parseVoice,
