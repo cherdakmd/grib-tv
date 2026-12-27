@@ -54,7 +54,7 @@ export default async function SoundPage() {
       </p>
 
       <div className="mt-6">
-        <SoundStudio initial={sound} overlayHref={overlayHref} speech={speech} replica={replica} />
+        <SoundStudio initial={sound} overlayHref={overlayHref} speech={speech} replica={replica} withVoice />
       </div>
     </div>
   );

@@ -80,12 +80,19 @@ export default function SoundStudio({
   overlayHref,
   speech,
   replica,
+  withVoice = false,
 }: {
   initial: SoundSettings;
   overlayHref: string;
   /** Синтез речи: настройки голоса питомца (см. lib/speech.ts). */
   speech?: SpeechSettings;
   replica?: string;
+  /**
+   * Карточка голоса внутри студии. На отдельной странице /sound — да,
+   * а в разделе «Звук» настроек — нет: там голос живёт в своём разделе,
+   * иначе одна и та же карточка показывалась дважды.
+   */
+  withVoice?: boolean;
 }) {
   const { settings, update } = useSoundSettings(initial);
   const [lastCue, setLastCue] = useState<SoundCueId | null>(null);
@@ -173,7 +180,7 @@ export default function SoundStudio({
 
   return (
     <div className="space-y-5">
-      <VoiceCard initial={speech ?? DEFAULT_SPEECH} replica={replica} />
+      {withVoice && <VoiceCard initial={speech ?? DEFAULT_SPEECH} replica={replica} />}
 
       {/* ----------------------------- мастер-блок ----------------------------- */}
       <div className="grib-card p-5">

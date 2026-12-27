@@ -38,9 +38,9 @@ import VoiceCard from "./VoiceCard";
 type SectionId = "sound" | "voice" | "overlay" | "integrations" | "pet" | "data" | "account";
 
 const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: React.ReactNode }> = [
-  { id: "sound", label: "Звук", hint: "Громкость, тембр, группы, свои сигналы", icon: <Volume2 size={16} /> },
+  { id: "sound", label: "Звук", hint: "Громкость, тембр, микшер и сигналы событий", icon: <Volume2 size={16} /> },
   { id: "voice", label: "Голос и реплики", hint: "Нейросетевые голоса Piper, свои фразы и профили", icon: <Mic size={16} /> },
-  { id: "overlay", label: "Оверлей и OBS", hint: "Редактор блоков, ссылки, звук и голос в эфире", icon: <MonitorPlay size={16} /> },
+  { id: "overlay", label: "Оверлей и OBS", hint: "Редактор блоков и ссылки для эфира", icon: <MonitorPlay size={16} /> },
   { id: "integrations", label: "Интеграции", hint: "Twitch, донаты, баллы канала, Telegram", icon: <Plug size={16} /> },
   { id: "pet", label: "Питомец", hint: "Внешность, гардероб, журнал, цели, статистика", icon: <Palette size={16} /> },
   { id: "data", label: "Данные и приложение", hint: "Бэкап, версия, десктоп, здоровье сервера", icon: <Download size={16} /> },
@@ -177,8 +177,15 @@ export default function SettingsHub({
             общие для пульта, страниц и OBS.
           </p>
           <div className="mt-3 flex flex-col gap-2.5">
-            <Spoiler title="Громкость, тембр, группы и свои сигналы" hint="25 сигналов, 5 тембров, привязка на каждое событие" icon={<Volume2 size={15} />} open>
-              <SoundStudio initial={sound} overlayHref={linkFor({ sound: true })} speech={speech} replica={replica} />
+            <Spoiler title="Громкость, тембр, микшер и свои сигналы" hint="25 сигналов, 7 тембров, зал, стерео, даккинг" icon={<Volume2 size={15} />} open>
+              <SoundStudio initial={sound} overlayHref={linkFor({ sound: true })} />
+              <div className="mt-3">
+                <LinkRow
+                  href="/settings#settings-voice"
+                  title="Голос гриба — в разделе «Голос и реплики»"
+                  hint="Piper, свои фразы, болталки и профили живут там, чтобы не дублировать одну и ту же карточку"
+                />
+              </div>
             </Spoiler>
             <Spoiler title="Звук в OBS" hint="Громкость и тембр прямо в источнике" icon={<MonitorPlay size={15} />}>
               <p className="text-[0.8rem] font-semibold leading-relaxed text-tea-900/60">
@@ -187,7 +194,10 @@ export default function SettingsHub({
               <ul className="mt-2 flex flex-col gap-1 text-[0.78rem] font-semibold text-tea-900/70">
                 <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">sound=1</code> — включить сигналы;</li>
                 <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">vol=70</code> — своя громкость;</li>
-                <li><code className="rounded bg-tea-950/[0.06] py-0.5 px-1.5 font-mono text-[0.74rem]">pack=pixel</code> — свой тембр;</li>
+                <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">pack=pixel</code> — свой тембр;</li>
+                <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">rev=60</code> — зал (реверб);</li>
+                <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">stereo=off</code> — моно;</li>
+                <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">duck=on</code> — приглушать под голос;</li>
                 <li><code className="rounded bg-tea-950/[0.06] px-1.5 py-0.5 font-mono text-[0.74rem]">alertCue=coin</code> — звук только для донат-всплывашки.</li>
               </ul>
               <p className="mt-2 text-[0.74rem] font-semibold text-tea-900/50">
