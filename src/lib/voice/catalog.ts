@@ -1,13 +1,12 @@
 // ===========================================================================
-// voice/catalog.ts — каталог голосов своего движка.
+// voice/catalog.ts — каталог голосов движка eSpeak-NG.
 //
-// Скачивать нечего: каждый голос — набор параметров формантного синтезатора
-// (высота, масштаб тракта, дыхание, хрипотца, вибрато, носовой призвук).
-// Поэтому каталог работает офлайн, весит килобайты и не ломается, когда у
-// Windows меняются системные голоса.
+// Скачивать нечего: движок и русские словари лежат в приложении. Голос — это
+// набор параметров eSpeak (язык, пол, вариант +m/+f, скорость, высота,
+// диапазон интонации), поэтому характеры получаются разными без единого mp3.
 // ===========================================================================
 
-import type { Tune, VoiceParams } from "./synth";
+import type { EngineVoice } from "./engine";
 
 export type VoiceGroup = "Ведущие" | "Персонажи" | "Сказки" | "Мемы";
 
@@ -20,8 +19,11 @@ export type VoiceMeta = {
   tags: string[];
   /** Фраза для прослушивания. */
   sample: string;
-  params: Omit<VoiceParams, "id">;
+  params: Omit<EngineVoice, "volume">;
 };
+
+/** Подстройка голоса ползунками (0 — как в каталоге). */
+export type Tune = { pitch: number; rate: number; range: number };
 
 export const VOICE_GROUPS: VoiceGroup[] = ["Ведущие", "Персонажи", "Сказки", "Мемы"];
 
@@ -30,61 +32,28 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     id: "scoby",
     label: "Скоби",
     group: "Ведущие",
-    tagline: "Фирменный голос гриба: тёплый, чуть хриплый, домашний",
+    tagline: "Фирменный голос гриба: спокойный мужской, чуть ниже среднего",
     tags: ["по умолчанию", "гриб"],
     sample: "Привет, я Скоби. Налей чаю — и я расскажу, как прошёл эфир.",
-    params: {
-      f0: 138,
-      formant: 1.04,
-      breath: 0.24,
-      rough: 0.14,
-      speed: 1,
-      vibrato: 4.4,
-      vibratoDepth: 0.004,
-      nasal: 0.04,
-      intonation: 1.1,
-      bright: 0.3,
-    },
+    params: { lang: "ru", gender: 1, variant: 4, rate: 165, pitch: 48, range: 55 },
   },
   {
     id: "baritone",
     label: "Баритон",
     group: "Ведущие",
-    tagline: "Низкий и спокойный — подкаст, итоги, серьёзные донаты",
+    tagline: "Низкий и ровный — подкаст, итоги, серьёзные донаты",
     tags: ["низкий", "подкаст"],
     sample: "Добрый вечер. Сегодня в банке тихо, но донаты уже капают.",
-    params: {
-      f0: 92,
-      formant: 0.97,
-      breath: 0.12,
-      rough: 0.05,
-      speed: 1,
-      vibrato: 4.2,
-      vibratoDepth: 0.003,
-      nasal: 0.03,
-      intonation: 1,
-      bright: 0.3,
-    },
+    params: { lang: "ru", gender: 1, variant: 2, rate: 155, pitch: 30, range: 40 },
   },
   {
     id: "announcer",
     label: "Диктор",
     group: "Ведущие",
-    tagline: "Чёткая артикуляция, ровный темп — как новости по радио",
+    tagline: "Чёткая дикция и ровный темп — как новости по радио",
     tags: ["чёткий", "новости"],
     sample: "Внимание. Гриб вырос до третьей стадии. Уровень сахара в норме.",
-    params: {
-      f0: 118,
-      formant: 1,
-      breath: 0.05,
-      rough: 0.02,
-      speed: 0.96,
-      vibrato: 3.8,
-      vibratoDepth: 0.002,
-      nasal: 0.02,
-      intonation: 0.95,
-      bright: 0.55,
-    },
+    params: { lang: "ru", gender: 1, variant: 0, rate: 170, pitch: 45, range: 30 },
   },
   {
     id: "radio",
@@ -93,18 +62,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Бодрый ведущий утреннего шоу",
     tags: ["бодрый", "шоу"],
     sample: "Утро, чай, сахар — и мы в эфире! Зрители, погнали!",
-    params: {
-      f0: 128,
-      formant: 1.02,
-      breath: 0.1,
-      rough: 0.08,
-      speed: 1.05,
-      vibrato: 5.2,
-      vibratoDepth: 0.006,
-      nasal: 0.03,
-      intonation: 1.2,
-      bright: 0.8,
-    },
+    params: { lang: "ru", gender: 1, variant: 6, rate: 185, pitch: 56, range: 75 },
   },
   {
     id: "hostess",
@@ -113,18 +71,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Женский голос: мягко, но с характером",
     tags: ["женский", "мягкий"],
     sample: "Ну что, дорогие, кто сегодня побалует нашего гриба сахарком?",
-    params: {
-      f0: 205,
-      formant: 1.14,
-      breath: 0.18,
-      rough: 0.04,
-      speed: 1,
-      vibrato: 5,
-      vibratoDepth: 0.004,
-      nasal: 0.03,
-      intonation: 1.1,
-      bright: 0.35,
-    },
+    params: { lang: "ru", gender: 2, variant: 0, rate: 165, pitch: 52, range: 60 },
   },
   {
     id: "mentor",
@@ -133,138 +80,61 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Неспешный разбор: что было, что будет, что пить",
     tags: ["спокойный", "разбор"],
     sample: "Смотрите: чай остыл, пузырей мало. Это не беда — дадим тепла.",
-    params: {
-      f0: 104,
-      formant: 1,
-      breath: 0.14,
-      rough: 0.06,
-      speed: 0.9,
-      vibrato: 4,
-      vibratoDepth: 0.003,
-      nasal: 0.03,
-      intonation: 0.9,
-      bright: 0.28,
-    },
+    params: { lang: "ru", gender: 1, variant: 7, rate: 150, pitch: 42, range: 42 },
   },
   {
     id: "pirate",
     label: "Пират",
     group: "Персонажи",
-    tagline: "Хриплый морской волк: «сахар в трюм!»",
-    tags: ["хриплый", "мем"],
-    sample: "Йо-хо-хо! Сахар в трюм, ром в банку, донаты в журнал!",
-    params: {
-      f0: 94,
-      formant: 0.97,
-      breath: 0.26,
-      rough: 0.55,
-      speed: 0.92,
-      vibrato: 5.4,
-      vibratoDepth: 0.012,
-      nasal: 0.06,
-      intonation: 1.15,
-      bright: 0.4,
-    },
+    tagline: "Хрипловатый морской волк: «сахар в трюм!»",
+    tags: ["хриплый", "персонаж"],
+    sample: "Йо-хо-хо! Сахар в трюм, донаты в журнал!",
+    params: { lang: "ru", gender: 1, variant: 5, rate: 150, pitch: 28, range: 75 },
   },
   {
     id: "robot",
     label: "Робот",
     group: "Мемы",
-    tagline: "Плоская интонация, железная дикция",
+    tagline: "Ровная интонация, железная дикция",
     tags: ["робот", "без эмоций"],
     sample: "Гриб. Стадия. Три. Сахар. Ноль. Требуется. Подпитка.",
-    params: {
-      f0: 120,
-      formant: 1,
-      breath: 0,
-      rough: 0,
-      speed: 1,
-      vibrato: 0,
-      vibratoDepth: 0,
-      nasal: 0.1,
-      intonation: 0,
-      bright: 0.65,
-    },
+    params: { lang: "ru", gender: 1, variant: 1, rate: 175, pitch: 50, range: 0 },
   },
   {
     id: "alien",
     label: "Инопланетянин",
     group: "Персонажи",
-    tagline: "Вибрато и носовой призвук: «мы пришли за чаем»",
+    tagline: "Высокий и «неправильный»: «мы пришли за чаем»",
     tags: ["странный", "фантастика"],
     sample: "Земляне. Ваш чай. Наш чай. Мы наблюдаем за банкой.",
-    params: {
-      f0: 172,
-      formant: 1.1,
-      breath: 0.2,
-      rough: 0.1,
-      speed: 1,
-      vibrato: 12,
-      vibratoDepth: 0.02,
-      nasal: 0.35,
-      intonation: 0.7,
-      bright: 0.5,
-    },
+    params: { lang: "ru", gender: 1, variant: 3, rate: 160, pitch: 78, range: 95 },
   },
   {
     id: "whisper",
     label: "Шёпот",
     group: "Персонажи",
-    tagline: "Тихий шёпот у микрофона — для ночных эфиров",
+    tagline: "Тихо и близко к микрофону — для ночных эфиров",
     tags: ["тихий", "ночь"],
     sample: "Тс-с. Гриб спит. Разбудишь — прокиснет.",
-    params: {
-      f0: 132,
-      formant: 1.02,
-      breath: 0.85,
-      rough: 0.1,
-      speed: 0.95,
-      vibrato: 3.6,
-      vibratoDepth: 0.004,
-      nasal: 0.05,
-      intonation: 0.65,
-      bright: 0.45,
-    },
+    params: { lang: "ru", gender: 2, variant: 3, rate: 150, pitch: 40, range: 25 },
   },
   {
     id: "cat",
     label: "Кот",
     group: "Сказки",
-    tagline: "Мурчащий персонаж с носовым призвуком",
+    tagline: "Мурлыкающий персонаж, высоко и мягко",
     tags: ["мур", "персонаж"],
     sample: "Мрр. Гриб умыт, чай налит, можно и поспать.",
-    params: {
-      f0: 248,
-      formant: 1.2,
-      breath: 0.2,
-      rough: 0.12,
-      speed: 0.95,
-      vibrato: 6,
-      vibratoDepth: 0.01,
-      nasal: 0.55,
-      intonation: 1.05,
-      bright: 0.35,
-    },
+    params: { lang: "ru", gender: 2, variant: 5, rate: 160, pitch: 70, range: 80 },
   },
   {
     id: "dragon",
     label: "Дракон",
     group: "Персонажи",
-    tagline: "Глубокий рык: «кто тут трогал мой чай?»",
+    tagline: "Глубокий рык: «кто трогал мой чай?»",
     tags: ["рык", "низкий"],
     sample: "Кто посмел вылить мой чай? А, это зрители. Ладно, наливай ещё.",
-    params: {
-      f0: 66,
-      formant: 0.94,
-      breath: 0.3,
-      rough: 0.62,
-      speed: 0.86,
-      vibrato: 4.8,
-      vibratoDepth: 0.014,
-      nasal: 0.08,
-      intonation: 1.15,
-      bright: 0.45,
-    },
+    params: { lang: "ru", gender: 1, variant: 3, rate: 145, pitch: 20, range: 65 },
   },
   {
     id: "ghost",
@@ -273,18 +143,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Дрожащий голос из-за стекла банки",
     tags: ["мистика", "дрожь"],
     sample: "Я здесь. Я всегда здесь. В каждой капле этого чая.",
-    params: {
-      f0: 152,
-      formant: 1.06,
-      breath: 0.5,
-      rough: 0.18,
-      speed: 0.9,
-      vibrato: 4.6,
-      vibratoDepth: 0.03,
-      nasal: 0.06,
-      intonation: 0.8,
-      bright: 0.3,
-    },
+    params: { lang: "ru-cl", gender: 1, variant: 7, rate: 145, pitch: 38, range: 90 },
   },
   {
     id: "skazitel",
@@ -293,18 +152,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Медленно, с паузами — «в некотором царстве…»",
     tags: ["сказка", "медленно"],
     sample: "В некотором царстве, в стеклянном государстве жил да был один гриб.",
-    params: {
-      f0: 90,
-      formant: 0.99,
-      breath: 0.2,
-      rough: 0.08,
-      speed: 0.82,
-      vibrato: 4,
-      vibratoDepth: 0.005,
-      nasal: 0.04,
-      intonation: 1.18,
-      bright: 0.22,
-    },
+    params: { lang: "ru-cl", gender: 1, variant: 0, rate: 140, pitch: 44, range: 60 },
   },
   {
     id: "grandma",
@@ -313,18 +161,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Тёплая, ласковая, чуть дребезжащая",
     tags: ["тепло", "забота"],
     sample: "Внучок, а сахарку-то добавил? Вот и славно, пей на здоровье.",
-    params: {
-      f0: 208,
-      formant: 1.12,
-      breath: 0.24,
-      rough: 0.16,
-      speed: 0.92,
-      vibrato: 5.6,
-      vibratoDepth: 0.008,
-      nasal: 0.06,
-      intonation: 1.15,
-      bright: 0.25,
-    },
+    params: { lang: "ru", gender: 2, variant: 3, rate: 155, pitch: 58, range: 70 },
   },
   {
     id: "kid",
@@ -333,18 +170,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Высокий детский голос — для мультяшных реакций",
     tags: ["детский", "высокий"],
     sample: "Ух ты! Гриб пузырится! Дай я поглажу!",
-    params: {
-      f0: 300,
-      formant: 1.25,
-      breath: 0.14,
-      rough: 0.05,
-      speed: 1.02,
-      vibrato: 6.4,
-      vibratoDepth: 0.008,
-      nasal: 0.05,
-      intonation: 1.25,
-      bright: 0.45,
-    },
+    params: { lang: "ru", gender: 2, variant: 4, rate: 180, pitch: 85, range: 85 },
   },
   {
     id: "bogatyr",
@@ -353,18 +179,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Мощно и широко: «налью — так налью»",
     tags: ["мощный", "эпос"],
     sample: "Налью так налью! Полную банку, да с сахаром, да с поклоном!",
-    params: {
-      f0: 82,
-      formant: 0.95,
-      breath: 0.16,
-      rough: 0.2,
-      speed: 0.9,
-      vibrato: 4.4,
-      vibratoDepth: 0.006,
-      nasal: 0.05,
-      intonation: 1.2,
-      bright: 0.35,
-    },
+    params: { lang: "ru", gender: 1, variant: 0, rate: 150, pitch: 24, range: 50 },
   },
   {
     id: "mosquito",
@@ -373,18 +188,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Писклявый и быстрый — шутки на грани слуха",
     tags: ["писк", "мем"],
     sample: "Дз-з-з! Я прилетел на запах сахара! Дай ложку!",
-    params: {
-      f0: 340,
-      formant: 1.3,
-      breath: 0.1,
-      rough: 0.22,
-      speed: 1.2,
-      vibrato: 14,
-      vibratoDepth: 0.02,
-      nasal: 0.12,
-      intonation: 1.3,
-      bright: 0.5,
-    },
+    params: { lang: "ru", gender: 2, variant: 1, rate: 195, pitch: 95, range: 95 },
   },
   {
     id: "professor",
@@ -393,18 +197,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Заумный лектор: «симбиоз культур SCOBY»",
     tags: ["умный", "лекция"],
     sample: "Итак, коллеги, перед нами классический симбиоз дрожжей и бактерий.",
-    params: {
-      f0: 112,
-      formant: 1,
-      breath: 0.12,
-      rough: 0.04,
-      speed: 1.04,
-      vibrato: 4,
-      vibratoDepth: 0.003,
-      nasal: 0.22,
-      intonation: 0.85,
-      bright: 0.4,
-    },
+    params: { lang: "ru-cl", gender: 1, variant: 2, rate: 165, pitch: 46, range: 28 },
   },
   {
     id: "streamer",
@@ -413,18 +206,7 @@ export const VOICE_CATALOG: VoiceMeta[] = [
     tagline: "Быстро, эмоционально, с донатом на «спасибо»",
     tags: ["динамика", "эфир"],
     sample: "Спасибо за донат! Гриб в восторге, смотрите, как забулькал!",
-    params: {
-      f0: 126,
-      formant: 1.03,
-      breath: 0.12,
-      rough: 0.1,
-      speed: 1.08,
-      vibrato: 5.8,
-      vibratoDepth: 0.01,
-      nasal: 0.03,
-      intonation: 1.25,
-      bright: 0.55,
-    },
+    params: { lang: "ru", gender: 1, variant: 6, rate: 185, pitch: 60, range: 85 },
   },
 ];
 
@@ -447,21 +229,21 @@ export function isGriboVoice(voice: string | undefined | null): boolean {
 }
 
 export function catalogVoice(id: string | undefined | null): VoiceMeta {
-  const found = VOICE_CATALOG.find((v) => v.id === id);
-  return found ?? VOICE_CATALOG[0];
+  return VOICE_CATALOG.find((v) => v.id === id) ?? VOICE_CATALOG[0];
 }
 
-/** Итоговые параметры: голос каталога + ручная подстройка (0 = не трогаем). */
-export function resolveVoiceParams(id: string | undefined | null, tune?: Partial<Tune> | null): VoiceParams {
+const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+
+/** Итоговый голос: каталог + подстройка ползунками (0 — не трогаем). */
+export function resolveVoiceParams(id: string | undefined | null, tune?: Partial<Tune> | null): EngineVoice {
   const meta = catalogVoice(id);
   const t = tune ?? {};
   return {
-    id: meta.id,
     ...meta.params,
-    f0: t.f0 && t.f0 > 0 ? t.f0 : meta.params.f0,
-    formant: t.formant && t.formant > 0 ? t.formant : meta.params.formant,
-    breath: typeof t.breath === "number" && t.breath > 0 ? Math.min(1, t.breath / 100) : meta.params.breath,
-    rough: typeof t.rough === "number" && t.rough > 0 ? Math.min(1, t.rough / 100) : meta.params.rough,
+    pitch: t.pitch && t.pitch > 0 ? Math.round(clamp(t.pitch, 0, 99)) : meta.params.pitch,
+    rate: t.rate && t.rate > 0 ? Math.round(clamp(t.rate, 80, 300)) : meta.params.rate,
+    range: typeof t.range === "number" && t.range > 0 ? Math.round(clamp(t.range, 1, 100)) : meta.params.range,
+    volume: 130,
   };
 }
 

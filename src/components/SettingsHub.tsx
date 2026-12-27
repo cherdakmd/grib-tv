@@ -203,8 +203,8 @@ export default function SettingsHub({
             <Mic size={18} className="text-tea-600" /> Голос и реплики
           </h2>
           <p className="mt-1 text-[0.8rem] font-semibold leading-relaxed text-tea-900/55">
-            Два движка на выбор: свой (Грибофон — 20 голосов считаются внутри программы, без интернета) и системный
-            (Web Speech API). Здесь же свои фразы на события, свои болталки и профили голоса.
+            Два движка на выбор: свой (Грибофон — eSpeak-NG внутри программы: русский словарь и 20 голосов, без
+            интернета) и системный (Web Speech API). Здесь же свои фразы на события, свои болталки и профили голоса.
           </p>
           <div className="mt-3">
             <Spoiler title="Движок, голос, свои реплики и профили" hint="Свой синтезатор + Web Speech, без mp3" icon={<Mic size={15} />} open>

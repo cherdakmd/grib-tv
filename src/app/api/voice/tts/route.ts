@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 // GET  ?text=…&voice=gribo:pirate       → тот же WAV (удобно проверять и
 //        вставлять ссылкой в OBS)
 //
-// Считается на месте: ни моделей, ни сети, ни системных голосов.
+// Считает eSpeak-NG (WASM), установленный вместе с приложением: ни моделей на
+// гигабайт, ни сети, ни системных голосов.
 // ===========================================================================
 
 type Params = {
@@ -40,15 +41,15 @@ function readParams(source: Record<string, unknown>): Params {
   };
 }
 
-function synthesizeResponse(params: Params) {
+async function synthesizeResponse(params: Params) {
   const text = params.text.trim();
   if (!text) {
     return NextResponse.json({ error: "Пустой текст: сказать нечего." }, { status: 400 });
   }
-  const { wav, durationMs, voiceLabel } = synthesizeWav(text, params.voice, {
+  const { wav, durationMs, voiceLabel } = await synthesizeWav(text, params.voice, {
     rate: params.rate,
     pitch: params.pitch,
-    tune: params.tune as { f0: number; formant: number; breath: number; rough: number },
+    tune: params.tune as { pitch: number; rate: number; range: number },
   });
   return new NextResponse(new Uint8Array(wav), {
     status: 200,
@@ -65,7 +66,7 @@ function synthesizeResponse(params: Params) {
 export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    return synthesizeResponse(readParams(body));
+    return await synthesizeResponse(readParams(body));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Не удалось синтезировать речь." },
@@ -91,5 +92,5 @@ export async function GET(request: Request) {
       { status: 400 },
     );
   }
-  return synthesizeResponse(readParams(query));
+  return await synthesizeResponse(readParams(query));
 }

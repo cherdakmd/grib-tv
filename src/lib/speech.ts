@@ -50,9 +50,9 @@ export type SpeechSettings = {
   profiles: VoiceProfile[];
   /**
    * Ручная подстройка своего движка (0 — как в голосе каталога):
-   * f0 в герцах, formant — масштаб тракта, breath/rough — проценты.
+   * высота 0..99, скорость 80..300 слов/мин, диапазон интонации 1..100.
    */
-  tune: { f0: number; formant: number; breath: number; rough: number };
+  tune: { pitch: number; rate: number; range: number };
 };
 
 export const DEFAULT_SPEECH: SpeechSettings = {
@@ -67,7 +67,7 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   phrases: {},
   chatterLines: [],
   profiles: [],
-  tune: { f0: 0, formant: 0, breath: 0, rough: 0 },
+  tune: { pitch: 0, rate: 0, range: 0 },
 };
 
 /** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
@@ -104,10 +104,9 @@ function normalizeTune(input: unknown): SpeechSettings["tune"] {
     return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
   };
   return {
-    f0: pick(raw.f0, 55, 400),
-    formant: pick(raw.formant, 0.7, 1.4),
-    breath: pick(raw.breath, 1, 100),
-    rough: pick(raw.rough, 1, 100),
+    pitch: pick(raw.pitch, 1, 99),
+    rate: pick(raw.rate, 80, 300),
+    range: pick(raw.range, 1, 100),
   };
 }
 

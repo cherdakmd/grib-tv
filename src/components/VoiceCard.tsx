@@ -42,9 +42,9 @@ import {
 // VoiceCard — «Голос гриба».
 //
 // Два движка на выбор:
-//   • свой (Грибофон) — формантный синтезатор внутри приложения: 20 голосов
-//     считаются на месте, ничего не скачивается и не зависит от системных
-//     голосов;
+//   • свой (Грибофон) — eSpeak-NG в WASM внутри приложения: настоящий движок с
+//     русским словарём, 20 голосов каталога, ничего не скачивается и не зависит
+//     от системных голосов;
 //   • системный — Web Speech API браузера.
 // Дальше — свои реплики на события, свои болталки и профили голоса.
 // ===========================================================================
@@ -171,6 +171,19 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     }
   };
 
+  /**
+   * Ползунки не «прыгают»: при первом касании фиксируем все три значения от
+   * текущего голоса, дальше каждое живёт само.
+   */
+  const touchTune = (key: "pitch" | "rate" | "range", value: number) => {
+    const base = {
+      pitch: settings.tune.pitch || resolved.pitch,
+      rate: settings.tune.rate || resolved.rate,
+      range: settings.tune.range || resolved.range,
+    };
+    update({ tune: { ...base, [key]: value } });
+  };
+
   const phraseCodes = useMemo(() => Object.keys(settings.phrases ?? {}), [settings.phrases]);
 
   const setPhrase = (code: string, text: string) => {
@@ -212,8 +225,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           <div>
             <p className="font-display text-[1rem] font-black text-tea-950">Голос гриба</p>
             <p className="mt-1 max-w-xl text-[0.8rem] font-semibold leading-relaxed text-tea-900/60">
-              Два движка: <b>свой</b> — 20 голосов считаются прямо в программе, без интернета и без системных
-              голосов, — и <b>системный</b> (Web Speech API). Здесь же свои реплики на события и профили голоса.
+              Два движка: <b>свой</b> — eSpeak-NG внутри программы, 20 голосов и русский словарь, без интернета и
+              без системных голосов, — и <b>системный</b> (Web Speech API). Здесь же свои реплики на события и
+              профили голоса.
             </p>
           </div>
         </div>
@@ -273,8 +287,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
                 {engine === "gribo" && <Check size={14} className="ml-auto text-leaf" />}
               </span>
               <span className="mt-1 block text-[0.72rem] font-semibold leading-snug text-tea-900/60">
-                Формантный синтезатор внутри приложения: 20 голосов, 4 слайдера тембра. Ничего не скачивается, работает
-                даже там, где в системе нет русского голоса, — и звучит одинаково в пульте, в OBS и в десктопе.
+                eSpeak-NG (WASM) с русским словарём — настоящий синтезатор, а не имитация: 20 голосов каталога,
+                три ползунка под себя. Ничего не скачивается, работает даже там, где в системе нет русского голоса,
+                и звучит одинаково в пульте, в OBS и в десктопе.
               </span>
             </button>
             <button
@@ -295,7 +310,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               </span>
               <span className="mt-1 block text-[0.72rem] font-semibold leading-snug text-tea-900/60">
                 Голоса операционной системы: их набор зависит от Windows / macOS / Linux. Плюс — живая интонация,
-                минус — на Linux их часто нет вовсе.
+                минус — на Linux их часто нет вовсе, а «по имени» голос всё равно должен быть установлен.
               </span>
             </button>
           </div>
@@ -422,74 +437,64 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
             <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
-                  Тембр · свои настройки поверх голоса
+                  Голос под себя · поверх каталога
                 </p>
                 <button
                   type="button"
-                  onClick={() => update({ tune: { f0: 0, formant: 0, breath: 0, rough: 0 } })}
+                  onClick={() => update({ tune: { pitch: 0, rate: 0, range: 0 } })}
                   className="inline-flex items-center gap-1 text-[0.64rem] font-black uppercase text-tea-600 hover:underline"
                 >
                   <RotateCcw size={10} /> как в каталоге
                 </button>
               </div>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div className="mt-2 grid gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
-                    Тон · {Math.round(resolved.f0)} Гц
-                  </span>
-                  <input
-                    type="range"
-                    min={55}
-                    max={400}
-                    step={1}
-                    value={Math.round(resolved.f0)}
-                    onChange={(e) => update({ tune: { ...settings.tune, f0: Number(e.target.value) } })}
-                    className="mt-1.5 w-full accent-tea-600"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
-                    Тембр тракта · {resolved.formant.toFixed(2)}×
-                  </span>
-                  <input
-                    type="range"
-                    min={0.7}
-                    max={1.4}
-                    step={0.01}
-                    value={resolved.formant}
-                    onChange={(e) => update({ tune: { ...settings.tune, formant: Number(e.target.value) } })}
-                    className="mt-1.5 w-full accent-tea-600"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
-                    Дыхание · {Math.round(resolved.breath * 100)}%
+                    Тон · {resolved.pitch}
                   </span>
                   <input
                     type="range"
                     min={0}
-                    max={100}
+                    max={99}
                     step={1}
-                    value={Math.round(resolved.breath * 100)}
-                    onChange={(e) => update({ tune: { ...settings.tune, breath: Number(e.target.value) } })}
+                    value={resolved.pitch}
+                    onChange={(e) => touchTune("pitch", Number(e.target.value))}
                     className="mt-1.5 w-full accent-tea-600"
                   />
                 </label>
                 <label className="block">
                   <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
-                    Хрипотца · {Math.round(resolved.rough * 100)}%
+                    Скорость · {resolved.rate} слов/мин
                   </span>
                   <input
                     type="range"
-                    min={0}
+                    min={80}
+                    max={300}
+                    step={5}
+                    value={resolved.rate}
+                    onChange={(e) => touchTune("rate", Number(e.target.value))}
+                    className="mt-1.5 w-full accent-tea-600"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[0.68rem] font-black uppercase tracking-wider text-tea-800/55">
+                    Интонация · {resolved.range}%
+                  </span>
+                  <input
+                    type="range"
+                    min={1}
                     max={100}
                     step={1}
-                    value={Math.round(resolved.rough * 100)}
-                    onChange={(e) => update({ tune: { ...settings.tune, rough: Number(e.target.value) } })}
+                    value={resolved.range}
+                    onChange={(e) => touchTune("range", Number(e.target.value))}
                     className="mt-1.5 w-full accent-tea-600"
                   />
                 </label>
               </div>
+              <p className="mt-1.5 text-[0.66rem] font-semibold leading-snug text-tea-900/45">
+                Первое касание ползунка фиксирует все три значения от выбранного голоса — дальше они ваши и больше не
+                прыгают. «Как в каталоге» возвращает голос к исходному.
+              </p>
             </div>
           )}
 

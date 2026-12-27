@@ -263,10 +263,10 @@ export type SettingsDTO = {
       voice: string;
       rate: number;
       pitch: number;
-      tune?: { f0: number; formant: number; breath: number; rough: number };
+      tune?: { pitch: number; rate: number; range: number };
     }>;
     /** Подстройка своего движка речи. */
-    tune: { f0: number; formant: number; breath: number; rough: number };
+    tune: { pitch: number; rate: number; range: number };
   };
   setupStep: number;
   setupDone: boolean;

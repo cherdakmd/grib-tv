@@ -18,8 +18,11 @@ export async function GET() {
       tagline: v.tagline,
       tags: v.tags,
       sample: v.sample,
-      f0: v.params.f0,
-      formant: v.params.formant,
+      pitch: v.params.pitch,
+      rate: v.params.rate,
+      range: v.params.range,
+      lang: v.params.lang,
+      gender: v.params.gender,
     })),
   });
 }

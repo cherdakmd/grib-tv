@@ -1,14 +1,13 @@
 // ===========================================================================
-// voice/index.ts — точка входа своего движка речи.
+// voice/index.ts — точка входа движка речи.
 //
-// `synthesizeWav(text, voiceId, { rate, pitch, tune })` → WAV-байты. Всё
-// считается на месте: движок живёт в приложении, поэтому голос есть даже там,
-// где в системе нет ни одного русского speechSynthesis-голоса.
+// `synthesizeWav(text, voiceId, { rate, pitch, tune })` → WAV-байты. Движок
+// (eSpeak-NG в WASM) и русские словари лежат внутри приложения, поэтому голос
+// есть даже там, где в системе нет ни одного speechSynthesis-голоса.
 // ===========================================================================
 
-import { resolveVoiceParams, catalogVoice, parseVoice } from "./catalog";
-import { synthesize, toWav, VOICE_SAMPLE_RATE, type SynthOptions, type Tune } from "./synth";
-import { MAX_TEXT, normalizeText, phonemizeWord, textToPhonemes } from "./ru";
+import { catalogVoice, parseVoice, resolveVoiceParams, type Tune } from "./catalog";
+import { speak, warmup, pcmToWav, VOICE_SAMPLE_RATE, type EngineVoice, type SynthResult } from "./engine";
 
 export {
   VOICE_CATALOG,
@@ -23,26 +22,57 @@ export {
   voicesByGroup,
   type VoiceMeta,
   type VoiceGroup,
+  type Tune,
 } from "./catalog";
-export { synthesize, toWav, VOICE_SAMPLE_RATE, type VoiceParams, type Tune, type SynthOptions, type SynthResult } from "./synth";
-export { MAX_TEXT, normalizeText, phonemizeWord, textToPhonemes, type Phoneme } from "./ru";
+export { speak, warmup, pcmToWav, VOICE_SAMPLE_RATE, type EngineVoice, type SynthResult } from "./engine";
+
+/** Ограничение на длину фразы: в эфире грибу хватает одной-двух фраз. */
+export const MAX_TEXT = 320;
 
 export type WavResult = { wav: Buffer; durationMs: number; voiceLabel: string };
 
-/** Синтез в WAV по строке голоса (`gribo:pirate`) или id каталога. */
-export function synthesizeWav(text: string, voiceId: string, opts: SynthOptions = {}): WavResult {
-  const clean = String(text ?? "").slice(0, MAX_TEXT).trim();
-  const parsed = parseVoice(voiceId);
-  const id = parsed.engine === "gribo" ? parsed.id : voiceId.startsWith("gribo:") ? voiceId.slice(6) : voiceId;
+export type SynthOptions = {
+  /** Темп 0.6..1.6 — множитель к скорости голоса. */
+  rate?: number;
+  /** Высота 0.4..1.8 — множитель к высоте голоса. */
+  pitch?: number;
+  /** Подстройка ползунками поверх каталога. */
+  tune?: Partial<Tune>;
+};
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
+}
+
+/** Строка голоса (`gribo:pirate`), id каталога или имя системного → голос движка. */
+function engineVoice(idOrVoice: string, opts: SynthOptions): { voice: EngineVoice; label: string } {
+  const parsed = parseVoice(idOrVoice);
+  const id = parsed.engine === "gribo" ? parsed.id : idOrVoice;
   const meta = catalogVoice(id || undefined);
-  const voice = resolveVoiceParams(meta.id, opts.tune as Partial<Tune> | undefined);
-  const result = synthesize(clean, voice, opts);
-  return { wav: toWav(result.pcm, result.sampleRate), durationMs: result.durationMs, voiceLabel: meta.label };
+  const base = resolveVoiceParams(meta.id, opts.tune);
+  const rateMult = clamp(opts.rate ?? 1, 0.5, 2);
+  const pitchMult = clamp(opts.pitch ?? 1, 0.3, 2.2);
+  return {
+    label: meta.label,
+    voice: {
+      ...base,
+      rate: Math.round(clamp(base.rate * rateMult, 80, 320)),
+      pitch: Math.round(clamp(base.pitch * pitchMult, 0, 99)),
+    },
+  };
+}
+
+/** Текст → WAV. Бросает исключение, если движок не удалось загрузить. */
+export async function synthesizeWav(text: string, voiceId: string, opts: SynthOptions = {}): Promise<WavResult> {
+  const clean = String(text ?? "").slice(0, MAX_TEXT).trim();
+  const { voice, label } = engineVoice(voiceId, opts);
+  const result = await speak(clean, voice);
+  return { wav: result.wav, durationMs: result.durationMs, voiceLabel: label };
 }
 
 /** Грубая оценка длительности до синтеза — чтобы не отдавать в эфир роман. */
 export function estimateDurationMs(text: string, rate = 1): number {
   const clean = String(text ?? "").slice(0, MAX_TEXT);
   const letters = clean.replace(/[^а-яё]/giu, "").length;
-  return Math.round((letters * 78) / Math.max(0.5, rate) + 120);
+  return Math.round(letters * 62 / Math.max(0.5, rate) + 120);
 }

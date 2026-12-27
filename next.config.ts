@@ -5,7 +5,12 @@ const nextConfig: NextConfig = {
   // desktop app (Electron) so a streamer can install Гриб.TV on their PC.
   output: "standalone",
   // Keep native / socket libraries outside the bundler.
-  serverExternalPackages: ["ws", "pg", "bcryptjs", "@electric-sql/pglite"],
+  serverExternalPackages: ["ws", "pg", "bcryptjs", "@electric-sql/pglite", "@echogarden/espeak-ng-emscripten"],
+  // Движок речи грузит словари из своего пакета (24 МБ .data) — их надо
+  // протащить в standalone, иначе в собранном приложении голос промолчит.
+  outputFileTracingIncludes: {
+    "/api/voice/tts": ["./node_modules/@echogarden/espeak-ng-emscripten/**"],
+  },
   // Installers served from /downloads must never be traced into the standalone
   // bundle (they are distributed via the web page, not shipped inside the app).
   outputFileTracingExcludes: {

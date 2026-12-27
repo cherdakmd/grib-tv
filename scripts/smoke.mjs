@@ -1368,25 +1368,25 @@ try {
     method: "PATCH",
     headers: { "Content-Type": "application/json", cookie },
     body: JSON.stringify({
-      speech: { enabled: true, voice: "gribo:pirate", tune: { f0: 90, formant: 1.1, breath: 45, rough: 70 } },
+      speech: { enabled: true, voice: "gribo:pirate", tune: { pitch: 90, rate: 200, range: 45 } },
     }),
   });
   const voiceSaved = (await settingsWithVoice.json().catch(() => ({})))?.settings?.speech;
   check(
     "свой голос и тембр сохраняются в настройках",
-    voiceSaved?.voice === "gribo:pirate" && voiceSaved?.tune?.f0 === 90 && voiceSaved?.tune?.rough === 70,
+    voiceSaved?.voice === "gribo:pirate" && voiceSaved?.tune?.pitch === 90 && voiceSaved?.tune?.rate === 200,
     `voice=${voiceSaved?.voice}`,
   );
   const tuneClamp = await fetch(`${base}/api/integrations/settings`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", cookie },
-    body: JSON.stringify({ speech: { tune: { f0: 9999, formant: 9, breath: 250, rough: 500 } } }),
+    body: JSON.stringify({ speech: { tune: { pitch: 9999, rate: 5, range: 500 } } }),
   });
   const clamped = (await tuneClamp.json().catch(() => ({})))?.settings?.speech?.tune;
   check(
     "тембр клампится в разумные пределы",
-    clamped?.f0 === 400 && clamped?.formant === 1.4 && clamped?.breath === 100 && clamped?.rough === 100,
-    `f0=${clamped?.f0}, formant=${clamped?.formant}`,
+    clamped?.pitch === 99 && clamped?.rate === 80 && clamped?.range === 100,
+    `pitch=${clamped?.pitch}, rate=${clamped?.rate}`,
   );
 
   // 7. 404-страница
