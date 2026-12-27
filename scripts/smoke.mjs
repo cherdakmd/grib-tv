@@ -114,6 +114,10 @@ const irinaDir = join(mirrorRoot, "ru", "ru_RU", "irina", "medium");
 mkdirSync(irinaDir, { recursive: true });
 copyFileSync(join(root, "scripts", "fixtures", "piper-toy.onnx"), join(irinaDir, "ru_RU-irina-medium.onnx"));
 copyFileSync(join(root, "scripts", "fixtures", "piper-toy.onnx.json"), join(irinaDir, "ru_RU-irina-medium.onnx.json"));
+// Дмитрия на «HF» специально нет — проверяем, что установщик переключится
+// на GitHub-набор (zip) из того же локального зеркала.
+mkdirSync(join(mirrorRoot, "packs"), { recursive: true });
+copyFileSync(join(root, "scripts", "fixtures", "piper-pack.zip"), join(mirrorRoot, "packs", "ru_RU-dmitri-medium.zip"));
 const mirror = http.createServer((req, res) => {
   const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "");
   const file = join(mirrorRoot, rel);
@@ -158,6 +162,7 @@ const child = spawn(process.execPath, [join(serverDir, "server.js")], {
     ...(EMBEDDED ? { GRIB_DATA_DIR } : {}),
     APP_URL: base,
     GRIB_VOICE_PRESET_BASE: mirrorBase,
+    GRIB_VOICE_PACK_BASE: `${mirrorBase}/packs`,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -1489,7 +1494,7 @@ try {
   let sawProgress = false;
   let jobState = "";
   let jobBody = {};
-  for (let i = 0; i < 100; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     jobBody = await fetch(`${base}/api/voice/install?job=${encodeURIComponent(jobId)}`, { headers: { cookie } })
       .then((r) => r.json())
       .catch(() => ({}));
@@ -1525,6 +1530,55 @@ try {
 
   const delPreset = await fetch(`${base}/api/voice/install?id=ru_RU-irina-medium`, { method: "DELETE", headers: { cookie } });
   check("DELETE голоса из каталога → 200", delPreset.status === 200, `HTTP ${delPreset.status}`);
+
+  // 6h. проверка источников и запасной путь через GitHub-набор (zip).
+  const probeRes = await fetch(`${base}/api/voice/install?probe=ru_RU-dmitri-medium`);
+  const probeBody = await probeRes.json().catch(() => ({}));
+  const probeRows = Array.isArray(probeBody.sources) ? probeBody.sources : [];
+  check(
+    "GET /api/voice/install?probe= → видно, какие источники отвечают",
+    probeRes.status === 200 &&
+      probeRows.some((row) => row.kind === "zip" && row.ok) &&
+      probeRows.some((row) => !row.ok),
+    probeRows.map((row) => `${row.label}:${row.ok ? "ok" : "нет"}`).join(", "),
+  );
+
+  const zipRun = await fetch(`${base}/api/voice/install`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ preset: "ru_RU-dmitri-medium" }),
+  });
+  const zipJobId = (await zipRun.json().catch(() => ({})))?.job?.jobId;
+  let zipState = "";
+  let zipBody = {};
+  for (let i = 0; i < 200; i += 1) {
+    zipBody = await fetch(`${base}/api/voice/install?job=${encodeURIComponent(zipJobId)}`, { headers: { cookie } })
+      .then((r) => r.json())
+      .catch(() => ({}));
+    zipState = zipBody.job?.state ?? "";
+    if (zipState === "done" || zipState === "error") break;
+    await sleep(100);
+  }
+  check(
+    "если зеркало не отдаёт файлы — голос ставится из архива GitHub-набора",
+    zipState === "done" && zipBody.job?.voice?.id === "ru_RU-dmitri-medium",
+    `state=${zipState}, источник=${zipBody.job?.source?.replace(mirrorBase, "зеркало") ?? "—"}, ${zipBody.job?.error ?? ""}`,
+  );
+  const zipWav = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет, это Дмитрий.", voice: "piper:ru_RU-dmitri-medium" }),
+  })
+    .then((r) => r.arrayBuffer())
+    .then((buf) => Buffer.from(buf))
+    .catch(() => Buffer.alloc(0));
+  check(
+    "голос из архива проходит проверку и говорит",
+    zipWav.subarray(0, 4).toString() === "RIFF" && zipWav.length > 1000,
+    `${zipWav.length} байт`,
+  );
+  const delZip = await fetch(`${base}/api/voice/install?id=ru_RU-dmitri-medium`, { method: "DELETE", headers: { cookie } });
+  check("голос из архива удаляется", delZip.status === 200, `HTTP ${delZip.status}`);
 
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);

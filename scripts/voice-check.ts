@@ -28,7 +28,10 @@ process.env.GRIB_VOICES_DIR = temp;
 import { phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
 import { installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
 import { MAX_TEXT, NoVoiceError, synthesizeWav } from "../src/lib/voice";
-import { parseVoice, piperVoiceString, presetUrls, PIPER_PRESETS } from "../src/lib/voice/catalog";
+import { parseVoice, piperVoiceString, presetSources, presetUrls, PIPER_PRESETS } from "../src/lib/voice/catalog";
+import { extractVoiceFromZip, listZip } from "../src/lib/voice/zip";
+import { probe, sourceLabel } from "../src/lib/voice/net";
+import http from "node:http";
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -151,6 +154,64 @@ async function main(): Promise<void> {
 
   const srOk = toy.sampleRate === VOICE_SAMPLE_RATE;
   check("частота дискретизации из конфига голоса", srOk, `${toy.sampleRate} Гц`);
+
+  // --- источники скачивания: архив, проверка доступности, подписи ---
+  const packBuffer = fs.readFileSync(path.join(here, "fixtures", "piper-pack.zip"));
+  const packEntries = listZip(packBuffer).map((entry) => entry.name);
+  const packVoice = extractVoiceFromZip(packBuffer);
+  check(
+    "архив с голосом читается: модель и конфиг на месте",
+    packVoice.onnx.length > 1024 * 1024 &&
+      JSON.parse(packVoice.json.toString("utf8")).phoneme_id_map !== undefined &&
+      packEntries.some((name) => name.endsWith(".onnx")),
+    `${packVoice.onnxName} + ${packVoice.jsonName}`,
+  );
+
+  const mirror = http.createServer((req, res) => {
+    if (req.url?.startsWith("/ok")) {
+      res.writeHead(200, { "content-type": "application/octet-stream", "content-length": "4" }).end("data");
+      return;
+    }
+    if (req.url?.startsWith("/html")) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<html>blocked</html>");
+      return;
+    }
+    res.writeHead(404).end("no");
+  });
+  await new Promise<void>((resolve) => mirror.listen(0, "127.0.0.1", resolve));
+  const port = (mirror.address() as { port: number }).port;
+  const local = `http://127.0.0.1:${port}`;
+
+  const okProbe = await probe(`${local}/ok`, 4000);
+  const missingProbe = await probe(`${local}/missing`, 4000);
+  const htmlProbe = await probe(`${local}/html`, 4000);
+  const deadProbe = await probe("http://no-such-host.grib.invalid/voice.onnx", 4000);
+  mirror.close();
+
+  check(
+    "проверка источника отличает живой адрес, 404 и заглушку",
+    okProbe.ok && !missingProbe.ok && !htmlProbe.ok && /404/.test(missingProbe.error ?? "") && /страница/.test(htmlProbe.error ?? ""),
+    `ok=${okProbe.ms} мс, 404=«${missingProbe.error}», html=«${htmlProbe.error}»`,
+  );
+  check(
+    "недоступный домен объясняется по-русски, а не «fetch failed»",
+    !deadProbe.ok && !/fetch failed/i.test(deadProbe.error ?? "") && /адрес|DNS|не/i.test(deadProbe.error ?? ""),
+    deadProbe.error ?? "",
+  );
+  check(
+    "подписи источников человеческие",
+    sourceLabel("https://huggingface.co/rhasspy/piper-voices/resolve/main") === "Hugging Face" &&
+      sourceLabel("https://hf-mirror.com/x") === "hf-mirror" &&
+      sourceLabel("https://github.com/a/b/releases/download/x/y.zip") === "GitHub",
+  );
+  const irina = PIPER_PRESETS.find((preset) => preset.id === "ru_RU-irina-medium")!;
+  const irinaSources = presetSources(irina, ["https://huggingface.co/rhasspy/piper-voices/resolve/main"]);
+  check(
+    "у русского голоса есть запасной источник-архив",
+    irinaSources.some((source) => source.kind === "zip" && (source.pack ?? "").endsWith("ru_RU-irina-medium.zip")) &&
+      irinaSources.some((source) => source.kind === "onnx" && (source.onnx ?? "").endsWith(".onnx")),
+    irinaSources.map((source) => `${source.label}:${source.kind}`).join(", "),
+  );
 
   // Убираем временную папку: в ней лежали только тестовые голоса.
   fs.rmSync(temp, { recursive: true, force: true });

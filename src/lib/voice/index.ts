@@ -15,6 +15,10 @@ export {
   PIPER_GROUPS,
   PIPER_VOICE_BASE,
   PIPER_VOICE_MIRRORS,
+  PIPER_VOICE_PACK_BASE,
+  PIPER_PACK_IDS,
+  mirrorLabel,
+  presetSources,
   presetAllUrls,
   VOICE_PREFIX,
   piperVoiceString,
@@ -24,6 +28,7 @@ export {
   voiceLabelOf,
   type PiperPreset,
   type PiperVoiceInfo,
+  type VoiceSource,
   type ParsedVoice,
 } from "./catalog";
 export {
@@ -32,6 +37,7 @@ export {
   removeVoice,
   voiceInfo,
   voicesDir,
+  verifyVoice,
   piperSpeak,
   warmupPiper,
   defaultVoiceId,

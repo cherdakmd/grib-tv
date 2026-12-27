@@ -34,6 +34,7 @@ import {
   type VoiceProfile,
 } from "@/lib/speech";
 import { useSpeech } from "@/lib/use-speech";
+import { desktopBridge } from "@/lib/desktop";
 import {
   parseVoice,
   piperVoiceString,
@@ -66,9 +67,19 @@ const SAMPLES: Array<{ id: string; label: string; text: string }> = [
 
 type TabId = "voices" | "phrases" | "profiles";
 
+type CatalogSource = {
+  id: string;
+  label: string;
+  kind: "onnx" | "zip";
+  url: string;
+  onnx: string;
+  json: string;
+};
+
 type CatalogPreset = PiperPreset & {
   urls: { onnx: string; json: string };
   mirrors: Array<{ base: string; onnx: string; json: string }>;
+  sources?: CatalogSource[];
   installed: boolean;
 };
 
@@ -93,8 +104,20 @@ type InstallJob = {
   error?: string;
   hint?: string;
   links: { onnx: string; json: string };
+  sources?: Array<{
+    id: string;
+    label: string;
+    kind: "onnx" | "zip";
+    url: string;
+    state: "waiting" | "checking" | "ready" | "downloading" | "ok" | "failed";
+    ms?: number;
+    error?: string;
+  }>;
   voice?: { id: string; label: string };
 };
+
+/** Проверка источников без скачивания (кнопка «Проверить источники»). */
+type ProbeRow = { id: string; label: string; kind: "onnx" | "zip"; url: string; ok: boolean; ms: number; error?: string };
 
 function mb(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
@@ -115,6 +138,8 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   const [installUrl, setInstallUrl] = useState("");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ Русские: true });
   const [copied, setCopied] = useState<string | null>(null);
+  const [probes, setProbes] = useState<{ preset: string; rows: ProbeRow[]; busy: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [systemOpen, setSystemOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -285,6 +310,41 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     }
   };
 
+  /**
+   * Ссылку на модель открываем системным браузером: внутри Electron обычный
+   * `target="_blank"` рискует остаться пустым окном, а качать надо снаружи.
+   */
+  const openLink = async (url: string) => {
+    if (!url) return;
+    const bridge = desktopBridge();
+    if (bridge) {
+      await bridge.openExternal(url).catch(() => undefined);
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  /** Проверить, какие источники вообще отвечают — без скачивания модели. */
+  const probeSources = async (presetId: string) => {
+    setProbes({ preset: presetId, rows: [], busy: true });
+    try {
+      const res = await fetch(`/api/voice/install?probe=${encodeURIComponent(presetId)}`, { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `Ошибка ${res.status}`);
+      const rows = Array.isArray(body.sources) ? (body.sources as ProbeRow[]) : [];
+      setProbes({ preset: presetId, rows, busy: false });
+      const alive = rows.filter((row) => row.ok).length;
+      setNotice(
+        alive > 0
+          ? `Доступно источников: ${alive} из ${rows.length}. Можно скачивать.`
+          : "Ни один источник не ответил — похоже, провайдер блокирует доступ. Нужен VPN/прокси или файл модели с другого компьютера.",
+      );
+    } catch (e) {
+      setProbes({ preset: presetId, rows: [], busy: false });
+      setNotice(e instanceof Error ? e.message : "Не удалось проверить источники");
+    }
+  };
+
   // Опрос задачи: пока качается — раз в секунду, дальше останавливаемся.
   useEffect(() => {
     if (!job || job.state === "done" || job.state === "error") return;
@@ -390,6 +450,26 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     setProfileName("");
     setNotice(`Голос «${profile.label}» сохранён.`);
   };
+
+  // Строки «источников»: либо живая задача, либо отдельная проба доступности.
+  const sourceRows: Array<{
+    id: string;
+    label: string;
+    kind: "onnx" | "zip";
+    state: string;
+    ms?: number;
+    error?: string;
+  }> = probes
+    ? probes.rows.map((row) => ({ id: row.id, label: row.label, kind: row.kind, state: row.ok ? "ok" : "failed", ms: row.ms, error: row.error }))
+    : (job?.sources ?? []).map((src) => ({
+        id: src.id,
+        label: src.label,
+        kind: src.kind,
+        state: src.state,
+        ms: src.ms,
+        error: src.error,
+      }));
+  const aliveSources = sourceRows.filter((row) => row.state === "ok" || row.state === "ready").length;
 
   const phraseCodes = Object.keys(settings.phrases ?? {});
   const systemVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith("ru") || voices.length < 12);
@@ -565,18 +645,45 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           </div>
 
           {/* ---------- УСТАНОВКА ---------- */}
-          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
+          <div
+            className={cn(
+              "rounded-2xl border bg-white/60 p-3 transition",
+              dragging ? "border-tea-600 ring-2 ring-tea-500/40" : "border-tea-700/12",
+            )}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              if (!e.dataTransfer.files?.length) return;
+              e.preventDefault();
+              setDragging(false);
+              void installFiles(e.dataTransfer.files);
+            }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
                 Каталог голосов · {catalog.presets.length}
               </p>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2.5 py-1.5 text-[0.68rem] font-black uppercase tracking-wide text-tea-800 transition hover:bg-tea-950/12"
-              >
-                <Upload size={12} /> Из файла
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void probeSources(job?.voiceId || catalog.presets[0]?.id || "ru_RU-irina-medium")}
+                  disabled={probes?.busy}
+                  className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2.5 py-1.5 text-[0.68rem] font-black uppercase tracking-wide text-tea-800 transition hover:bg-tea-950/12 disabled:opacity-60"
+                >
+                  {probes?.busy ? <Loader2 size={12} className="animate-spin" /> : <Waves size={12} />} Источники
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2.5 py-1.5 text-[0.68rem] font-black uppercase tracking-wide text-tea-800 transition hover:bg-tea-950/12"
+                >
+                  <Upload size={12} /> Из файла
+                </button>
+              </div>
             </div>
             <input
               ref={fileRef}
@@ -633,22 +740,39 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
                     <p className="text-[0.7rem] font-semibold leading-snug text-berry">{job.error}</p>
                     {job.hint && <p className="text-[0.68rem] font-semibold leading-snug text-tea-900/55">{job.hint}</p>}
                     <div className="flex flex-wrap gap-1.5">
-                      <a
-                        href={job.links.onnx}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => void openLink(job.links.onnx)}
                         className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2 py-1 text-[0.64rem] font-extrabold text-tea-800 hover:bg-tea-950/12"
                       >
                         <Link2 size={11} /> модель .onnx
-                      </a>
-                      <a
-                        href={job.links.json}
-                        target="_blank"
-                        rel="noreferrer"
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void openLink(job.links.json)}
                         className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2 py-1 text-[0.64rem] font-extrabold text-tea-800 hover:bg-tea-950/12"
                       >
                         <Link2 size={11} /> конфиг .onnx.json
-                      </a>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void probeSources(job.voiceId)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.07] px-2 py-1 text-[0.64rem] font-extrabold text-tea-800 hover:bg-tea-950/12"
+                      >
+                        <Waves size={11} /> проверить источники
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(catalog.presets.find((p) => p.id === job.voiceId)?.sources ?? []).map((source) => (
+                        <button
+                          key={source.id}
+                          type="button"
+                          onClick={() => void openLink(source.url)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.04] px-2 py-1 text-[0.62rem] font-bold text-tea-800/80 hover:bg-tea-950/10"
+                        >
+                          <Link2 size={10} /> {source.label} · {source.kind === "zip" ? "архив" : "файл"}
+                        </button>
+                      ))}
                       <button
                         type="button"
                         onClick={() => setJob(null)}
@@ -659,6 +783,57 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* источники: кто отвечает и откуда качаем */}
+            {sourceRows.length > 0 && (
+              <div className="mt-2 rounded-xl border border-tea-700/10 bg-cream-50/70 px-2.5 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[0.64rem] font-black uppercase tracking-wider text-tea-800/60">
+                    Источники{probes ? " · проверка" : ` · ${aliveSources} из ${sourceRows.length}`}
+                  </p>
+                  {probes && !probes.busy && (
+                    <button
+                      type="button"
+                      onClick={() => setProbes(null)}
+                      className="text-[0.62rem] font-extrabold text-tea-700 hover:underline"
+                    >
+                      скрыть
+                    </button>
+                  )}
+                </div>
+                <ul className="mt-1 space-y-0.5">
+                  {sourceRows.map((row) => (
+                    <li key={row.id} className="flex items-start gap-1.5 text-[0.66rem] font-semibold leading-snug">
+                      <span
+                        className={cn(
+                          "mt-1 h-1.5 w-1.5 shrink-0 rounded-full",
+                          row.state === "ok" || row.state === "ready"
+                            ? "bg-leaf"
+                            : row.state === "failed"
+                              ? "bg-berry"
+                              : "bg-tea-900/25",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <b className="text-tea-900">{row.label}</b>
+                        <span className="text-tea-900/45"> · {row.kind === "zip" ? "архив" : "модель + конфиг"}</span>
+                        {row.state === "ok" || row.state === "ready" ? (
+                          <span className="text-tea-900/45">{row.ms ? ` · ${row.ms} мс` : ""}</span>
+                        ) : row.state === "failed" ? (
+                          <span className="text-berry"> · {row.error || "не отвечает"}</span>
+                        ) : (
+                          <span className="text-tea-900/40"> · проверяем…</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[0.62rem] font-semibold leading-snug text-tea-900/45">
+                  Если не отвечает ни один — провайдер закрывает доступ к Hugging Face и GitHub. Помогает VPN или
+                  прокси, а голос можно поставить «Из файла»: перетащите `.onnx` и `.onnx.json` прямо в это окно.
+                </p>
               </div>
             )}
 

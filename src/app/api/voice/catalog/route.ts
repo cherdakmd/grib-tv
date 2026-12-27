@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { PIPER_GROUPS, PIPER_PRESETS, PIPER_VOICE_MIRRORS, listPiperVoices, presetAllUrls } from "@/lib/voice";
+import {
+  PIPER_GROUPS,
+  PIPER_PRESETS,
+  PIPER_VOICE_MIRRORS,
+  listPiperVoices,
+  presetAllUrls,
+  presetSources,
+} from "@/lib/voice";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +15,8 @@ export const dynamic = "force-dynamic";
 // /api/voice/catalog — что можно выбрать и что можно поставить.
 //
 // installed — уже установленные нейросетевые голоса (файлы в папке данных),
-// presets   — каталог голосов: группа, размер, прямые ссылки на все зеркала,
+// presets   — каталог голосов: группа, размер, прямые ссылки на все зеркала и
+//             все источники (HF, hf-mirror, GitHub-набор) для ручного скачивания,
 // groups    — порядок групп для интерфейса,
 // system    — голоса ОС приходят из браузера, сервер их не видит.
 // ===========================================================================
@@ -28,6 +36,14 @@ export async function GET() {
       ...preset,
       urls: presetAllUrls(preset, mirrors)[0],
       mirrors: presetAllUrls(preset, mirrors),
+      sources: presetSources(preset, mirrors).map((source) => ({
+        id: source.id,
+        label: source.label,
+        kind: source.kind,
+        url: source.kind === "zip" ? source.pack ?? "" : source.onnx ?? "",
+        onnx: source.onnx ?? "",
+        json: source.json ?? "",
+      })),
       installed: installed.some((v) => v.id === preset.id),
     })),
   });

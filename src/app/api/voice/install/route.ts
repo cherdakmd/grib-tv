@@ -1,16 +1,24 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { NetFailure } from "@/lib/voice/net";
 import {
   PIPER_PRESETS,
   PIPER_VOICE_MIRRORS,
   installVoice,
   listPiperVoices,
+  mirrorLabel,
+  presetSources,
   presetUrls,
   removeVoice,
+  verifyVoice,
   voicesDir,
   type PiperVoiceInfo,
+  type PiperPreset,
+  type VoiceSource,
 } from "@/lib/voice";
+import { describeNetError, downloadTo, probe } from "@/lib/voice/net";
+import { extractVoiceFromZip } from "@/lib/voice/zip";
 import { getSession } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -24,20 +32,34 @@ export const maxDuration = 300;
 //   POST  { url: "https://…/voice.onnx" }   → 202 { job }  — скачать по ссылке
 //   POST  multipart/form-data { onnx, json } → 200 { voice } — из файлов
 //   GET   ?job=<id>                          → { state, received, total, … }
+//   GET   ?probe=<id голоса>                 → проверка источников без скачивания
 //   DELETE ?id=<voice id>                    → удалить голос вместе с файлами
 //
 // Скачивание идёт в фоне: браузер получает id задачи и опрашивает прогресс.
-// Модели на Hugging Face бывают недоступны (например, из РФ), поэтому
-// пробуем несколько зеркал, а прямые ссылки возвращаем в задаче — их можно
-// скачать браузером и поставить из файла.
+// Перед загрузкой источники (Hugging Face, hf-mirror, GitHub-набор, свой
+// адрес) проверяются параллельно — берём тот, что реально отвечает, а в
+// задаче видно, кто отвалился и почему.
 // ===========================================================================
 
 const MAX_MODEL_BYTES = 512 * 1024 * 1024;
 const MAX_CONFIG_BYTES = 4 * 1024 * 1024;
 /** Сколько задача живёт в памяти: 30 минут, потом забываем. */
 const JOB_TTL_MS = 30 * 60 * 1000;
+/** Проверка источника не должна держать человека дольше этого. */
+const PROBE_TIMEOUT_MS = 7000;
 
 type JobState = "downloading" | "installing" | "done" | "error";
+
+/** Состояние одного источника в задаче — его видно в интерфейсе. */
+type SourceState = {
+  id: string;
+  label: string;
+  kind: "onnx" | "zip";
+  url: string;
+  state: "waiting" | "checking" | "ready" | "downloading" | "ok" | "failed";
+  ms?: number;
+  error?: string;
+};
 
 type InstallJob = {
   /** id задачи — по нему браузер спрашивает прогресс. */
@@ -46,15 +68,16 @@ type InstallJob = {
   voiceId: string;
   state: JobState;
   label: string;
-  /** Что качаем сейчас: «модель» или «конфиг». */
+  /** Что делаем сейчас: «проверяем источники», «модель», «архив», «конфиг». */
   step: string;
-  /** Откуда качаем (зеркало). */
+  /** Откуда качаем (адрес источника). */
   source: string;
   received: number;
   total: number;
   error?: string;
   hint?: string;
   links: { onnx: string; json: string };
+  sources: SourceState[];
   voice?: PiperVoiceInfo;
   startedAt: number;
 };
@@ -87,120 +110,208 @@ async function requireSession() {
   return null;
 }
 
-/** Скачивание с прогрессом: пишем на диск потоком, счётчик — в задачу. */
-async function downloadTo(
-  url: string,
-  dest: string,
-  limit: number,
-  onProgress: (received: number, total: number) => void,
-): Promise<number> {
-  const res = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(10 * 60 * 1000),
-    headers: { "user-agent": "GribTV/1.22 (piper voice installer)" },
-  });
-  if (!res.ok) throw new Error(`сервер ответил HTTP ${res.status}`);
-  if (!res.body) throw new Error("пустой ответ");
-
-  // Зеркала иногда отдают HTML-страницу ошибки с кодом 200 — это не модель.
-  const kind = (res.headers.get("content-type") ?? "").toLowerCase();
-  if (kind.includes("text/html") || kind.startsWith("text/plain")) {
-    throw new Error("по ссылке страница вместо файла модели");
-  }
-
-  const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > limit) throw new Error("файл больше ожидаемого");
-
-  const handle = await fs.open(dest, "w");
-  let received = 0;
-  try {
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      received += chunk.length;
-      if (received > limit) throw new Error("файл больше ожидаемого");
-      await handle.write(chunk);
-      onProgress(received, declared);
-    }
-  } finally {
-    await handle.close();
-  }
-  return received;
+function describe(error: unknown): string {
+  const text = describeNetError(error);
+  const hint = error instanceof NetFailure ? error.hint : "";
+  return hint && !text.includes(hint) ? `${text} — ${hint}` : text;
 }
 
-async function runJob(job: InstallJob, bases: string[]): Promise<void> {
+/** Проверить все источники параллельно и расставить их по скорости ответа. */
+async function checkSources(job: InstallJob, sources: VoiceSource[]): Promise<SourceState[]> {
+  const states: SourceState[] = sources.map((source) => ({
+    id: source.id,
+    label: source.label,
+    kind: source.kind,
+    url: source.kind === "zip" ? source.pack ?? source.base : source.onnx ?? source.base,
+    state: "checking",
+  }));
+  job.sources = states;
+
+  await Promise.all(
+    sources.map(async (source, index) => {
+      const state = states[index];
+      const target = source.kind === "zip" ? source.pack : source.onnx;
+      if (!target) {
+        state.state = "failed";
+        state.error = "нет адреса";
+        return;
+      }
+      const result = await probe(target, PROBE_TIMEOUT_MS);
+      state.ms = result.ms;
+      if (result.ok) {
+        state.state = "ready";
+      } else {
+        state.state = "failed";
+        state.error = result.error ?? "не отвечает";
+      }
+    }),
+  );
+
+  return states.filter((state) => state.state === "ready").sort((a, b) => (a.ms ?? 0) - (b.ms ?? 0));
+}
+
+/** Скачать голос из одного источника в файлы `.part`. */
+async function fetchFromSource(
+  job: InstallJob,
+  state: SourceState,
+  source: VoiceSource,
+  paths: { onnx: string; json: string; pack: string },
+  onnxLimit: number,
+  configLimit: number,
+): Promise<void> {
+  state.state = "downloading";
+  job.source = source.base;
+  job.received = 0;
+  job.total = 0;
+
+  if (source.kind === "zip") {
+    job.step = "архив";
+    const result = await downloadTo(source.pack ?? "", paths.pack, {
+      limit: onnxLimit + configLimit,
+      onProgress: (received, total) => {
+        job.received = received;
+        job.total = total;
+      },
+    });
+    job.step = "распаковка";
+    const archive = await fs.readFile(paths.pack);
+    const voice = extractVoiceFromZip(archive);
+    await fs.writeFile(paths.onnx, voice.onnx);
+    await fs.writeFile(paths.json, voice.json);
+    await fs.rm(paths.pack, { force: true });
+    job.received = result.bytes;
+    return;
+  }
+
+  job.step = "модель";
+  await downloadTo(source.onnx ?? "", paths.onnx, {
+    limit: onnxLimit,
+    onProgress: (received, total) => {
+      job.received = received;
+      job.total = total;
+    },
+  });
+  job.step = "конфиг";
+  job.received = 0;
+  job.total = 0;
+  await downloadTo(source.json ?? "", paths.json, {
+    limit: configLimit,
+    onProgress: (received, total) => {
+      job.received = received;
+      job.total = total;
+    },
+  });
+}
+
+async function runJob(job: InstallJob, sources: VoiceSource[]): Promise<void> {
   const dir = voicesDir();
   await fs.mkdir(dir, { recursive: true });
   const base = `${job.voiceId}`;
-  const onnxTmp = path.join(dir, `.${base}.onnx.part`);
-  const jsonTmp = path.join(dir, `.${base}.json.part`);
-  const errors: string[] = [];
+  const paths = {
+    onnx: path.join(dir, `.${base}.onnx.part`),
+    json: path.join(dir, `.${base}.json.part`),
+    pack: path.join(dir, `.${base}.zip.part`),
+  };
+  const clean = async () => {
+    await Promise.all([
+      fs.rm(paths.onnx, { force: true }),
+      fs.rm(paths.json, { force: true }),
+      fs.rm(paths.pack, { force: true }),
+    ]);
+  };
 
-  for (const mirror of bases) {
-    const preset = PIPER_PRESETS.find((p) => p.id === job.voiceId);
-    const urls = mirror === "__custom__" || !preset ? job.links : presetUrls(preset, mirror);
+  job.step = "проверяем источники";
+  const ready = await checkSources(job, sources);
+
+  if (ready.length === 0) {
+    job.state = "error";
+    job.step = "";
+    job.error = "Ни один источник не ответил.";
+    job.hint =
+      "Похоже, доступ к Hugging Face и GitHub закрыт провайдером. Включите VPN или укажите прокси, либо скачайте файлы вручную по ссылкам ниже и нажмите «Из файла»: нужны .onnx и .onnx.json.";
+    return;
+  }
+
+  const preset = PIPER_PRESETS.find((p) => p.id === job.voiceId);
+  job.step = "модель";
+
+  for (const state of ready) {
+    const source = sources.find((s) => s.id === state.id);
+    if (!source) continue;
     try {
-      job.source = mirror === "__custom__" ? job.links.onnx : mirror;
-      job.step = "модель";
-      job.received = 0;
-      job.total = 0;
-      await downloadTo(urls.onnx, onnxTmp, MAX_MODEL_BYTES, (received, total) => {
-        job.received = received;
-        job.total = total;
-      });
-      job.step = "конфиг";
-      job.received = 0;
-      job.total = 0;
-      await downloadTo(urls.json, jsonTmp, MAX_CONFIG_BYTES, (received, total) => {
-        job.received = received;
-        job.total = total;
-      });
+      await clean();
+      await fetchFromSource(job, state, source, paths, MAX_MODEL_BYTES, MAX_CONFIG_BYTES);
+      job.step = "проверка модели";
       job.state = "installing";
-      const [onnx, config] = await Promise.all([fs.readFile(onnxTmp), fs.readFile(jsonTmp)]);
+      const [onnx, config] = await Promise.all([fs.readFile(paths.onnx), fs.readFile(paths.json)]);
       job.voice = await installVoice(job.voiceId, onnx, config, {
         label: preset ? `${preset.label} · ${preset.note}` : undefined,
-        source: preset ? preset.id : "url",
+        source: source.id,
       });
+      await verifyVoice(job.voiceId);
+      state.state = "ok";
       job.state = "done";
       job.step = "";
+      job.received = onnx.length;
+      job.total = onnx.length;
+      job.source = source.base;
+      await clean();
       return;
     } catch (error) {
-      errors.push(`${mirror === "__custom__" ? "ссылка" : new URL(mirror).host}: ${error instanceof Error ? error.message : "ошибка"}`);
-      await fs.rm(onnxTmp, { force: true });
-      await fs.rm(jsonTmp, { force: true });
+      state.state = "failed";
+      state.error = describe(error);
+      job.step = "модель";
+      await clean();
     }
   }
 
   job.state = "error";
-  job.error = `Не удалось скачать голос. ${errors.join("; ")}`;
+  job.step = "";
+  const reasons = job.sources
+    .filter((state) => state.state === "failed" && state.error)
+    .map((state) => `${state.label}: ${state.error}`)
+    .join("; ");
+  job.error = reasons ? `Не удалось скачать голос. ${reasons}` : "Не удалось скачать голос.";
   job.hint =
-    "Проверьте интернет или скачайте файлы вручную по ссылкам ниже и нажмите «Из файла»: нужны .onnx и .onnx.json.";
+    "Попробуйте ещё раз, включите VPN или скачайте файлы вручную по ссылкам ниже и нажмите «Из файла»: нужны .onnx и .onnx.json.";
 }
 
 function startJob(input: {
   voiceId: string;
   label: string;
   links: { onnx: string; json: string };
-  bases: string[];
+  sources: VoiceSource[];
 }): InstallJob {
   sweep();
   const jobId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const first = input.sources[0];
   const job: InstallJob = {
     jobId,
     voiceId: input.voiceId,
     state: "downloading",
     label: input.label,
-    step: "модель",
-    source: input.bases[0] === "__custom__" ? input.links.onnx : input.bases[0],
+    step: "проверяем источники",
+    source: first?.base ?? "",
     received: 0,
     total: 0,
     links: input.links,
+    sources: input.sources.map((source) => ({
+      id: source.id,
+      label: source.label,
+      kind: source.kind,
+      url: source.kind === "zip" ? source.pack ?? source.base : source.onnx ?? source.base,
+      state: "waiting",
+    })),
     startedAt: Date.now(),
   };
   jobs.set(jobId, job);
   activeJob = jobId;
-  void runJob(job, input.bases)
+  void runJob(job, input.sources)
     .catch((error) => {
       job.state = "error";
-      job.error = error instanceof Error ? error.message : "Не удалось установить голос.";
+      job.step = "";
+      job.error = describe(error);
+      job.hint = "Попробуйте скачать голос ещё раз или поставьте его из файла.";
     })
     .finally(() => {
       if (activeJob === jobId) activeJob = null;
@@ -208,9 +319,10 @@ function startJob(input: {
   return job;
 }
 
-function presetBases(): string[] {
+/** Адреса, откуда берём модели: свой адрес, если задан, иначе зеркала. */
+function mirrors(): string[] {
   const custom = (process.env.GRIB_VOICE_PRESET_BASE ?? "").trim();
-  return custom ? [custom] : PIPER_VOICE_MIRRORS;
+  return custom ? [custom, ...PIPER_VOICE_MIRRORS] : PIPER_VOICE_MIRRORS;
 }
 
 export async function POST(request: Request) {
@@ -230,22 +342,40 @@ export async function POST(request: Request) {
       }
       const links = { onnx: url, json: `${url}.json` };
       const name = decodeURIComponent(url.split("/").pop() ?? "voice.onnx").replace(/\.onnx$/i, "");
-      const job = startJob({ voiceId: name.replace(/[^\w.-]+/g, "-").slice(0, 80), label: name, links, bases: ["__custom__"] });
+      const source: VoiceSource = {
+        id: "custom-url",
+        label: mirrorLabel(url),
+        kind: "onnx",
+        base: url,
+        ...links,
+      };
+      const job = startJob({
+        voiceId: name.replace(/[^\w.-]+/g, "-").slice(0, 80),
+        label: name,
+        links,
+        sources: [source],
+      });
       return json({ job }, 202);
     }
 
     // --- из каталога ---
     const presetId = typeof body.preset === "string" ? body.preset : "";
     if (!presetId) return fail(400, "Нужен id голоса из каталога или ссылка на .onnx.");
-    const preset = PIPER_PRESETS.find((p) => p.id === presetId);
+    const preset: PiperPreset | undefined = PIPER_PRESETS.find((p) => p.id === presetId);
     if (!preset) return fail(404, `Нет такого голоса в каталоге: ${presetId}.`);
     sweep();
     const running = activeJob ? jobs.get(activeJob) : undefined;
     if (activeJob && running && (running.state === "downloading" || running.state === "installing")) {
+      // Уже что-то качаем — отдаём ту же задачу, чтобы не плодить загрузки.
       return json({ job: running, busy: true }, 202);
     }
-    const bases = presetBases();
-    const job = startJob({ voiceId: preset.id, label: preset.label, links: presetUrls(preset, PIPER_VOICE_MIRRORS[0]), bases });
+    const sources = presetSources(preset, mirrors());
+    const job = startJob({
+      voiceId: preset.id,
+      label: preset.label,
+      links: presetUrls(preset, PIPER_VOICE_MIRRORS[0]),
+      sources,
+    });
     return json({ job }, 202);
   }
 
@@ -292,6 +422,31 @@ export async function GET(request: Request) {
     if (job.state === "done") body.installed = await listPiperVoices();
     return json(body);
   }
+
+  // --- проверка источников без скачивания: «а откуда вообще можно взять?» ---
+  const probeId = params.get("probe");
+  if (probeId) {
+    const preset = PIPER_PRESETS.find((p) => p.id === probeId);
+    if (!preset) return fail(404, `Нет такого голоса в каталоге: ${probeId}.`);
+    const sources = presetSources(preset, mirrors());
+    const results = await Promise.all(
+      sources.map(async (source) => {
+        const target = source.kind === "zip" ? source.pack ?? "" : source.onnx ?? "";
+        const result = await probe(target, PROBE_TIMEOUT_MS);
+        return {
+          id: source.id,
+          label: source.label,
+          kind: source.kind,
+          url: target,
+          ok: result.ok,
+          ms: result.ms,
+          error: result.error,
+        };
+      }),
+    );
+    return json({ preset: preset.id, sources: results, proxy: Boolean(process.env.GRIB_HTTP_PROXY || process.env.HTTPS_PROXY) });
+  }
+
   return json({ installed: await listPiperVoices(), active: activeJob ? jobs.get(activeJob) ?? null : null });
 }
 

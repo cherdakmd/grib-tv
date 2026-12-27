@@ -253,6 +253,16 @@ async function loadVoice(id: string): Promise<Loaded> {
   return promise;
 }
 
+/**
+ * Проверка, что модель действительно работает: открываем сессию и считаем
+ * короткую фразу. Нужна после скачивания из интернета — так битый архив или
+ * подменённый файл не попадает в список голосов.
+ */
+export async function verifyVoice(id: string): Promise<void> {
+  await loadVoice(id);
+  await piperSpeak("Да", id);
+}
+
 /** Прогрев: первый инференс тянет модель с диска (~1 с). */
 export async function warmupPiper(id: string): Promise<void> {
   try {

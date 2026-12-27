@@ -14,7 +14,7 @@
  *  - восстановление после падения сервера и корректное завершение.
  */
 
-const { app, BrowserWindow, Tray, Menu, dialog, clipboard, nativeImage, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, Tray, Menu, dialog, clipboard, nativeImage, ipcMain, shell, session } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -249,6 +249,27 @@ try {
   /* older Electron builds ignore unknown switches */
 }
 
+/**
+ * Прокси из системы: VPN-клиенты и корпоративные сети часто прописывают его в ОС.
+ * Сервер (он же качает голоса) про системный прокси не знает — передаём адрес
+ * переменной GRIB_HTTP_PROXY, иначе загрузка моделей уходит напрямую и упирается
+ * в блокировку провайдера.
+ */
+async function systemProxyUrl() {
+  try {
+    const chain = await session.defaultSession.resolveProxy("https://huggingface.co");
+    const entry = String(chain || "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => /^PROXY\s+\S+$/i.test(part));
+    if (!entry) return "";
+    const address = entry.replace(/^PROXY\s+/i, "");
+    return address ? `http://${address}` : "";
+  } catch {
+    return "";
+  }
+}
+
 async function startServer(dbUrl) {
   const dir = resolveServerDir();
   if (!dir) {
@@ -263,6 +284,10 @@ async function startServer(dbUrl) {
   serverOrigin = `http://localhost:${serverPort}`;
   serverLog = [];
 
+  // Свой прокси (если задан вручную) важнее системного.
+  const envProxy = process.env.GRIB_HTTP_PROXY || process.env.HTTPS_PROXY || process.env.https_proxy || "";
+  const proxy = envProxy || (await systemProxyUrl());
+
   serverProcess = spawn(process.execPath, [path.join(dir, "server.js")], {
     cwd: dir,
     env: {
@@ -274,6 +299,7 @@ async function startServer(dbUrl) {
       DATABASE_URL: dbUrl || "",
       GRIB_DATA_DIR: dataDir(),
       APP_URL: serverOrigin,
+      ...(proxy ? { GRIB_HTTP_PROXY: proxy } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

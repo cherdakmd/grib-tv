@@ -109,13 +109,101 @@ export const PIPER_PRESETS: PiperPreset[] = ROWS.map(presetOf);
 export const PIPER_GROUPS = ["Русские", "Соседние языки", "Английские", "Европейские", "Азиатские"];
 
 /**
- * Где лежат модели. Первый адрес — апстрим на Hugging Face, второй — его
- * зеркало (в РФ HF часто недоступен), третий можно задать своим.
+ * Где лежат модели россыпью (`.onnx` + `.onnx.json`).
+ *
+ * Hugging Face — апстрим; в РФ он часто недоступен, поэтому рядом зеркало.
+ * Все адреса при установке проверяются на скорость и доступность, так что
+ * порядок здесь — только «по умолчанию».
  */
 export const PIPER_VOICE_MIRRORS = [
   "https://huggingface.co/rhasspy/piper-voices/resolve/main",
   "https://hf-mirror.com/rhasspy/piper-voices/resolve/main",
 ];
+
+/**
+ * Готовые наборы голосов архивами на GitHub: там лежат `.zip` с моделью,
+ * конфигом и лицензией. GitHub из РФ обычно открывается, когда Hugging Face
+ * уже нет, поэтому это второй шанс для русского голоса.
+ */
+export const PIPER_VOICE_PACK_BASE =
+  "https://github.com/Rotem12/piper-voices/releases/download/russian-voices-2026-12-14-r1";
+
+/** Зеркала-прокси для GitHub: если сам GitHub не открывается. */
+export const PIPER_PACK_PROXIES = ["", "https://ghproxy.net/", "https://gh-proxy.com/"];
+
+/** Какие голоса есть готовыми архивами (остальные — только с HF). */
+export const PIPER_PACK_IDS = new Set([
+  "ru_RU-irina-medium",
+  "ru_RU-dmitri-medium",
+  "ru_RU-denis-medium",
+  "ru_RU-ruslan-medium",
+]);
+
+export type VoiceSource = {
+  /** Стабильный ключ: `custom`, `pack:github`, `mirror:huggingface.co` … */
+  id: string;
+  /** Как показать в интерфейсе. */
+  label: string;
+  /** `onnx` — два файла, `zip` — архив с моделью и конфигом. */
+  kind: "onnx" | "zip";
+  /** Откуда качаем (для логов и подписи). */
+  base: string;
+  onnx?: string;
+  json?: string;
+  pack?: string;
+};
+
+function packUrls(preset: PiperPreset): Array<{ base: string; url: string }> {
+  const custom = (process.env.GRIB_VOICE_PACK_BASE ?? "").trim();
+  const base = custom || PIPER_VOICE_PACK_BASE;
+  const file = `${preset.id}.zip`;
+  const proxies = custom ? [""] : PIPER_PACK_PROXIES;
+  return proxies.map((proxy) => ({
+    base: proxy ? `${proxy}${base}` : base,
+    url: proxy ? `${proxy}${base}/${file}` : `${base}/${file}`,
+  }));
+}
+
+/**
+ * Все источники для голоса, в порядке «сначала самое вероятное».
+ * Установщик проверяет их параллельно и берёт тот, что отвечает первым.
+ */
+export function presetSources(preset: PiperPreset, mirrors: string[] = PIPER_VOICE_MIRRORS): VoiceSource[] {
+  const sources: VoiceSource[] = [];
+  const custom = (process.env.GRIB_VOICE_PRESET_BASE ?? "").trim();
+
+  if (custom) {
+    const urls = presetUrls(preset, custom);
+    sources.push({ id: "custom", label: "свой адрес", kind: "onnx", base: custom, ...urls });
+  }
+
+  if (PIPER_PACK_IDS.has(preset.id)) {
+    for (const pack of packUrls(preset)) {
+      sources.push({ id: `pack:${pack.base}`, label: "GitHub-набор", kind: "zip", base: pack.base, pack: pack.url });
+    }
+  }
+
+  for (const base of mirrors) {
+    const urls = presetUrls(preset, base);
+    sources.push({ id: `mirror:${base}`, label: mirrorLabel(base), kind: "onnx", base, ...urls });
+  }
+  return sources;
+}
+
+/** Короткое имя зеркала для интерфейса. */
+export function mirrorLabel(base: string): string {
+  try {
+    const host = new URL(base).host.replace(/^www\./, "");
+    if (host.includes("huggingface.co")) return "Hugging Face";
+    if (host.includes("hf-mirror")) return "hf-mirror";
+    if (host.includes("github")) return "GitHub";
+    if (host.includes("ghproxy") || host.includes("gh-proxy")) return "прокси GitHub";
+    if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) return "локальное зеркало";
+    return host;
+  } catch {
+    return base;
+  }
+}
 
 /** Базовый адрес по умолчанию (первый из зеркал). */
 export const PIPER_VOICE_BASE = PIPER_VOICE_MIRRORS[0];
