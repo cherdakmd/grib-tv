@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { MAX_TEXT, synthesizeWav } from "@/lib/voice";
+import { MAX_TEXT, synthesizeWav, type CustomVoice, type EngineVoice } from "@/lib/voice";
 import { normalizeSpeechSettings } from "@/lib/speech";
+import { getSettingsRow, toSettingsDTO } from "@/lib/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,8 @@ type Params = {
   rate: number;
   pitch: number;
   tune?: unknown;
+  /** Готовые параметры движка — для прослушивания ещё не сохранённого голоса. */
+  params?: Partial<EngineVoice>;
 };
 
 function readParams(source: Record<string, unknown>): Params {
@@ -38,7 +41,19 @@ function readParams(source: Record<string, unknown>): Params {
     rate: speech.rate,
     pitch: speech.pitch,
     tune: speech.tune,
+    params:
+      source.params && typeof source.params === "object" ? (source.params as Partial<EngineVoice>) : undefined,
   };
+}
+
+/** Свои голоса лежат в настройках: по ним резолвится `gribo:my-…`. */
+async function loadCustomVoices(): Promise<CustomVoice[]> {
+  try {
+    const settings = toSettingsDTO(await getSettingsRow());
+    return settings.speech.customVoices ?? [];
+  } catch {
+    return [];
+  }
 }
 
 async function synthesizeResponse(params: Params) {
@@ -46,10 +61,13 @@ async function synthesizeResponse(params: Params) {
   if (!text) {
     return NextResponse.json({ error: "Пустой текст: сказать нечего." }, { status: 400 });
   }
+  const custom = await loadCustomVoices();
   const { wav, durationMs, voiceLabel } = await synthesizeWav(text, params.voice, {
     rate: params.rate,
     pitch: params.pitch,
     tune: params.tune as { pitch: number; rate: number; range: number },
+    custom,
+    params: params.params,
   });
   return new NextResponse(new Uint8Array(wav), {
     status: 200,

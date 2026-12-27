@@ -1389,6 +1389,81 @@ try {
     `pitch=${clamped?.pitch}, rate=${clamped?.rate}`,
   );
 
+  // 6g. свои голоса и дикторы: сохраняются в настройках, видны в каталоге, звучат
+  const myVoice = {
+    id: "my-1",
+    label: "Дядя Гриб",
+    kind: "engine",
+    lang: "ru",
+    gender: 2,
+    variant: 1,
+    rate: 150,
+    pitch: 28,
+    range: 60,
+    sample: "Привет, я ваш новый диктор.",
+    note: "Проверка своих голосов",
+  };
+  const customPatch = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({
+      speech: {
+        customVoices: [myVoice, { id: "my-2", label: "Из системы", kind: "system", voice: "Microsoft Irina" }, { label: "" }],
+      },
+    }),
+  });
+  const customSaved = (await customPatch.json().catch(() => ({})))?.settings?.speech?.customVoices;
+  check(
+    "свои голоса и дикторы сохраняются в настройках",
+    customPatch.status === 200 &&
+      Array.isArray(customSaved) &&
+      customSaved.length === 2 &&
+      customSaved[0]?.id === "my-1" &&
+      customSaved[1]?.kind === "system" &&
+      customSaved[1]?.voice === "Microsoft Irina",
+    `сохранено ${customSaved?.length} из 3 (пустой отброшен)`,
+  );
+
+  const customCatalog = await fetch(`${base}/api/voice/catalog`);
+  const customCatalogBody = await customCatalog.json().catch(() => ({}));
+  check(
+    "свои голоса попадают в каталог для пульта и OBS",
+    customCatalog.status === 200 &&
+      Array.isArray(customCatalogBody.custom) &&
+      customCatalogBody.custom.length === 2 &&
+      customCatalogBody.custom[0]?.value === "gribo:my-1" &&
+      customCatalogBody.count === customCatalogBody.voices.length + 2,
+    `count=${customCatalogBody.count}, своих=${customCatalogBody.custom?.length}`,
+  );
+
+  const myTts = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Дядя Гриб на связи.", voice: "gribo:my-1" }),
+  });
+  const myBuf = Buffer.from(await myTts.arrayBuffer());
+  check(
+    "установленный свой голос звучит по строке gribo:my-…",
+    myTts.status === 200 && myBuf.subarray(0, 4).toString("ascii") === "RIFF" && myBuf.length > 20000,
+    `${myBuf.length} байт`,
+  );
+
+  const draftTts = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: "Проверка до сохранения.",
+      voice: "gribo:my-99",
+      params: { lang: "ru", gender: 1, variant: 3, rate: 210, pitch: 74, range: 40 },
+    }),
+  });
+  const draftBuf = Buffer.from(await draftTts.arrayBuffer());
+  check(
+    "ещё не сохранённый голос можно послушать (params)",
+    draftTts.status === 200 && draftBuf.subarray(0, 4).toString("ascii") === "RIFF" && draftBuf.length > 20000,
+    `${draftBuf.length} байт`,
+  );
+
   // 7. 404-страница
   const notFound = await fetch(`${base}/definitely-not-a-page`);
   check("несуществующая страница → 404", notFound.status === 404, `HTTP ${notFound.status}`);

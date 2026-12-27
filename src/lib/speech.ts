@@ -12,6 +12,7 @@
 
 import { clamp, type EventDTO, type Mood } from "./game";
 import { cosmeticById, DEFAULT_REPLICA_PHRASE } from "./cosmetics";
+import { normalizeCustomVoices, type CustomVoice } from "./voice/catalog";
 
 /** Сохранённый «свой голос»: имя + параметры, чтобы переключаться в один клик. */
 export type VoiceProfile = {
@@ -48,6 +49,8 @@ export type SpeechSettings = {
   chatterLines: string[];
   /** Сохранённые голоса пользователя. */
   profiles: VoiceProfile[];
+  /** Свои голоса и дикторы (установленные вручную или взятые из системы). */
+  customVoices: CustomVoice[];
   /**
    * Ручная подстройка своего движка (0 — как в голосе каталога):
    * высота 0..99, скорость 80..300 слов/мин, диапазон интонации 1..100.
@@ -67,6 +70,7 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   phrases: {},
   chatterLines: [],
   profiles: [],
+  customVoices: [],
   tune: { pitch: 0, rate: 0, range: 0 },
 };
 
@@ -93,6 +97,7 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     chatterLines: normalizeLines(raw.chatterLines),
     profiles: normalizeProfiles(raw.profiles),
     tune: normalizeTune(raw.tune),
+    customVoices: normalizeCustomVoices(raw.customVoices),
   };
 }
 

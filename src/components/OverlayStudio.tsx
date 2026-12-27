@@ -21,7 +21,8 @@ import {
   type StatMetricId,
 } from "@/lib/overlay";
 import { SOUND_CUES } from "@/lib/sound";
-import { voiceString, voicesByGroup } from "@/lib/voice/catalog";
+import { parseVoice, voiceString, voicesByGroup } from "@/lib/voice/catalog";
+import type { CustomVoice } from "@/lib/voice/catalog";
 
 // ===========================================================================
 // OverlayStudio — полноценный редактор оверлея для OBS (1.16.0).
@@ -228,21 +229,29 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
   const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
   const [tab, setTab] = useState<TabId>("jar");
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [customVoices, setCustomVoices] = useState<CustomVoice[]>([]);
   const [name, setName] = useState("Мой оверлей");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
 
+  const parsedVoice = parseVoice(config.voiceName);
   const query = useMemo(() => overlayQuery(config), [config]);
   const previewSrc = `/overlay${query ? `?${query}` : ""}`;
   const fullUrl = typeof window !== "undefined" ? `${window.location.origin}${previewSrc}` : previewSrc;
 
+  // Пресеты оверлея и свои голоса из настроек — оба списка нужны для редактора.
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/overlay-presets", { cache: "no-store" });
-      const j = await res.json().catch(() => ({}));
+      const [presetRes, voiceRes] = await Promise.all([
+        fetch("/api/overlay-presets", { cache: "no-store" }),
+        fetch("/api/voice/catalog", { cache: "no-store" }),
+      ]);
+      const j = await presetRes.json().catch(() => ({}));
+      const voices = await voiceRes.json().catch(() => ({}));
       if (Array.isArray(j.presets)) setPresets(j.presets as Preset[]);
+      if (Array.isArray(voices.custom)) setCustomVoices(voices.custom as CustomVoice[]);
     } catch {
       /* offline */
     }
@@ -760,6 +769,19 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                 <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Голос</span>
                 <select value={config.voiceName} onChange={(e) => set("voiceName", e.target.value)} className="field-input mt-1">
                   <option value="">Как в настройках</option>
+                  {parsedVoice.engine === "gribo" && parsedVoice.id.startsWith("my-") && !customVoices.some((v) => v.id === parsedVoice.id) && (
+                    <option value={config.voiceName}>Свой голос (нет в базе)</option>
+                  )}
+                  {customVoices.length > 0 && (
+                    <optgroup label="Мои голоса и дикторы">
+                      {customVoices.map((v) => (
+                        <option key={v.id} value={voiceString(v.id)}>
+                          {v.label}
+                          {v.kind === "system" ? " (из системы)" : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                   {voicesByGroup().map((g) => (
                     <optgroup key={g.group} label={`Свой движок · ${g.group}`}>
                       {g.voices.map((v) => (

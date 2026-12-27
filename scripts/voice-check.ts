@@ -8,6 +8,7 @@
 // ===========================================================================
 
 import { speak, pcmToWav } from "../src/lib/voice/engine";
+import { MAX_CUSTOM_VOICES, normalizeCustomVoices, voicePackExport, voicePackParse, type CustomVoice } from "../src/lib/voice/catalog";
 import { VOICE_CATALOG, resolveVoiceParams, voicesByGroup, parseVoice, voiceString } from "../src/lib/voice/catalog";
 import { synthesizeWav, MAX_TEXT } from "../src/lib/voice";
 
@@ -138,6 +139,46 @@ check(
 const parsed = parseVoice("gribo:pirate");
 check("строка голоса разбирается", parsed.engine === "gribo" && parsed.id === "pirate");
 check("системный голос остаётся системным", parseVoice("Microsoft Irina").engine === "system");
+
+console.log("\n▸ Свои голоса и дикторы");
+
+const myVoice: CustomVoice = {
+  id: "my-1",
+  label: "Дядя Гриб",
+  kind: "engine",
+  lang: "ru",
+  gender: 2,
+  variant: 1,
+  rate: 150,
+  pitch: 28,
+  range: 60,
+};
+const myCustoms = normalizeCustomVoices([myVoice]);
+check("свой голос сохраняется в списке", myCustoms.length === 1 && myCustoms[0].id === "my-1");
+check("свой голос резолвится по строке голоса", parseVoice(voiceString("my-1")).id === "my-1");
+
+const mine = await synthesizeWav("Привет, я ваш новый диктор. Так я звучу.", "gribo:my-1", { custom: myCustoms });
+const base = await synthesizeWav("Привет, я ваш новый диктор. Так я звучу.", "gribo:scoby");
+const mineF0 = estimateF0(samples(mine.wav), 22050);
+const baseF0 = estimateF0(samples(base.wav), 22050);
+check(
+  "свой голос звучит своим тембром",
+  Math.abs(mineF0 - baseF0) / Math.max(1, baseF0) > 0.08,
+  `${Math.round(mineF0)} Гц против ${Math.round(baseF0)} Гц у дефолта`,
+);
+check("свой голос слышимый", rms(samples(mine.wav)) > 800, `rms ${Math.round(rms(samples(mine.wav)))}`);
+
+const unsaved = await synthesizeWav("Проверка до сохранения.", "gribo:my-99", {
+  params: { lang: "ru", gender: 1, variant: 3, rate: 200, pitch: 70, range: 40, volume: 130 },
+});
+check("несохранённый голос можно послушать", unsaved.wav.length > 4000 && unsaved.durationMs > 300, `${unsaved.durationMs} мс`);
+
+const pack = voicePackExport(myCustoms);
+const parsedPack = voicePackParse(pack);
+check("пакет голосов экспортируется в JSON", pack.startsWith("{") && pack.length > 60, `${pack.length} байт`);
+check("пакет голосов читается обратно", !parsedPack.error && parsedPack.voices.length === 1 && parsedPack.voices[0].label === "Дядя Гриб");
+check("битый пакет не ломает разбор", Boolean(voicePackParse("{\"hello\":1}").error));
+check("лимит своих голосов соблюдается", normalizeCustomVoices(Array.from({ length: MAX_CUSTOM_VOICES + 5 }, (_, i) => ({ ...myVoice, id: `my-${i + 1}` }))).length === MAX_CUSTOM_VOICES);
 
 console.log("\n▸ Скорость работы");
 

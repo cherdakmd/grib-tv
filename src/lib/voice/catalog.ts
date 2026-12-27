@@ -8,7 +8,7 @@
 
 import type { EngineVoice } from "./engine";
 
-export type VoiceGroup = "Ведущие" | "Персонажи" | "Сказки" | "Мемы";
+export type VoiceGroup = "Ведущие" | "Персонажи" | "Сказки" | "Мемы" | "Мои";
 
 export type VoiceMeta = {
   id: string;
@@ -210,8 +210,158 @@ export const VOICE_CATALOG: VoiceMeta[] = [
   },
 ];
 
-export const DEFAULT_VOICE_ID = "scoby";
+// ---------------------------------------------------------------------------
+// Свои голоса: «установить свой голос» — это либо набор параметров движка
+// (свой диктор), либо взятый из системы голос ОС, который мы запоминаем по
+// имени. Живут в настройках (app_settings.speech.customVoices) и ведут себя как
+// обычные голоса каталога: видны в списке, в OBS и в профилях.
+// ---------------------------------------------------------------------------
+
+export type CustomVoice = {
+  /** `my-1`, `my-2`… — префикс отделяет свои от каталога. */
+  id: string;
+  label: string;
+  /** `engine` — свой диктор на движке, `system` — голос из операционной системы. */
+  kind: "engine" | "system";
+  lang: "ru" | "ru-cl" | "ru-LV";
+  gender: 1 | 2;
+  variant: number;
+  rate: number;
+  pitch: number;
+  range: number;
+  /** Для kind === "system": имя голоса из speechSynthesis. */
+  voice?: string;
+  /** Своя фраза для проверки. */
+  sample?: string;
+  note?: string;
+};
+
+export const MAX_CUSTOM_VOICES = 24;
+export const VOICE_PACK_KIND = "grib-tv-voice";
+export const VOICE_PACK_VERSION = 1;
+
+const LANGS = ["ru", "ru-cl", "ru-LV"] as const;
+
+const clampNum = (v: unknown, min: number, max: number, fallback: number): number => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(clampRaw(n, min, max));
+};
+
+function clampRaw(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Разбор «своего голоса» из чего угодно (файл, форма, старые настройки).
+ * Возвращает null, если это не голос: лучше потерять одну запись, чем весь список.
+ */
+export function normalizeCustomVoice(input: unknown, index = 0): CustomVoice | null {
+  if (!input || typeof input !== "object") return null;
+  const raw = input as Record<string, unknown>;
+  const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 40) : "";
+  if (!label) return null;
+  const kind: "engine" | "system" = raw.kind === "system" ? "system" : "engine";
+  const langRaw = typeof raw.lang === "string" ? raw.lang : "ru";
+  const lang = (LANGS as readonly string[]).includes(langRaw) ? (langRaw as CustomVoice["lang"]) : "ru";
+  const idRaw = typeof raw.id === "string" ? raw.id.replace(/[^a-z0-9-]/gi, "").slice(0, 24) : "";
+  const id = idRaw ? (idRaw.startsWith("my-") ? idRaw : `my-${idRaw}`) : `my-${index + 1}`;
+  const voice = typeof raw.voice === "string" ? raw.voice.slice(0, 120) : "";
+  if (kind === "system" && !voice) return null;
+  return {
+    id,
+    label,
+    kind,
+    lang,
+    gender: raw.gender === 2 || raw.gender === "2" ? 2 : 1,
+    variant: clampNum(raw.variant, 0, 7, 0),
+    rate: clampNum(raw.rate, 80, 300, 165),
+    pitch: clampNum(raw.pitch, 0, 99, 50),
+    range: clampNum(raw.range, 0, 100, 50),
+    ...(voice ? { voice } : {}),
+    ...(typeof raw.sample === "string" && raw.sample.trim() ? { sample: raw.sample.trim().slice(0, 180) } : {}),
+    ...(typeof raw.note === "string" && raw.note.trim() ? { note: raw.note.trim().slice(0, 120) } : {}),
+  };
+}
+
+/** Список своих голосов: чистим, дедуплицируем по id, ограничиваем длину. */
+export function normalizeCustomVoices(input: unknown): CustomVoice[] {
+  if (!Array.isArray(input)) return [];
+  const out: CustomVoice[] = [];
+  const seen = new Set<string>();
+  for (const item of input) {
+    const voice = normalizeCustomVoice(item, out.length);
+    if (!voice || seen.has(voice.id)) continue;
+    seen.add(voice.id);
+    out.push(voice);
+    if (out.length >= MAX_CUSTOM_VOICES) break;
+  }
+  return out;
+}
+
+/** Свой голос → карточка каталога (для списков и подписей). */
+export function customToMeta(voice: CustomVoice): VoiceMeta {
+  return {
+    id: voice.id,
+    label: voice.label,
+    group: "Мои",
+    tagline: voice.kind === "system" ? `Системный голос: ${voice.voice ?? "—"}` : voice.note || "Свой диктор на движке",
+    tags: [voice.kind === "system" ? "система" : "свой"],
+    sample: voice.sample || "Привет, я ваш новый голос. Проверим, как звучит?",
+    params: {
+      lang: voice.lang,
+      gender: voice.gender,
+      variant: voice.variant,
+      rate: voice.rate,
+      pitch: voice.pitch,
+      range: voice.range,
+    },
+  };
+}
+
+export function findCustomVoice(id: string | undefined | null, custom?: CustomVoice[] | null): CustomVoice | undefined {
+  if (!id || !custom) return undefined;
+  return custom.find((v) => v.id === id);
+}
+
+/** Файл-пакет: свои голоса можно передать другому стримеру. */
+export function voicePackExport(voices: CustomVoice[]): string {
+  return JSON.stringify(
+    {
+      kind: VOICE_PACK_KIND,
+      version: VOICE_PACK_VERSION,
+      exportedAt: new Date().toISOString(),
+      voices: voices.map((v) => ({ ...v })),
+    },
+    null,
+    2,
+  );
+}
+
+/** Разбор файла-пакета: понимает и «{voices: [...]}», и одиночный голос. */
+export function voicePackParse(text: string): { voices: CustomVoice[]; error?: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { voices: [], error: "Это не JSON-файл голоса." };
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray((parsed as { voices?: unknown })?.voices)
+      ? ((parsed as { voices: unknown[] }).voices as unknown[])
+      : parsed && typeof parsed === "object"
+        ? [parsed]
+        : [];
+  const voices = normalizeCustomVoices(list);
+  if (voices.length === 0) return { voices: [], error: "В файле нет ни одного голоса с названием." };
+  return { voices };
+}
+
+
 export const VOICE_PREFIX = "gribo:";
+
+export const DEFAULT_VOICE_ID = "scoby";
 
 export function voiceString(id: string): string {
   return `${VOICE_PREFIX}${id}`;
@@ -234,9 +384,14 @@ export function catalogVoice(id: string | undefined | null): VoiceMeta {
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
-/** Итоговый голос: каталог + подстройка ползунками (0 — не трогаем). */
-export function resolveVoiceParams(id: string | undefined | null, tune?: Partial<Tune> | null): EngineVoice {
-  const meta = catalogVoice(id);
+/** Итоговый голос: каталог (или свой) + подстройка ползунками (0 — не трогаем). */
+export function resolveVoiceParams(
+  id: string | undefined | null,
+  tune?: Partial<Tune> | null,
+  custom?: CustomVoice[] | null,
+): EngineVoice {
+  const own = findCustomVoice(id, custom);
+  const meta = own ? customToMeta(own) : catalogVoice(id);
   const t = tune ?? {};
   return {
     ...meta.params,

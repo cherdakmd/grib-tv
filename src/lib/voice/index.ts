@@ -6,7 +6,15 @@
 // есть даже там, где в системе нет ни одного speechSynthesis-голоса.
 // ===========================================================================
 
-import { catalogVoice, parseVoice, resolveVoiceParams, type Tune } from "./catalog";
+import {
+  catalogVoice,
+  customToMeta,
+  findCustomVoice,
+  parseVoice,
+  resolveVoiceParams,
+  type CustomVoice,
+  type Tune,
+} from "./catalog";
 import { speak, warmup, pcmToWav, VOICE_SAMPLE_RATE, type EngineVoice, type SynthResult } from "./engine";
 
 export {
@@ -23,6 +31,14 @@ export {
   type VoiceMeta,
   type VoiceGroup,
   type Tune,
+  type CustomVoice,
+  MAX_CUSTOM_VOICES,
+  normalizeCustomVoice,
+  normalizeCustomVoices,
+  customToMeta,
+  findCustomVoice,
+  voicePackExport,
+  voicePackParse,
 } from "./catalog";
 export { speak, warmup, pcmToWav, VOICE_SAMPLE_RATE, type EngineVoice, type SynthResult } from "./engine";
 
@@ -38,26 +54,39 @@ export type SynthOptions = {
   pitch?: number;
   /** Подстройка ползунками поверх каталога. */
   tune?: Partial<Tune>;
+  /** Свои голоса пользователя: по ним резолвится `gribo:my-…`. */
+  custom?: CustomVoice[];
+  /** Готовые параметры движка — для прослушивания ещё не сохранённого голоса. */
+  params?: Partial<EngineVoice>;
 };
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
 }
 
-/** Строка голоса (`gribo:pirate`), id каталога или имя системного → голос движка. */
+/** Строка голоса (`gribo:pirate`, `gribo:my-1`), id каталога или имя системного. */
 function engineVoice(idOrVoice: string, opts: SynthOptions): { voice: EngineVoice; label: string } {
   const parsed = parseVoice(idOrVoice);
   const id = parsed.engine === "gribo" ? parsed.id : idOrVoice;
-  const meta = catalogVoice(id || undefined);
-  const base = resolveVoiceParams(meta.id, opts.tune);
+  const own = findCustomVoice(id, opts.custom);
+  const meta = own ? customToMeta(own) : catalogVoice(id || undefined);
+  const base = resolveVoiceParams(meta.id, opts.tune, opts.custom);
+
+  const override = opts.params ?? {};
   const rateMult = clamp(opts.rate ?? 1, 0.5, 2);
   const pitchMult = clamp(opts.pitch ?? 1, 0.3, 2.2);
+  const rate = typeof override.rate === "number" ? override.rate : base.rate * rateMult;
+  const pitch = typeof override.pitch === "number" ? override.pitch : base.pitch * pitchMult;
+
   return {
     label: meta.label,
     voice: {
       ...base,
-      rate: Math.round(clamp(base.rate * rateMult, 80, 320)),
-      pitch: Math.round(clamp(base.pitch * pitchMult, 0, 99)),
+      ...override,
+      rate: Math.round(clamp(rate, 80, 320)),
+      pitch: Math.round(clamp(pitch, 0, 99)),
+      range: Math.round(clamp(override.range ?? base.range, 0, 100)),
+      variant: Math.round(clamp(override.variant ?? base.variant, 0, 7)),
     },
   };
 }
