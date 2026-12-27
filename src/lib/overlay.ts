@@ -12,7 +12,7 @@
 // ===========================================================================
 
 import { ART_STYLES, NEON_ACCENTS, PIXEL_PALETTES } from "./game";
-import { SOUND_CUES } from "./sound";
+import { SOUND_CUES, SOUND_PACKS } from "./sound";
 
 export type OverlayPos = "tl" | "tc" | "tr" | "bl" | "bc" | "br";
 
@@ -129,8 +129,14 @@ export type OverlayConfig = {
   // --- звук ---------------------------------------------------------------
   /** 0 — брать громкость из настроек приложения. */
   soundVolume: number;
-  /** auto | real | toon | pixel | neon | watercolor */
+  /** auto | любой тембр из SOUND_PACKS */
   soundPack: string;
+  /** -1 — из настроек приложения, иначе 0–100 «зала». */
+  soundReverb: number;
+  /** auto — из настроек, on — стерео, off — моно. */
+  soundStereo: "auto" | "on" | "off";
+  /** Приглушать сигналы под голос гриба: auto берёт из настроек. */
+  soundDuck: "auto" | "on" | "off";
   // --- голос --------------------------------------------------------------
   /** 0 — из настроек приложения. */
   voiceVolume: number;
@@ -216,6 +222,9 @@ export const DEFAULT_OVERLAY: OverlayConfig = {
   shadow: true,
   soundVolume: 0,
   soundPack: "auto",
+  soundReverb: -1,
+  soundStereo: "auto",
+  soundDuck: "auto",
   voiceVolume: 0,
   voiceRate: 1,
   voicePitch: 1.05,
@@ -341,6 +350,7 @@ export function parseOverlayConfig(params: Record<string, string | string[] | un
   cfg.panel = intFrom(get("panel"), DEFAULT_OVERLAY.panel, 0, 100);
   cfg.radius = intFrom(get("radius"), DEFAULT_OVERLAY.radius, 0, 48);
   cfg.soundVolume = intFrom(get("vol"), DEFAULT_OVERLAY.soundVolume, 0, 100);
+  cfg.soundReverb = intFrom(get("rev"), DEFAULT_OVERLAY.soundReverb, -1, 100);
   cfg.voiceVolume = intFrom(get("vvol"), DEFAULT_OVERLAY.voiceVolume, 0, 100);
   cfg.voiceRate = floatFrom(get("vrate"), DEFAULT_OVERLAY.voiceRate, 0.6, 1.6);
   cfg.voicePitch = floatFrom(get("vpitch"), DEFAULT_OVERLAY.voicePitch, 0.4, 1.8);
@@ -381,9 +391,15 @@ export function parseOverlayConfig(params: Record<string, string | string[] | un
   if (palRaw && (palRaw === "auto" || PIXEL_PALETTES[palRaw])) cfg.pixelPalette = palRaw;
 
   const packRaw = get("pack");
-  if (packRaw && (packRaw === "auto" || ["real", "toon", "pixel", "neon", "watercolor"].includes(packRaw))) {
+  if (packRaw && (packRaw === "auto" || packRaw in SOUND_PACKS)) {
     cfg.soundPack = packRaw;
   }
+
+  const stereoRaw = get("stereo");
+  if (stereoRaw === "on" || stereoRaw === "off" || stereoRaw === "auto") cfg.soundStereo = stereoRaw;
+
+  const duckRaw = get("duck");
+  if (duckRaw === "on" || duckRaw === "off" || duckRaw === "auto") cfg.soundDuck = duckRaw;
 
   const neonRaw = get("neon");
   if (neonRaw && (neonRaw === "auto" || NEON_ACCENTS[neonRaw])) cfg.neonAccent = neonRaw;
@@ -436,6 +452,9 @@ export function overlayQuery(config: OverlayConfig): string {
   if (config.voicePitch !== DEFAULT_OVERLAY.voicePitch) q.set("vpitch", String(config.voicePitch));
   if (config.voiceName) q.set("vname", config.voiceName);
   if (config.soundPack !== DEFAULT_OVERLAY.soundPack) q.set("pack", config.soundPack);
+  if (config.soundReverb !== DEFAULT_OVERLAY.soundReverb) q.set("rev", String(config.soundReverb));
+  if (config.soundStereo !== DEFAULT_OVERLAY.soundStereo) q.set("stereo", config.soundStereo);
+  if (config.soundDuck !== DEFAULT_OVERLAY.soundDuck) q.set("duck", config.soundDuck);
   if (config.accent !== DEFAULT_OVERLAY.accent) q.set("accent", config.accent.replace("#", ""));
   if (config.textColor !== DEFAULT_OVERLAY.textColor) q.set("text", config.textColor.replace("#", ""));
   if (config.background !== DEFAULT_OVERLAY.background) q.set("bg", config.background);
@@ -478,6 +497,9 @@ export function normalizeOverlayConfig(input: unknown): OverlayConfig {
     voiceName: "vname",
     voiceVolume: "vvol",
     soundVolume: "vol",
+    soundReverb: "rev",
+    soundStereo: "stereo",
+    soundDuck: "duck",
     chatLines: "lines",
     fontScale: "font",
     panel: "panel",

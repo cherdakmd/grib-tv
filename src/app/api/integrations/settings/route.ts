@@ -37,12 +37,17 @@ export async function PATCH(req: Request) {
   }
   if (body.channelRewardsEnabled !== undefined) patch.channelRewardsEnabled = Boolean(body.channelRewardsEnabled);
   if (body.sound !== undefined) {
-    // Настройки звука приходят целиком: тембр, громкость и группы событий.
-    patch.sound = normalizeSoundSettings(body.sound) as never;
+    // Настройки звука складываются с текущими: клиент может прислать только
+    // то, что менял (например, один реверб), и остальное не обнулится.
+    const incoming = body.sound && typeof body.sound === "object" ? (body.sound as Record<string, unknown>) : {};
+    const stored = current.sound && typeof current.sound === "object" ? (current.sound as Record<string, unknown>) : {};
+    patch.sound = normalizeSoundSettings({ ...stored, ...incoming }) as never;
   }
   if (body.speech !== undefined) {
     // Голос гриба: тембр, темп и громкость — общие для пульта и OBS.
-    patch.speech = normalizeSpeechSettings(body.speech) as never;
+    const incoming = body.speech && typeof body.speech === "object" ? (body.speech as Record<string, unknown>) : {};
+    const stored = current.speech && typeof current.speech === "object" ? (current.speech as Record<string, unknown>) : {};
+    patch.speech = normalizeSpeechSettings({ ...stored, ...incoming }) as never;
   }
   if (body.daWebhookSecret !== undefined) {
     const secret = str(body.daWebhookSecret);

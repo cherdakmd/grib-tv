@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { Check, Headphones, Play, Radio, RotateCcw, SlidersHorizontal, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Headphones, Play, Radio, RotateCcw, SlidersHorizontal, Sparkles, Volume2, Waves } from "lucide-react";
 import { cn } from "@/lib/game";
 import {
   DONATION_TIERS,
   SOUND_CUES,
   SOUND_GROUPS,
   SOUND_PACKS,
+  SOUND_PRESETS,
   bindingOptions,
+  cueVolume,
   customBindingCount,
   resolveCue,
+  soundSummary,
   type SoundBinding,
   type SoundBindings,
   type SoundCueId,
@@ -18,21 +21,59 @@ import {
   type SoundPackChoice,
   type SoundSettings,
 } from "@/lib/sound";
-import { audioState, playCue, primeAudio } from "@/lib/sound-engine";
+import { audioLevel, audioState, duckSfx, playCue, playSequence, primeAudio, unlockAudio } from "@/lib/sound-engine";
 import { useSoundSettings } from "@/lib/use-sound";
 import { DEFAULT_SPEECH, type SpeechSettings } from "@/lib/speech";
 import VoiceCard from "./VoiceCard";
 
 // ===========================================================================
-// SoundStudio — страница /sound: набор сигналов, громкость и проверка каждого
-// звука по кнопке. Настройки уходят в базу и localStorage, поэтому пульт и
-// оверлей в OBS звучат одинаково.
+// SoundStudio — страница /sound: тембр, микшер, раскладка сигналов.
+//
+// • каждый сигнал можно послушать по кнопке и увидеть уровень на индикаторе;
+// • «зал» (реверб), стерео и приглушение под голос — живые настройки движка;
+// • свои привязки, группы и пресеты уходят в базу и localStorage, поэтому
+//   пульт и оверлей в OBS звучат одинаково.
 // ===========================================================================
 
 const PACK_LIST: Array<{ id: SoundPackChoice; label: string; hint: string }> = [
   { id: "auto", label: "По стилю банки", hint: "Тембр подстраивается под графику гриба" },
   ...Object.entries(SOUND_PACKS).map(([id, p]) => ({ id: id as SoundPackChoice, label: p.label, hint: p.hint })),
 ];
+
+/** Индикатор уровня: видно, что звук реально идёт, а не «где-то потерялся». */
+function LevelMeter({ active }: { active: boolean }) {
+  const [level, setLevel] = useState(0);
+  const frame = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!active) {
+      setLevel(0);
+      return;
+    }
+    const tick = () => {
+      setLevel(audioLevel());
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+    return () => {
+      if (frame.current) cancelAnimationFrame(frame.current);
+    };
+  }, [active]);
+
+  return (
+    <div className="flex items-center gap-2" aria-hidden>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-tea-950/10">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-tea-500 via-leaf to-tea-300 transition-[width] duration-75"
+          style={{ width: `${Math.round(Math.min(1, level) * 100)}%` }}
+        />
+      </div>
+      <span className="w-9 shrink-0 text-right font-mono text-[0.64rem] font-bold text-tea-800/60">
+        {Math.round(Math.min(1, level) * 100)}
+      </span>
+    </div>
+  );
+}
 
 export default function SoundStudio({
   initial,
@@ -49,20 +90,65 @@ export default function SoundStudio({
   const { settings, update } = useSoundSettings(initial);
   const [lastCue, setLastCue] = useState<SoundCueId | null>(null);
   const [audioHint, setAudioHint] = useState<string | null>(null);
+  const [state, setState] = useState<"unsupported" | "suspended" | "running">("suspended");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setState(audioState());
+    const tick = setInterval(() => setState(audioState()), 2000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const unlock = useCallback(async () => {
+    setBusy(true);
+    const ok = await unlockAudio();
+    setState(audioState());
+    setBusy(false);
+    if (ok) {
+      setAudioHint(null);
+      playCue("stage", { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
+    } else {
+      setAudioHint("Браузер не отдал звук. Нажмите в любом месте страницы и попробуйте снова.");
+    }
+  }, [settings.pack, settings.volume, settings.reverb]);
 
   const test = useCallback(
     (cue: SoundCueId) => {
       primeAudio();
-      const played = playCue(cue, { pack: settings.pack, volume: settings.volume });
+      const played = playCue(cue, {
+        pack: settings.pack,
+        volume: cueVolume(settings, cue) * 100,
+        reverb: settings.reverb,
+        force: true,
+      });
       setLastCue(cue);
       if (!played || audioState() !== "running") {
-        setAudioHint("Браузер разрешит звук после первого клика по странице — нажмите ещё раз.");
+        setAudioHint("Браузер разрешит звук после первого клика по странице — нажмите «Включить звук».");
       } else {
         setAudioHint(null);
       }
     },
-    [settings.pack, settings.volume],
+    [settings],
   );
+
+  const testAll = useCallback(() => {
+    primeAudio();
+    playSequence(
+      SOUND_CUES.map((cue) => cue.id),
+      { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, gapMs: 260 },
+    );
+    setAudioHint("Проигрываем все сигналы подряд — слушайте и отмечайте лишние.");
+  }, [settings.pack, settings.volume, settings.reverb]);
+
+  const demoDucking = useCallback(() => {
+    primeAudio();
+    playCue("mythicDonate", { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
+    // Показываем, как сигналы уходят под голос: пауза, затем возврат.
+    window.setTimeout(() => {
+      duckSfx(2200);
+      setAudioHint("Так сигналы приглушаются, пока гриб говорит. Уровень — ползунком «Под голос».");
+    }, 700);
+  }, [settings.pack, settings.volume, settings.reverb]);
 
   const setGroup = (group: SoundGroup, value: boolean) => update({ groups: { [group]: value } as SoundSettings["groups"] });
   const setGroupVolume = (group: SoundGroup, value: number) =>
@@ -76,41 +162,19 @@ export default function SoundStudio({
     update({ bindings: next });
     if (value && value !== "off") {
       primeAudio();
-      playCue(value, { pack: settings.pack, volume: settings.volume });
+      playCue(value, { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
     }
   };
 
   const customCount = customBindingCount(settings);
   const OPTIONS = bindingOptions();
-
-  const PRESETS: Array<{ id: string; label: string; hint: string; apply: () => void }> = [
-    {
-      id: "native",
-      label: "Всё родное",
-      hint: "Сбросить свои привязки и вернуть авторские сигналы",
-      apply: () => update({ bindings: {}, groups: { care: true, chat: true, donations: true, growth: true, health: true } }),
-    },
-    {
-      id: "money",
-      label: "Только деньги",
-      hint: "Донаты и баллы звучат, уход и чат — тихо",
-      apply: () => update({ bindings: {}, groups: { care: false, chat: false, donations: true, growth: true, health: true } }),
-    },
-    {
-      id: "calm",
-      label: "Спокойный эфир",
-      hint: "Крупные донаты и рост — громко, мелочь и уход — без звука",
-      apply: () =>
-        update({
-          groups: { care: true, chat: false, donations: true, growth: true, health: true },
-          bindings: { coin: "off", donate: "off", tea: "off", sugar: "off", wash: "off", play: "off", talk: "off" },
-        }),
-    },
-  ];
+  const running = state === "running";
+  const duckLevel = settings.duckVoice ? settings.duckLevel : 0;
 
   return (
     <div className="space-y-5">
       <VoiceCard initial={speech ?? DEFAULT_SPEECH} replica={replica} />
+
       {/* ----------------------------- мастер-блок ----------------------------- */}
       <div className="grib-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -122,7 +186,7 @@ export default function SoundStudio({
               <p className="font-display text-[1rem] font-black text-tea-950">Общий звук</p>
               <p className="mt-1 max-w-xl text-[0.8rem] font-semibold leading-relaxed text-tea-900/60">
                 Сигналы собираются прямо в браузере из осцилляторов — никаких mp3, всё работает офлайн и в
-                десктоп-приложении. Звук включается после первого клика: так требуют браузеры.
+                десктоп-приложении. Дальше — мастер-шина с лимитером, «залом» и приглушением под голос.
               </p>
             </div>
           </div>
@@ -155,29 +219,176 @@ export default function SoundStudio({
               onChange={(e) => update({ volume: Number(e.target.value) })}
               onPointerUp={() => {
                 primeAudio();
-                playCue("chat", { pack: settings.pack, volume: Number(settings.volume) });
+                playCue("chat", { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
               }}
               className="mt-1.5 w-full accent-tea-600"
               aria-label="Громкость звука"
             />
+            <div className="mt-2">
+              <LevelMeter active={running && settings.enabled} />
+            </div>
             <p className="mt-1 text-[0.7rem] font-semibold text-tea-800/50">
-              На эфире советуем 40–60%: звук не должен перекрывать голос.
+              На эфире советуем 40–60%: звук не должен перекрывать голос. Сейчас: {soundSummary(settings)}.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              primeAudio();
-              playCue("bigDonate", { pack: settings.pack, volume: settings.volume });
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-tea-700/20 bg-white px-4 py-2.5 text-[0.8rem] font-extrabold text-tea-800 transition hover:border-tea-400 active:scale-95"
-          >
-            <Play size={15} /> Проверить громкость
-          </button>
+          <div className="flex flex-col gap-2">
+            {!running ? (
+              <button
+                type="button"
+                onClick={() => void unlock()}
+                disabled={busy}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-tea-600 px-4 py-2.5 text-[0.8rem] font-extrabold text-white transition hover:bg-tea-700 active:scale-95 disabled:opacity-60"
+              >
+                <Play size={15} /> Включить звук
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  primeAudio();
+                  playCue("bigDonate", { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-tea-700/20 bg-white px-4 py-2.5 text-[0.8rem] font-extrabold text-tea-800 transition hover:border-tea-400 active:scale-95"
+              >
+                <Play size={15} /> Проверить громкость
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={testAll}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-tea-700/20 bg-cream-50 px-4 py-2 text-[0.74rem] font-extrabold text-tea-800 transition hover:border-tea-400 active:scale-95"
+            >
+              <Sparkles size={14} /> Все сигналы подряд
+            </button>
+          </div>
         </div>
         {audioHint && (
           <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-[0.74rem] font-bold text-[#8a6208]">{audioHint}</p>
         )}
+        {state === "unsupported" && (
+          <p className="mt-3 rounded-lg bg-berry/10 px-3 py-2 text-[0.74rem] font-bold text-berry">
+            Этот браузер не умеет Web Audio — звук работать не будет. Обновите браузер или используйте приложение
+            Гриб.TV.
+          </p>
+        )}
+      </div>
+
+      {/* -------------------------------- микшер -------------------------------- */}
+      <div className="grib-card p-5">
+        <p className="flex items-center gap-2 font-display text-[1rem] font-black text-tea-950">
+          <SlidersHorizontal size={16} className="text-tea-600" /> Микшер
+        </p>
+        <p className="mt-1 max-w-2xl text-[0.78rem] font-semibold leading-relaxed text-tea-900/55">
+          Зал делает звук «дороже», стерео разводит слои по сторонам, а приглушение уводит сигналы вниз, пока гриб
+          говорит, — голос всегда остаётся разборчивым.
+        </p>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+            <div className="flex items-center justify-between text-[0.72rem] font-extrabold uppercase tracking-wide text-tea-800/70">
+              <span>Зал (реверб)</span>
+              <span className="font-mono">{settings.reverb}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={settings.reverb}
+              onChange={(e) => update({ reverb: Number(e.target.value) })}
+              onPointerUp={() => {
+                primeAudio();
+                playCue("heal", { pack: settings.pack, volume: settings.volume, reverb: settings.reverb, force: true });
+              }}
+              className="mt-1.5 w-full accent-tea-600"
+              aria-label="Количество зала"
+            />
+            <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">
+              0% — сухой звук для наушников, 50–70% — «кинозал».
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+            <div className="flex items-center justify-between text-[0.72rem] font-extrabold uppercase tracking-wide text-tea-800/70">
+              <span>Панорама</span>
+              <span className="font-mono">{settings.stereo ? "стерео" : "моно"}</span>
+            </div>
+            <div className="mt-1.5 flex gap-1.5">
+              {[
+                { value: true, label: "Стерео" },
+                { value: false, label: "Моно" },
+              ].map((option) => (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  onClick={() => {
+                    primeAudio();
+                    update({ stereo: option.value });
+                    playCue("donate", {
+                      pack: settings.pack,
+                      volume: settings.volume,
+                      reverb: settings.reverb,
+                      force: true,
+                    });
+                  }}
+                  aria-pressed={settings.stereo === option.value}
+                  className={cn(
+                    "flex-1 rounded-lg border px-2 py-1.5 text-[0.72rem] font-extrabold transition",
+                    settings.stereo === option.value
+                      ? "border-tea-600 bg-tea-600 text-white"
+                      : "border-tea-700/15 bg-white text-tea-800 hover:border-tea-400",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">
+              Если OBS сводит звук в моно, стерео-развод только мешает — выберите «Моно».
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[#5d9a3a]"
+                  checked={settings.duckVoice}
+                  onChange={(e) => update({ duckVoice: e.target.checked })}
+                />
+                <span className="text-[0.78rem] font-extrabold text-tea-950">Приглушать сигналы, пока гриб говорит</span>
+              </label>
+              <button
+                type="button"
+                onClick={demoDucking}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-tea-700/15 bg-white px-2.5 py-1.5 text-[0.68rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                <Waves size={12} /> Послушать
+              </button>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={settings.duckLevel}
+                disabled={!settings.duckVoice}
+                onChange={(e) => update({ duckLevel: Number(e.target.value) })}
+                className="w-full accent-tea-600 disabled:opacity-40"
+                aria-label="Глубина приглушения под голос"
+              />
+              <span className="w-12 shrink-0 text-right font-mono text-[0.7rem] font-bold text-tea-800/60">
+                {duckLevel}%
+              </span>
+            </div>
+            <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">
+              Работает с нейроголосом Piper и системным голосом. 0% — не приглушать совсем; 40–60% — сигналы слышно, но
+              речь впереди.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* -------------------------------- тембры -------------------------------- */}
@@ -186,10 +397,10 @@ export default function SoundStudio({
           <Headphones size={16} className="text-tea-600" /> Тембр
         </p>
         <p className="mt-1 text-[0.78rem] font-semibold text-tea-900/55">
-          «По стилю банки» подхватывает графику гриба: пиксельная сцена звучит квадратом, неон — пилой, акварель —
-          мягкими синусами. Клик по карточке сразу проигрывает пример.
+          «По стилю банки» подхватывает графику гриба: пиксельная сцена звучит квадратом с октавой, неон — пилой и
+          большим залом, акварель — мягкими синусами. Клик по карточке сразу проигрывает пример.
         </p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {PACK_LIST.map((pack) => {
             const active = settings.pack === pack.id;
             return (
@@ -199,7 +410,7 @@ export default function SoundStudio({
                 onClick={() => {
                   primeAudio();
                   update({ pack: pack.id });
-                  playCue("stage", { pack: pack.id, volume: settings.volume });
+                  playCue("stage", { pack: pack.id, volume: settings.volume, reverb: settings.reverb, force: true });
                 }}
                 className={cn(
                   "rounded-xl border p-3 text-left transition",
@@ -273,7 +484,7 @@ export default function SoundStudio({
         <div className="grib-card p-5">
           <p className="font-display text-[1rem] font-black text-tea-950">Сигналы</p>
           <p className="mt-1 text-[0.76rem] font-semibold text-tea-900/55">
-            Каждое событие журнала озвучивается своим сигналом. Нажмите, чтобы услышать.
+            Каждое событие журнала озвучивается своим сигналом. Нажмите, чтобы услышать — громкость берётся из группы.
           </p>
           <div className="mt-3 space-y-3">
             {(Object.keys(SOUND_GROUPS) as SoundGroup[]).map((group) => {
@@ -317,7 +528,8 @@ export default function SoundStudio({
               .reverse()
               .map((t) => `${t.min}+ ₽`)
               .join(" · ")}{" "}
-            — всё богаче с каждым порогом, мелочь до 100 ₽ звенит монеткой.
+            — всё богаче с каждым порогом, мелочь до 100 ₽ звенит монеткой. Частые события (чат, разговор) приходят не
+            чаще раза в секунду — иначе эфир превращается в пулемёт.
           </p>
         </div>
       </div>
@@ -349,13 +561,13 @@ export default function SoundStudio({
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {PRESETS.map((preset) => (
+          {SOUND_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => {
                 primeAudio();
-                preset.apply();
+                update(preset.patch);
               }}
               title={preset.hint}
               className="rounded-xl border border-tea-700/15 bg-cream-50/80 px-3 py-2 text-left transition hover:border-tea-400 active:scale-95"
@@ -412,7 +624,12 @@ export default function SoundStudio({
                           onClick={() => {
                             primeAudio();
                             const cue = resolved ?? slot.id;
-                            playCue(cue, { pack: settings.pack, volume: settings.volume });
+                            playCue(cue, {
+                              pack: settings.pack,
+                              volume: cueVolume(settings, cue) * 100,
+                              reverb: settings.reverb,
+                              force: true,
+                            });
                             setLastCue(cue);
                           }}
                           className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-tea-700 transition hover:bg-tea-600 hover:text-white active:scale-95"
@@ -451,8 +668,8 @@ export default function SoundStudio({
             появится в микшере отдельной дорожкой.
           </li>
           <li>
-            <b>3.</b> Громкость и тембр берутся из этой страницы. Можно переопределить в ссылке:{" "}
-            <span className="font-mono">&amp;vol=70&amp;pack=pixel</span>.
+            <b>3.</b> Громкость, тембр и зал берутся из этой страницы. Можно переопределить в ссылке:{" "}
+            <span className="font-mono">&amp;vol=70&amp;pack=pixel&amp;rev=60&amp;stereo=off</span>.
           </li>
           <li>
             <b>4.</b> Если звука нет — нажмите на источник в предпросмотре OBS один раз: браузер внутри OBS включает звук

@@ -127,8 +127,21 @@ export default function OverlayClient({
       groups: soundDefaults.groups,
       groupVolume: soundDefaults.groupVolume,
       bindings,
+      reverb: config.soundReverb >= 0 ? config.soundReverb : soundDefaults.reverb,
+      stereo: config.soundStereo === "auto" ? soundDefaults.stereo : config.soundStereo === "on",
+      duckVoice: config.soundDuck === "auto" ? soundDefaults.duckVoice : config.soundDuck === "on",
+      duckLevel: soundDefaults.duckLevel,
     };
-  }, [config.sound, config.soundVolume, config.soundPack, config.alertCue, soundDefaults]);
+  }, [
+    config.sound,
+    config.soundVolume,
+    config.soundPack,
+    config.alertCue,
+    config.soundReverb,
+    config.soundStereo,
+    config.soundDuck,
+    soundDefaults,
+  ]);
 
   const artForSound = config.art === "auto" ? (data?.mushroom.art ?? null) : config.art;
   useSoundCues(data?.events, soundSettings, artForSound);

@@ -9,8 +9,16 @@
 // ===========================================================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cueForEvent, cueToPlay, cueVolume, SOUND_EVENT, SOUND_STORAGE_KEY, type SoundSettings } from "./sound";
-import { playCue, primeAudio } from "./sound-engine";
+import {
+  cueForEvent,
+  cueToPlay,
+  cueVolume,
+  SOUND_CUES,
+  SOUND_EVENT,
+  SOUND_STORAGE_KEY,
+  type SoundSettings,
+} from "./sound";
+import { applyMix, playCue, primeAudio } from "./sound-engine";
 
 function readLocal(): SoundSettings | null {
   if (typeof window === "undefined") return null;
@@ -92,6 +100,15 @@ export function useSoundSettings(initial: SoundSettings): {
     [],
   );
 
+  // Микширование: даккинг под голос и стерео живут в движке, поэтому держим
+  // их в актуальном состоянии при любом изменении настроек.
+  useEffect(() => {
+    applyMix({
+      duckLevel: settings.duckVoice ? settings.duckLevel : 0,
+      stereo: settings.stereo,
+    });
+  }, [settings.duckVoice, settings.duckLevel, settings.stereo]);
+
   // Первый жест пользователя будит звук — без него браузер молчит.
   useEffect(() => {
     const onGesture = () => primeAudio();
@@ -118,6 +135,12 @@ export function useSoundCues(
   const seen = useRef<Set<string> | null>(null);
   const settingsRef = useRef(settings);
 
+  // Микшер нужен и в OBS-оверлее: там нет карточки настроек, но стерео и
+  // приглушение под голос должны работать так же, как в пульте.
+  useEffect(() => {
+    applyMix({ duckLevel: settings.duckVoice ? settings.duckLevel : 0, stereo: settings.stereo });
+  }, [settings.duckVoice, settings.duckLevel, settings.stereo]);
+
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
@@ -139,7 +162,13 @@ export function useSoundCues(
       // Своя раскладка: слот может играть другой сигнал или молчать совсем.
       const cue = cueToPlay(current, slot);
       if (!cue) continue;
-      playCue(cue, { pack: current.pack, art, volume: cueVolume(current, cue) * 100 });
+      playCue(cue, {
+        pack: current.pack,
+        art,
+        volume: cueVolume(current, cue) * 100,
+        reverb: current.reverb,
+        group: SOUND_CUES.find((def) => def.id === cue)?.group ?? null,
+      });
     }
   }, [events, art]);
 }

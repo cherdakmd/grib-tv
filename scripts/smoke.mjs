@@ -685,11 +685,16 @@ try {
   const siteLayoutSrc = readFileSync(join(root, "src", "app", "(site)", "layout.tsx"), "utf8");
   const cueIds = [...soundSrc.matchAll(/id: "(\w+)", label:/g)].map((m) => m[1]);
   const packBlock = soundSrc.slice(soundSrc.indexOf("export const SOUND_PACKS"), soundSrc.indexOf("export type SoundPackId"));
-  const packs = [...packBlock.matchAll(/^  (\w+): \{ label:/gm)].map((m) => m[1]);
+  const packs = [...packBlock.matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
+  const enginePacks = [...engineSrc.matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
+  const packLabels = [...packBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
   check(
-    "звук: наборы сигналов, пять тембров и ступени донатов",
+    "звук: наборы сигналов, семь тембров и ступени донатов",
     cueIds.length >= 25 &&
-      packs.length === 5 &&
+      packs.length >= 7 &&
+      packs.every((id) => engineSrc.includes(`  ${id}: {`)) &&
+      enginePacks.length > packs.length &&
+      packLabels.every((label) => label.length > 0) &&
       soundSrc.includes("export function cueForEvent") &&
       soundSrc.includes("export function donationCue") &&
       /DONATION_TIERS/.test(soundSrc),
@@ -1243,6 +1248,18 @@ try {
   const overlayHtml = await overlayRes.text();
   check("GET /overlay → прозрачный фон", overlayRes.status === 200 && overlayHtml.includes("background: transparent"));
 
+  const overlayMix = await fetch(`${base}/overlay?sound=1&vol=70&pack=glass&rev=60&stereo=off&duck=on`);
+  const overlayMixHtml = await overlayMix.text();
+  const overlayJunk = await fetch(`${base}/overlay?sound=1&rev=999&stereo=может&duck=абракадабра`);
+  check(
+    "GET /overlay со звуком и микшером (зал, стерео, приглушение) отдаётся, мусор не ломает страницу",
+    overlayMix.status === 200 &&
+      overlayMixHtml.length > 1000 &&
+      overlayMixHtml.includes("background: transparent") &&
+      overlayJunk.status === 200,
+    `HTTP ${overlayMix.status}/${overlayJunk.status}`,
+  );
+
   // 6. безопасность: чужие файлы в /api/download не отдаются
   const badDownload = await fetch(`${base}/api/download/evil.exe`);
   check("/api/download/evil.exe → 404", badDownload.status === 404, `HTTP ${badDownload.status}`);
@@ -1284,6 +1301,40 @@ try {
     "настройки звука переживают перечитывание (общие для пульта и OBS)",
     soundRest?.volume === 33 && soundRest?.pack === "pixel",
     `GET volume=${soundRest?.volume}`,
+  );
+
+  // 6c2. микшер: зал, стерео и приглушение под голос
+  const mixPatch = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ sound: { reverb: 70, stereo: false, duckVoice: true, duckLevel: 60 } }),
+  });
+  const mixSound = (await mixPatch.json().catch(() => ({})))?.settings?.sound;
+  check(
+    "PATCH /api/integrations/settings → зал, стерео и приглушение под голос сохраняются",
+    mixPatch.status === 200 &&
+      mixSound?.reverb === 70 &&
+      mixSound?.stereo === false &&
+      mixSound?.duckVoice === true &&
+      mixSound?.duckLevel === 60,
+    `reverb=${mixSound?.reverb}, stereo=${mixSound?.stereo}, duck=${mixSound?.duckLevel}`,
+  );
+  const mixJunk = await fetch(`${base}/api/integrations/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ sound: { reverb: 900, duckLevel: -5, stereo: "нет" } }),
+  });
+  const junkSound = (await mixJunk.json().catch(() => ({})))?.settings?.sound;
+  check(
+    "мусор в настройках микшера нормализуется, а не ломает звук",
+    junkSound?.reverb === 100 && junkSound?.duckLevel === 0 && junkSound?.stereo === false,
+    `reverb=${junkSound?.reverb}, duckLevel=${junkSound?.duckLevel}, stereo=${junkSound?.stereo}`,
+  );
+  const mixRead = await fetch(`${base}/api/integrations/settings`).then((r) => r.json()).catch(() => ({}));
+  check(
+    "микшер переживает перечитывание (пульт и OBS слышат одинаково)",
+    mixRead?.settings?.sound?.reverb === 100 && mixRead?.settings?.sound?.stereo === false,
+    `GET reverb=${mixRead?.settings?.sound?.reverb}`,
   );
 
   // 6d. громкость по группам, свои реплики и профили голоса

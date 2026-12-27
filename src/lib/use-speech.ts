@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechSettings } from "./speech";
 import { speechForEvent } from "./speech";
 import { parseVoice } from "./voice/catalog";
+import { duckSfx } from "./sound-engine";
 import type { EventDTO, Mood } from "./game";
 import { chatterSpeech } from "./speech";
 
@@ -92,6 +93,16 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
       audioRef.current = audio;
       audio.src = url;
       audio.volume = Math.min(1, Math.max(0, settings.volume / 100));
+      // Пока гриб говорит, сигналы уходят на второй план (настройка «даккинг»).
+      duckSfx(1800);
+      audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) duckSfx(audio.duration * 1000);
+        },
+        { once: true },
+      );
+      audio.addEventListener("ended", () => duckSfx(0), { once: true });
       await audio.play();
     },
     [settings.voice, settings.rate, settings.volume],
@@ -113,6 +124,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
         utter.rate = settings.rate;
         utter.pitch = settings.pitch;
         utter.volume = Math.min(1, Math.max(0, settings.volume / 100));
+        utter.onstart = () => duckSfx(Math.max(800, line.length * 80));
         window.speechSynthesis.speak(utter);
       } catch {
         /* браузер без синтеза — просто молчим */

@@ -10,11 +10,29 @@
 // ===========================================================================
 
 export const SOUND_PACKS = {
-  real: { label: "Склянка", hint: "Стекло и вода: мягкие пузыри, тихие всплески" },
-  toon: { label: "Мультяшный", hint: "Пружинистые «боинги» и звонкие колокольчики" },
-  pixel: { label: "8-бит", hint: "Квадратные волны, короткие арпеджио, хип-хоп паузы" },
-  neon: { label: "Синт", hint: "Пилообразные свипы и длинный гулкий хвост" },
-  watercolor: { label: "Акварель", hint: "Мягкие синусы, шорох кисти, долгие затухания" },
+  real: {
+    label: "Склянка",
+    hint: "Стекло и вода: мягкие пузыри, тихие всплески",
+    note: "хор +4 цента, короткий «стеклянный» зал",
+  },
+  toon: { label: "Мультяшный", hint: "Пружинистые «боинги» и звонкие колокольчики", note: "треугольник, быстрая атака" },
+  pixel: { label: "8-бит", hint: "Квадратные волны, короткие арпеджио, хип-хоп паузы", note: "квадрат + октава, сухой звук" },
+  neon: { label: "Синт", hint: "Пилообразные свипы и длинный гулкий хвост", note: "пила, широкое стерео, большой зал" },
+  watercolor: {
+    label: "Акварель",
+    hint: "Мягкие синусы, шорох кисти, долгие затухания",
+    note: "синусы, медленная атака, много воздуха",
+  },
+  lofi: {
+    label: "Лоу-фай",
+    hint: "Тёплый треугольник, пыль винила, близкий «шкаф»",
+    note: "мягкая нелинейность, суб-октава, без звона",
+  },
+  glass: {
+    label: "Стекло",
+    hint: "Колокольчики с октавой сверху и длинным шлейфом",
+    note: "октава +30%, длинный зал, широкое стерео",
+  },
 } as const;
 
 export type SoundPackId = keyof typeof SOUND_PACKS;
@@ -95,6 +113,24 @@ export const SOUND_CUES: SoundCueDef[] = [
   { id: "hatch", label: "Вылупление", group: "growth", emoji: "🐣" },
   { id: "stage", label: "Новая стадия", group: "growth", emoji: "⭐" },
 ];
+
+/**
+ * Пауза между одинаковыми сигналами, мс. Частые события (чат, разговор)
+ * глушим сильнее: строчка зрителей иначе превращается в пулемёт.
+ * Донаты не душим — каждый донат заслуживает своего звука.
+ */
+export const CUE_COOLDOWN_MS: Partial<Record<SoundCueId, number>> = {
+  chat: 900,
+  talk: 1200,
+  sing: 2000,
+  pet: 400,
+  tea: 250,
+  sugar: 250,
+  coin: 0,
+  donate: 0,
+  bigDonate: 0,
+  mythicDonate: 0,
+};
 
 const CUE_BY_CODE: Record<string, SoundCueId> = {
   // чат и голос
@@ -192,6 +228,14 @@ export type SoundSettings = {
   groupVolume: Record<SoundGroup, number>;
   /** Ручная привязка сигналов к событиям: «на чай поставить монетку» и т.п. */
   bindings: SoundBindings;
+  /** Сколько «зала» в сигналах, 0–100 (0 — сухой звук для наушников). */
+  reverb: number;
+  /** Стерео-панорама; выключено — моно, чтобы в OBS не разъезжалось. */
+  stereo: boolean;
+  /** Приглушать сигналы, пока гриб говорит: голос всегда разборчив. */
+  duckVoice: boolean;
+  /** Насколько приглушать, 0–100. */
+  duckLevel: number;
 };
 
 export const DEFAULT_SOUND: SoundSettings = {
@@ -201,6 +245,10 @@ export const DEFAULT_SOUND: SoundSettings = {
   groups: { care: true, chat: true, donations: true, growth: true, health: true },
   groupVolume: { care: 100, chat: 100, donations: 100, growth: 100, health: 100 },
   bindings: {},
+  reverb: 35,
+  stereo: true,
+  duckVoice: true,
+  duckLevel: 45,
 };
 
 const CUE_IDS = new Set<string>(SOUND_CUES.map((c) => c.id));
@@ -229,6 +277,54 @@ export function bindingOptions(): Array<{ value: SoundBinding | ""; label: strin
     ...SOUND_CUES.map((c) => ({ value: c.id as SoundBinding, label: `${c.emoji} ${c.label}` })),
   ];
 }
+
+/** Готовые пресеты для студии: применяются целиком, но не трогают привязки без нужды. */
+export const SOUND_PRESETS: Array<{ id: string; label: string; hint: string; patch: Partial<SoundSettings> }> = [
+  {
+    id: "native",
+    label: "Всё родное",
+    hint: "Сбросить свои привязки и вернуть авторские сигналы",
+    patch: {
+      bindings: {},
+      groups: { care: true, chat: true, donations: true, growth: true, health: true },
+      groupVolume: { care: 100, chat: 100, donations: 100, growth: 100, health: 100 },
+    },
+  },
+  {
+    id: "money",
+    label: "Только деньги",
+    hint: "Донаты и баллы звучат, уход и чат — тихо",
+    patch: { bindings: {}, groups: { care: false, chat: false, donations: true, growth: true, health: true } },
+  },
+  {
+    id: "calm",
+    label: "Спокойный эфир",
+    hint: "Крупные донаты и рост — громко, мелочь и уход — без звука",
+    patch: {
+      groups: { care: true, chat: false, donations: true, growth: true, health: true },
+      bindings: { coin: "off", donate: "off", tea: "off", sugar: "off", wash: "off", play: "off", talk: "off" },
+    },
+  },
+  {
+    id: "cinema",
+    label: "Кинозал",
+    hint: "Много зала и стерео: красиво в наушниках, аккуратно в эфире",
+    patch: { reverb: 65, stereo: true, duckVoice: true, duckLevel: 55 },
+  },
+  {
+    id: "podcast",
+    label: "Подкаст",
+    hint: "Сухой моно-звук и тихие сигналы — не мешают голосу",
+    patch: {
+      reverb: 10,
+      stereo: false,
+      volume: 45,
+      duckVoice: true,
+      duckLevel: 70,
+      groupVolume: { care: 70, chat: 45, donations: 100, growth: 85, health: 70 },
+    },
+  },
+];
 
 export const SOUND_STORAGE_KEY = "grib_sound_v1";
 export const SOUND_EVENT = "grib-sound-change";
@@ -265,7 +361,32 @@ export function normalizeSoundSettings(input: unknown): SoundSettings {
     if (value === "off" || CUE_IDS.has(value)) bindings[slot as SoundCueId] = value as SoundBinding;
   }
 
-  return { enabled, volume, pack, groups, groupVolume, bindings };
+  // Флаги приходят и из формы, и из ссылки OBS, и из чужого клиента:
+  // понимаем булево, 0/1 и слова «да/нет/вкл/выкл/моно».
+  const TRUE_WORDS = new Set(["1", "on", "true", "yes", "да", "вкл", "включён", "включен"]);
+  const FALSE_WORDS = new Set(["0", "off", "false", "no", "нет", "выкл", "моно", "mute"]);
+  const flag = (value: unknown, fallback: boolean): boolean => {
+    if (typeof value === "boolean") return value;
+    if (typeof value === "number") return value !== 0;
+    if (typeof value === "string") {
+      const key = value.trim().toLowerCase();
+      if (TRUE_WORDS.has(key)) return true;
+      if (FALSE_WORDS.has(key)) return false;
+    }
+    return fallback;
+  };
+
+  const percent = (value: unknown, fallback: number): number => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : fallback;
+  };
+
+  const reverb = percent(raw.reverb, DEFAULT_SOUND.reverb);
+  const duckLevel = percent(raw.duckLevel, DEFAULT_SOUND.duckLevel);
+  const stereo = flag(raw.stereo, DEFAULT_SOUND.stereo);
+  const duckVoice = flag(raw.duckVoice, DEFAULT_SOUND.duckVoice);
+
+  return { enabled, volume, pack, groups, groupVolume, bindings, reverb, stereo, duckVoice, duckLevel };
 }
 
 /** Тембр для конкретной сцены: auto → стиль графики гриба. */
@@ -277,6 +398,16 @@ export function resolvePack(choice: SoundPackChoice, art?: string | null): Sound
 }
 
 /** Громкость сигнала: общая × громкость группы (0–100 → 0–1). */
+/** Короткое описание настроек для шапки и подсказок. */
+export function soundSummary(settings: SoundSettings): string {
+  const pack = settings.pack === "auto" ? "по стилю банки" : SOUND_PACKS[settings.pack].label;
+  const parts = [`${settings.volume}%`, pack];
+  if (settings.reverb > 0) parts.push(`зал ${settings.reverb}%`);
+  if (!settings.stereo) parts.push("моно");
+  if (settings.duckVoice && settings.duckLevel > 0) parts.push("голос важнее");
+  return parts.join(" · ");
+}
+
 export function cueVolume(settings: SoundSettings, cue: SoundCueId): number {
   const def = SOUND_CUES.find((c) => c.id === cue);
   const groupGain = def ? (settings.groupVolume?.[def.group] ?? 100) / 100 : 1;

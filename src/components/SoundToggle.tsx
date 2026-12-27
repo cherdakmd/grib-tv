@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/game";
-import { SOUND_PACKS, SOUND_STORAGE_KEY, type SoundPackChoice, type SoundSettings } from "@/lib/sound";
+import { SOUND_PACKS, SOUND_STORAGE_KEY, soundSummary, type SoundPackChoice, type SoundSettings } from "@/lib/sound";
 import { playCue, primeAudio } from "@/lib/sound-engine";
 import { useSoundSettings } from "@/lib/use-sound";
 
@@ -84,9 +84,7 @@ export default function SoundToggle({ initial }: { initial: SoundSettings }) {
       {open && (
         <div className="absolute right-0 top-11 z-50 w-[272px] rounded-2xl border border-tea-700/15 bg-cream-50 p-3.5 shadow-[0_24px_60px_-24px_rgba(60,36,10,0.5)]">
           <p className="font-display text-[0.82rem] font-black text-tea-950">Звук банки</p>
-          <p className="mt-0.5 text-[0.68rem] font-semibold text-tea-800/55">
-            Сигналы на события: чат, уход, донаты, рост и болезни.
-          </p>
+          <p className="mt-0.5 text-[0.68rem] font-semibold text-tea-800/55">{soundSummary(settings)}</p>
 
           <label className="mt-3 flex items-center justify-between gap-2 text-[0.74rem] font-extrabold text-tea-900">
             Включён
@@ -141,6 +139,19 @@ export default function SoundToggle({ initial }: { initial: SoundSettings }) {
               ))}
             </div>
           </div>
+
+          <label className="mt-2.5 flex items-start justify-between gap-2 text-[0.7rem] font-extrabold text-tea-900/80">
+            <span>
+              Приглушать под голос
+              <span className="block text-[0.62rem] font-semibold text-tea-800/50">сигналы уходят вниз, пока гриб говорит</span>
+            </span>
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[#5d9a3a]"
+              checked={settings.duckVoice}
+              onChange={(e) => update({ duckVoice: e.target.checked })}
+            />
+          </label>
 
           <Link
             href="/sound"

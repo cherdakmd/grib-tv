@@ -20,7 +20,7 @@ import {
   type OverlayPos,
   type StatMetricId,
 } from "@/lib/overlay";
-import { SOUND_CUES } from "@/lib/sound";
+import { SOUND_CUES, SOUND_PACKS } from "@/lib/sound";
 import { parseVoice, piperVoiceString, type PiperVoiceInfo } from "@/lib/voice/catalog";
 
 // ===========================================================================
@@ -754,11 +754,43 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                 <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Тембр</span>
                 <select value={config.soundPack} onChange={(e) => set("soundPack", e.target.value)} className="field-input mt-1">
                   <option value="auto">Как в настройках</option>
-                  {Object.entries({ real: "Склянка", toon: "Мультяшный", pixel: "8-бит", neon: "Синт", watercolor: "Акварель" }).map(([id, label]) => (
+                  {Object.entries(SOUND_PACKS).map(([id, pack]) => (
                     <option key={id} value={id}>
-                      {label}
+                      {pack.label}
                     </option>
                   ))}
+                </select>
+              </label>
+              <Slider
+                label="Зал, реверб (-1 — из настроек)"
+                value={config.soundReverb}
+                min={-1}
+                max={100}
+                suffix="%"
+                onChange={(v) => set("soundReverb", v)}
+              />
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Стерео</span>
+                <select
+                  value={config.soundStereo}
+                  onChange={(e) => set("soundStereo", e.target.value as typeof config.soundStereo)}
+                  className="field-input mt-1"
+                >
+                  <option value="auto">Как в настройках</option>
+                  <option value="on">Стерео</option>
+                  <option value="off">Моно</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Под голос</span>
+                <select
+                  value={config.soundDuck}
+                  onChange={(e) => set("soundDuck", e.target.value as typeof config.soundDuck)}
+                  className="field-input mt-1"
+                >
+                  <option value="auto">Как в настройках</option>
+                  <option value="on">Приглушать сигналы</option>
+                  <option value="off">Не приглушать</option>
                 </select>
               </label>
               <Slider label="Громкость голоса (0 — из настроек)" value={config.voiceVolume} min={0} max={100} suffix="%" onChange={(v) => set("voiceVolume", v)} />
