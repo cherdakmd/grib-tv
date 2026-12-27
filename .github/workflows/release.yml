@@ -49,6 +49,11 @@ jobs:
       - name: Проверить звук (Web Audio на заглушке)
         run: npm run sound:check
 
+      # Голос проверяем на каждой платформе: на Windows ломался путь к eSpeak,
+      # и в установщике Piper молчал при зелёной сборке.
+      - name: Проверить голос (Piper + eSpeak)
+        run: npx tsx scripts/voice-check.ts
+
       - name: Собрать веб-часть (standalone)
         run: npm run build
         env:

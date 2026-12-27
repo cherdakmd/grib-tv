@@ -165,6 +165,28 @@ async function main(): Promise<void> {
     engineUrl,
   );
 
+  // Воспроизводим саму ошибку Windows-сборки: путь «D:\…» в import() — это
+  // якобы протокол `d:`. Проверка работает на любой ОС, так что регрессия
+  // «голос не работает в установщике» больше не пройдёт незамеченной.
+  const winPath = ["D:", "GribTV", "espeak-ng.js"].join(String.fromCharCode(92));
+  let rawCode = "";
+  let urlCode = "";
+  try {
+    await import(winPath);
+  } catch (error) {
+    rawCode = (error as NodeJS.ErrnoException).code ?? "";
+  }
+  try {
+    await import(engineModuleUrl(winPath));
+  } catch (error) {
+    urlCode = (error as NodeJS.ErrnoException).code ?? "";
+  }
+  check(
+    "путь Windows в import() падает на протоколе, а file://-адрес — нет",
+    rawCode === "ERR_UNSUPPORTED_ESM_URL_SCHEME" && urlCode !== rawCode,
+    `путь → ${rawCode || "ок"}, file:// → ${urlCode || "ок"}`,
+  );
+
   // --- источники скачивания: архив, проверка доступности, подписи ---
   const packBuffer = fs.readFileSync(path.join(here, "fixtures", "piper-pack.zip"));
   const packEntries = listZip(packBuffer).map((entry) => entry.name);
