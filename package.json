@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "desktop:prepare": "node scripts/prepare-desktop.mjs",
     "downloads:collect": "node scripts/collect-artifacts.mjs",
+    "release:notes": "node scripts/release-notes.mjs",
     "typegen": "next typegen",
     "verify": "npm run typegen && npm run typecheck && npm run lint && npm run build",
     "sound:check": "tsx scripts/sound-check.ts",
