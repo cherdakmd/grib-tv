@@ -148,7 +148,8 @@ export type OverlayConfig = {
   // --- лента событий ------------------------------------------------------
   feedCompact: boolean;
   /** Демо-режим редактора: показать тестовую донат-всплывашку ("" — выключено). */
-  demo: "" | "alert";
+  /** Демо для редактора: пусто • всплывашка доната • реплика в облачке. */
+  demo: "" | "alert" | "speech";
   // --- геометрия всей сцены ----------------------------------------------
   scale: number;
   width: number;
@@ -426,7 +427,8 @@ export function parseOverlayConfig(
     cfg.alertCue = alertCue;
   }
 
-  if (get("demo") === "alert") cfg.demo = "alert";
+  const demo = get("demo");
+  if (demo === "alert" || demo === "speech") cfg.demo = demo;
 
   const goalStyle = get("goalStyle");
   if (goalStyle === "bar" || goalStyle === "ring") cfg.goalStyle = goalStyle;

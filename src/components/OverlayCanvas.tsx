@@ -49,35 +49,41 @@ export default function OverlayCanvas({
   selected,
   onSelect,
   onAspect,
+  fill = false,
 }: {
   config: OverlayConfig;
   onChange: (updater: (current: OverlayConfig) => OverlayConfig) => void;
   selected: OverlayBlockId | null;
   onSelect: (id: OverlayBlockId) => void;
   onAspect: (aspect: OverlayAspect) => void;
+  /** Режим окна: сцена занимает всё доступное место и вписывается по обеим сторонам. */
+  fill?: boolean;
 }) {
   const size = aspectSize(config.aspect);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const outerRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<Drag>(null);
   const [scale, setScale] = useState(0.6);
   const [rects, setRects] = useState<Record<string, Rect>>({});
   const [ready, setReady] = useState(false);
   const [hover, setHover] = useState<OverlayBlockId | null>(null);
 
-  // ---- масштаб: сцена всегда вписана в ширину колонки ---------------------
+  // ---- масштаб: сцена вписана в доступную рамку (по ширине и по высоте) ----
   useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (!box) return;
+    const outer = outerRef.current;
+    if (!outer) return;
     const measure = () => {
-      const width = box.clientWidth || 640;
-      setScale(width / size.width);
+      const availW = outer.clientWidth || 640;
+      const availH = outer.clientHeight || (availW * size.height) / size.width;
+      const k = Math.max(0.05, Math.min(availW / size.width, availH / size.height));
+      setScale(k);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(box);
+    observer.observe(outer);
     return () => observer.disconnect();
-  }, [size.width]);
+  }, [size.width, size.height]);
 
   // ---- обмен с iframe ----------------------------------------------------
   useEffect(() => {
@@ -228,13 +234,21 @@ export default function OverlayCanvas({
 
       {/* ---- сцена ---- */}
       <div
-        ref={boxRef}
-        className="relative w-full overflow-hidden rounded-xl bg-[radial-gradient(circle_at_30%_20%,#3a2410,#140a04)] ring-1 ring-black/30"
-        style={{ aspectRatio: ratio }}
+        ref={outerRef}
+        className={cn(
+          "relative w-full overflow-hidden rounded-xl bg-[radial-gradient(circle_at_30%_20%,#3a2410,#140a04)] ring-1 ring-black/30",
+          fill ? "flex min-h-0 flex-1 items-center justify-center" : "grid place-items-center",
+        )}
+        style={fill ? undefined : { aspectRatio: ratio }}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
+        <div
+          ref={boxRef}
+          className="relative overflow-hidden"
+          style={{ width: Math.round(size.width * scale), height: Math.round(size.height * scale) }}
+        >
         {!ready && (
           <div className="absolute inset-0 z-10 grid place-items-center text-[0.7rem] font-bold text-cream-50/60">
             Загружаю сцену…
@@ -342,6 +356,7 @@ export default function OverlayCanvas({
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 

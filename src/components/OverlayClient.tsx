@@ -131,7 +131,9 @@ export default function OverlayClient({
 
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
-  const [speech, setSpeech] = useState<{ text: string; emoji: string } | null>(null);
+  const [speech, setSpeech] = useState<{ id: number; text: string; emoji: string } | null>(null);
+  const [spoken, setSpoken] = useState("");
+  const speechSeq = useRef(0);
   // Редактору нужны настоящие рамки блоков: он рисует по ним ручки мыши.
   const reportRects = useCallback(() => {
     if (typeof window === "undefined" || window.parent === window) return;
@@ -249,6 +251,70 @@ export default function OverlayClient({
     return () => clearTimeout(t);
   }, [config.demo, config.alertSeconds]);
 
+  /** Показать реплику в облачке: буквы доезжают по одной — видно, что гриб говорит. */
+  const sayLine = useCallback((text: string, emoji = "💬", ms?: number) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const id = ++speechSeq.current;
+    setSpeech({ id, text: clean, emoji });
+    setSpoken("");
+    const life = ms ?? Math.min(12_000, Math.max(3200, clean.length * 95 + 1400));
+    window.setTimeout(() => {
+      setSpeech((current) => (current && current.id === id ? null : current));
+    }, life);
+  }, []);
+
+  // Буквы проявляются по одной — «печатная машинка» в облачке.
+  useEffect(() => {
+    if (!speech) {
+      setSpoken("");
+      return;
+    }
+    let shown = 0;
+    const step = Math.max(14, Math.min(42, Math.round(2200 / Math.max(1, speech.text.length))));
+    const timer = window.setInterval(() => {
+      shown += 1;
+      setSpoken(speech.text.slice(0, shown));
+      if (shown >= speech.text.length) window.clearInterval(timer);
+    }, step);
+    return () => window.clearInterval(timer);
+  }, [speech]);
+
+  // Демо-реплика для редактора (?demo=speech): облачко видно сразу, без зрителя.
+  useEffect(() => {
+    if (config.demo !== "speech") return;
+    const samples = [
+      "Привет, чат! Я сегодня особенно пузырчатый 🫧",
+      "Кто там у банки? Заходите на чай!",
+      "Я тут подумал: сахар — это любовь.",
+      "Слышал новый донат — размечтался о царской подаче.",
+    ];
+    let i = 0;
+    const tick = () => {
+      sayLine(samples[i % samples.length], ["🫧", "💚", "🍵", "👑"][i % 4]);
+      i += 1;
+    };
+    tick();
+    const timer = window.setInterval(tick, Math.max(5, config.speechSeconds) * 1000);
+    return () => window.clearInterval(timer);
+  }, [config.demo, config.speechSeconds, sayLine]);
+
+  /**
+   * Свежее событие — гриб отвечает тем, что сказал бы вживую: реплика из
+   * события оказывается в облачке, а не только в баннере доната.
+   */
+  const lastEvent = data?.events?.[0] ?? null;
+  const lastEventRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!config.speech || !lastEvent) return;
+    if (lastEventRef.current === lastEvent.id) return;
+    lastEventRef.current = lastEvent.id;
+    const ageMs = Date.now() - new Date(lastEvent.createdAt).getTime();
+    if (Number.isFinite(ageMs) && ageMs > 180_000) return; // старое не пересказываем
+    const text = lastEvent.reaction?.trim() || lastEvent.message?.trim() || "";
+    if (text) sayLine(text, lastEvent.source === "donation_alerts" ? "💸" : "💬");
+  }, [config.speech, lastEvent, sayLine]);
+
   const reactToEvent = useCallback(
     (ev: EventDTO) => {
       if (config.floaters) {
@@ -311,16 +377,15 @@ export default function OverlayClient({
       if (!m) return;
       const line = chatterFor(m);
       const text = Math.random() < 0.34 ? signaturePhrase(m.replica) : line.text;
-      setSpeech({ text, emoji: line.emoji });
-      setTimeout(() => setSpeech(null), Math.min(12_000, config.speechSeconds * 400));
+      sayLine(text, line.emoji);
     };
     const first = setTimeout(say, 2500);
-    const t = setInterval(say, config.speechSeconds * 1000);
+    const t = setInterval(say, Math.max(4, config.speechSeconds) * 1000);
     return () => {
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [config.speech, config.speechSeconds]);
+  }, [config.speech, config.speechSeconds, sayLine]);
 
   const m = data?.mushroom;
   const activeGoal = data?.goals?.find((g) => g.status === "active") ?? null;
@@ -369,6 +434,10 @@ export default function OverlayClient({
       corner: cornerClass(t.pos),
     };
   };
+
+  // Облачко реплики: фон чуть плотнее панели банки, чтобы текст читался.
+  const speechBg = panelBg(Math.min(1, (config.blocks.jar.panel ?? config.panel) / 100 + 0.15));
+  const talking = Boolean(speech) && config.speech;
 
   // Свободные координаты (x/y в % от сцены) перекрывают угол-якорь.
   const blockCorner = (id: OverlayBlockId) => (blockPlacement(config, id).free ? undefined : styleFor(id).corner);
@@ -424,15 +493,25 @@ export default function OverlayClient({
           style={{ width: tankWidth, ...blockPlace("jar") }}
         >
           {config.speech && speech && (
-            <div
-              className="mb-2 max-w-full px-3 py-2 text-center font-bold leading-snug"
-              style={{ ...styleFor("jar").panel, fontSize: styleFor("jar").px(13), background: panelBg(Math.min(1, (config.blocks.jar.panel ?? config.panel) / 100 + 0.15)) }}
-            >
-              <span aria-hidden className="mr-1">{speech.emoji}</span>
-              {speech.text}
+            <div key={speech.id} className="grib-bubble relative z-10 mb-3 w-full" aria-live="polite">
+              <div
+                className="grib-bubble-body px-3.5 py-2.5 text-center font-bold leading-snug"
+                style={{
+                  ...styleFor("jar").panel,
+                  borderRadius: Math.max(14, styleFor("jar").panel.borderRadius ?? 18),
+                  borderBottomLeftRadius: 6,
+                  fontSize: styleFor("jar").px(13),
+                  background: speechBg,
+                }}
+              >
+                <span aria-hidden className="mr-1">{speech.emoji}</span>
+                <span>{spoken}</span>
+                {spoken.length < speech.text.length && <span aria-hidden className="grib-caret">▍</span>}
+              </div>
+              <span aria-hidden className="grib-bubble-tail" style={{ background: speechBg }} />
             </div>
           )}
-          <div className="relative w-full">
+          <div className={cn("relative w-full", talking && "grib-talking")}>
             <span
               aria-hidden
               className="tank-aura pointer-events-none absolute inset-x-4 bottom-1 top-6 rounded-[50%] blur-2xl"

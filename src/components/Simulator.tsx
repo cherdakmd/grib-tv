@@ -279,8 +279,21 @@ export default function Simulator({
   return (
     <section id="sim" className="relative mx-auto mt-12 max-w-7xl scroll-mt-24 px-4 sm:px-6">
       {loadError && (
-        <div className="mb-4 rounded-2xl border border-berry/30 bg-berry/10 px-4 py-3 text-sm font-bold text-berry">
-          {loadError} — проверьте, что база данных запущена, и обновите страницу.
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-berry/30 bg-berry/10 px-4 py-3 text-sm font-bold text-berry">
+          <span className="min-w-0 flex-1">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="shrink-0 rounded-xl border border-berry/30 bg-white/70 px-3 py-1.5 text-[0.76rem] font-extrabold text-berry transition hover:bg-white"
+          >
+            Повторить
+          </button>
+          <a
+            href="/integrations#doctor"
+            className="shrink-0 rounded-xl border border-berry/30 bg-white/70 px-3 py-1.5 text-[0.76rem] font-extrabold text-berry transition hover:bg-white"
+          >
+            Диагностика
+          </a>
         </div>
       )}
 

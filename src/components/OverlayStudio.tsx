@@ -6,6 +6,7 @@ import {
   Copy,
   Layers,
   LayoutTemplate,
+  MoveDiagonal2,
   Loader2,
   MonitorPlay,
   Plus,
@@ -251,7 +252,10 @@ function BlockControls({
   );
 }
 
-export default function OverlayStudio({ authed }: { authed: boolean }) {
+export default function OverlayStudio({ authed, variant = "studio" }: { authed: boolean; variant?: "studio" | "window" }) {
+  // windowMode — полноформатный редактор в отдельном окне: сцена занимает всё
+  // место, настройки уезжают в узкую колонку слева.
+  const windowMode = variant === "window";
   const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
   const [tab, setTab] = useState<TabId>("scenes");
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -601,10 +605,71 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
     },
   ];
 
+  const openInWindow = () => {
+    const url = "/scene-editor";
+    const win = window.open(url, "grib-scene-editor", "popup=yes,width=1680,height=1020");
+    if (!win) window.location.href = url; // всплывашку заблокировали — открываем здесь же
+  };
+
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.98fr)]">
+    <div className={windowMode ? "flex h-dvh flex-col overflow-hidden bg-[#1b1108]" : undefined}>
+      {windowMode && (
+        <header className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#241206] px-3 py-2 text-cream-50">
+          <Layers size={16} className="text-[#a9e06b]" />
+          <p className="text-[0.8rem] font-black uppercase tracking-wider">Редактор сцены</p>
+          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.66rem] font-bold">{size.width}×{size.height}</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[0.62rem] font-black uppercase tracking-wider",
+              saveState === "error" ? "bg-berry/25 text-[#ffd0d0]" : "bg-white/10 text-cream-50/80",
+            )}
+          >
+            {saveState === "saving" ? "Сохраняю…" : saveState === "error" ? "Не сохранено" : saveState === "saved" ? "Сохранено" : "Автосохранение"}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void copy(overlayUrl)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-extrabold transition hover:bg-white/20"
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />} Ссылка для OBS
+            </button>
+            <a
+              href="/overlay-studio"
+              className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-extrabold transition hover:bg-white/20"
+            >
+              В студию
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                window.close();
+                // если окно открыли не мы — window.close() молча не сработает
+                window.setTimeout(() => {
+                  if (!window.closed) window.location.href = "/overlay-studio";
+                }, 250);
+              }}
+              className="rounded-lg bg-[#a9e06b] px-2.5 py-1.5 text-[0.7rem] font-extrabold text-[#1d2a10] transition hover:brightness-105"
+            >
+              Закрыть
+            </button>
+          </div>
+        </header>
+      )}
+      <div
+        className={cn(
+          windowMode
+            ? "grid min-h-0 flex-1 grid-rows-[minmax(0,44%)_minmax(0,56%)] lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:grid-rows-1"
+            : "grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.98fr)]",
+        )}
+      >
       {/* ---------------------------- РЕДАКТОР ---------------------------- */}
-      <div className="flex flex-col gap-4">
+      <div
+        className={cn(
+          "flex flex-col gap-4",
+          windowMode && "min-h-0 overflow-y-auto border-r border-white/10 bg-cream-50 p-3",
+        )}
+      >
         <section className="grib-card p-4">
           <div className="flex flex-wrap gap-1">
             {TABS.map((t) => (
@@ -867,8 +932,19 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
               <Toggle label="Пузырь с репликой" value={config.speech} hint="Гриб говорит — текстом" onChange={(v) => set("speech", v)} />
             </div>
             {config.speech && (
-              <div className="mt-2">
+              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <Slider label="Новая реплика каждые" value={config.speechSeconds} min={5} max={180} suffix=" c" onChange={(v) => set("speechSeconds", v)} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    // облачко видно сразу — не нужно ждать 2,5 секунды и зрителя
+                    setConfig((c) => ({ ...c, demo: c.demo === "speech" ? "" : "speech", speech: true, jar: true }));
+                    setPreviewKey((k) => k + 1);
+                  }}
+                  className="rounded-xl border border-tea-700/20 bg-white px-3 py-2 text-[0.76rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+                >
+                  {config.demo === "speech" ? "Убрать демо-реплику" : "Показать реплику в облачке"}
+                </button>
               </div>
             )}
             <BlockControls config={config} id="jar" onChange={(patch) => patchBlock("jar", patch)} />
@@ -1333,7 +1409,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
       </div>
 
       {/* --------------------------- ПРЕДПРОСМОТР --------------------------- */}
-      <div className="flex flex-col gap-3">
+      <div className={cn("flex flex-col gap-3", windowMode && "min-h-0 gap-2 overflow-hidden p-3")}>
         {notice && (
           <div
             className={cn(
@@ -1345,10 +1421,20 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           </div>
         )}
 
-        <div className="grib-card overflow-hidden xl:sticky xl:top-24">
+        <div className={cn("grib-card overflow-hidden xl:sticky xl:top-24", windowMode && "flex min-h-0 flex-1 flex-col")}>
           <div className="flex flex-wrap items-center gap-2 border-b border-tea-700/10 bg-cream-100/70 px-4 py-2.5">
             <Layers size={15} className="text-tea-600" />
             <p className="text-[0.72rem] font-black uppercase tracking-wider text-tea-800/60">Сцена — как в эфире</p>
+            {!windowMode && (
+              <button
+                type="button"
+                onClick={openInWindow}
+                className="rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.66rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+                title="Открыть редактор в отдельном полноформатном окне"
+              >
+                <MoveDiagonal2 size={11} className="mr-1 inline align-middle" /> В отдельном окне
+              </button>
+            )}
             <span
               className={cn(
                 "ml-auto rounded-full px-2 py-0.5 text-[0.64rem] font-black uppercase tracking-wider",
@@ -1363,7 +1449,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
               {saveState === "saving" ? "Сохраняю…" : saveState === "error" ? "Не сохранено" : saveState === "saved" ? "Сохранено" : "Автосохранение"}
             </span>
           </div>
-          <div className="bg-[radial-gradient(circle_at_30%_20%,#2a1a0c,#100803)] p-3">
+          <div className={cn("bg-[radial-gradient(circle_at_30%_20%,#2a1a0c,#100803)] p-3", windowMode && "flex min-h-0 flex-1 flex-col")}>
             <OverlayCanvas
               key={`canvas-${previewKey}`}
               config={config}
@@ -1374,6 +1460,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                 setTab(id);
               }}
               onAspect={(aspect) => setConfig((current) => ({ ...current, aspect }))}
+              fill={windowMode}
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-tea-700/10 bg-cream-100/50 px-3 py-2">
@@ -1415,6 +1502,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             и дать ему свой шрифт.
           </p>
         </div>
+      </div>
       </div>
     </div>
   );

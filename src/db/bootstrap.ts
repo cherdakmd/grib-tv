@@ -269,18 +269,51 @@ const COLUMN_MIGRATIONS: string[] = [
 
 let bootstrapped: Promise<void> | null = null;
 
-async function runBootstrap(): Promise<void> {
-  for (const chunk of DDL.split("--> statement-breakpoint")) {
+/**
+ * Проблемы схемы, которые не убили запуск. Раньше любая неполадка в одном
+ * операторе (например, старый PostgreSQL без нужного расширения) валила весь
+ * bootstrap — и приложение отвечало 500 на все запросы к базе. Теперь проблемный
+ * оператор попадает сюда и в журнал, остальные продолжают применяться.
+ */
+const issues: Array<{ statement: string; error: string }> = [];
+
+export function schemaIssues(): Array<{ statement: string; error: string }> {
+  return issues.slice();
+}
+
+function noteIssue(statement: string, error: unknown): void {
+  const text = error instanceof Error ? error.message : String(error);
+  // «уже существует» — не проблема, такие операторы идемпотентны.
+  if (/already exists|duplicate/i.test(text)) return;
+  issues.push({ statement: statement.replace(/\s+/g, " ").slice(0, 240), error: text.slice(0, 400) });
+  console.error(`[schema] ${statement.slice(0, 120)} → ${text}`);
+}
+
+async function applyStatements(source: string, required: boolean): Promise<void> {
+  for (const chunk of source.split("--> statement-breakpoint")) {
     const statement = chunk.trim();
     if (!statement) continue;
-    await db.execute(sql.raw(statement));
+    try {
+      await db.execute(sql.raw(statement));
+    } catch (error) {
+      if (required) throw error;
+      noteIssue(statement, error);
+    }
   }
-  for (const chunk of EXTRA_DDL.split("--> statement-breakpoint")) {
-    const statement = chunk.trim();
-    if (statement) await db.execute(sql.raw(statement));
-  }
+}
+
+async function runBootstrap(): Promise<void> {
+  // Таблицы из основного DDL — обязательны: без них приложению нечего показать.
+  await applyStatements(DDL, true);
+  // Новые таблицы/индексы — необязательны: если конкретный оператор не прошёл,
+  // работаем дальше (лучше без одной функции, чем совсем без приложения).
+  await applyStatements(EXTRA_DDL, false);
   for (const statement of COLUMN_MIGRATIONS) {
-    await db.execute(sql.raw(statement));
+    try {
+      await db.execute(sql.raw(statement));
+    } catch (error) {
+      noteIssue(statement, error);
+    }
   }
 }
 

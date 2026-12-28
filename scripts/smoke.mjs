@@ -1034,6 +1034,34 @@ try {
       overlayClientSrc.includes("blockPlacement(config,"),
     "16:9 и 9:16, мышь, слои, замок, «вернуть в угол»",
   );
+  const globalsCss = readFileSync(join(root, "src", "app", "globals.css"), "utf8");
+  check(
+    "гриб говорит в облачке: печать по буквам и анимация речи",
+    overlayClientSrc.includes("sayLine") &&
+      overlayClientSrc.includes("setSpoken") &&
+      overlayClientSrc.includes("grib-bubble") &&
+      overlayClientSrc.includes("grib-talking") &&
+      globalsCss.includes("@keyframes grib-talk") &&
+      globalsCss.includes(".grib-bubble-tail") &&
+      overlayStudioSrc.includes("Показать реплику в облачке"),
+    "облачко с хвостиком, «печатная машинка», покачивание, демо-кнопка",
+  );
+  check(
+    "редактор сцены открывается в отдельном полноформатном окне",
+    existsSync(join(root, "src", "app", "(scene)", "scene-editor", "page.tsx")) &&
+      readFileSync(join(root, "src", "app", "(scene)", "scene-editor", "page.tsx"), "utf8").includes('variant="window"') &&
+      overlayStudioSrc.includes("grib-scene-editor") &&
+      overlayStudioSrc.includes("В отдельном окне") &&
+      readFileSync(join(root, "src", "components", "OverlayCanvas.tsx"), "utf8").includes("fill"),
+    "страница /scene-editor + кнопка «В отдельном окне»",
+  );
+  check(
+    "база не роняет приложение: ошибки схемы собираются, а не валят bootstrap",
+    readFileSync(join(root, "src", "db", "bootstrap.ts"), "utf8").includes("schemaIssues") &&
+      readFileSync(join(root, "src", "app", "api", "health", "route.ts"), "utf8").includes("schema:") &&
+      readFileSync(join(root, "src", "app", "api", "mushrooms", "[id]", "route.ts"), "utf8").includes("Не удалось загрузить гриб: "),
+    "health показывает проблемы схемы, пульт — причину 500",
+  );
   check(
     "сцены: CRUD в базе и нельзя удалить последнюю",
     overlaySceneSrc.includes("saveScene") &&
@@ -1466,6 +1494,23 @@ try {
     "GET /overlay без параметров → рисует активную сцену (постоянная ссылка)",
     stableOverlay.status === 200 && stableHtml.includes("9:16") && stableHtml.includes("41.5") && !stableHtml.includes("Application error"),
     `HTTP ${stableOverlay.status}`,
+  );
+
+  // 4u. служебные страницы: здоровье схемы и полноформатный редактор
+  const healthRes = await fetch(`${base}/api/health`);
+  const healthBody = await healthRes.json().catch(() => ({}));
+  check(
+    "GET /api/health → состояние схемы базы",
+    healthRes.status === 200 && healthBody?.ok === true && healthBody?.schema?.ok === true,
+    `проблем схемы: ${healthBody?.schema?.issues?.length ?? "?"}`,
+  );
+
+  const editorWin = await fetch(`${base}/scene-editor`);
+  const editorWinHtml = await editorWin.text();
+  check(
+    "GET /scene-editor → полноформатный редактор без шапки сайта",
+    editorWin.status === 200 && editorWinHtml.includes("Редактор сцены") && !editorWinHtml.includes("Комбуча Stream Lab"),
+    `HTTP ${editorWin.status}`,
   );
 
   // 5. оверлей: прозрачный фон и виджет

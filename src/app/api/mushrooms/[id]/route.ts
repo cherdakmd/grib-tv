@@ -33,6 +33,21 @@ export const dynamic = "force-dynamic";
 // GET /api/mushrooms/active — live simulator bundle.
 // GET /api/mushrooms/:id — one mushroom with recent events.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  try {
+    return await bundleResponse(ctx);
+  } catch (error) {
+    // Раньше здесь был «голый» 500 без текста, и человек видел только
+    // «Не удалось загрузить гриб (500)». Теперь причина видна и в интерфейсе,
+    // и в журнале — по ней можно что-то починить.
+    console.error("[bundle] не удалось собрать бандл:", error);
+    return apiError(
+      500,
+      `Не удалось загрузить гриб: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+async function bundleResponse(ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   // «/api/mushrooms/zzz» — это не гриб, а мусор: Postgres на таком id падает,
   // поэтому отвечаем 404 ещё до запроса в базу. «active» — служебный id живого

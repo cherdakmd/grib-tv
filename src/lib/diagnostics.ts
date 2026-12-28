@@ -1,5 +1,6 @@
 import { desc, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { schemaIssues } from "@/db/bootstrap";
 import { normalizeSpeechSettings } from "@/lib/speech";
 import { aiEndpoint, aiProviderInfo, aiReadiness } from "@/lib/ai";
 import { effectiveVoice, listPiperVoices } from "@/lib/voice/piper";
@@ -56,6 +57,22 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
   const lastDonation = donationRows[0] ?? null;
 
   const checks: DiagCheck[] = [];
+
+  // --- Схема базы: недоприменённые операторы -------------------------------
+  // Если какой-то оператор DDL не прошёл, приложение работает без этой мелочи,
+  // но лучше показать это здесь — иначе непонятно, почему «нет сцен» или «нет
+  // напоминаний».
+  const schemaWarnings = schemaIssues();
+  checks.push({
+    id: "schema",
+    label: "Схема базы",
+    level: schemaWarnings.length === 0 ? "ok" : "warn",
+    detail:
+      schemaWarnings.length === 0
+        ? "Все таблицы и индексы на месте"
+        : `Не применилось операторов: ${schemaWarnings.length} — ${schemaWarnings[0].error}`,
+    hint: schemaWarnings.length ? "Обновите приложение; если повторяется — пришлите этот отчёт." : undefined,
+  });
 
   // --- Twitch: токен -------------------------------------------------------
   checks.push(
