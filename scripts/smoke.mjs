@@ -977,6 +977,16 @@ try {
     "вкладка «ИИ-реплики» → спойлер + docs/AI-REPLIKI.md",
   );
 
+  // Проверить реплику можно, не дожидаясь доната: живая проба гоняет тот же путь
+  // «модель → очистка → озвучка».
+  check(
+    "живая проба ИИ: четыре события, озвучка и «ещё вариант»",
+    ["AI_TESTS", "Донат 500 ₽", "Подлили чая", "Полечили", "Болтовня", "Озвучить", "Ещё вариант"].every((needle) =>
+      voiceSrcForHelp.includes(needle),
+    ),
+    "вкладка «ИИ-реплики» → «Проверить на живых событиях»",
+  );
+
   const overlaySrc = readFileSync(join(root, "src", "lib", "overlay.ts"), "utf8");
   const overlayStudioSrc = readFileSync(join(root, "src", "components", "OverlayStudio.tsx"), "utf8");
   check(

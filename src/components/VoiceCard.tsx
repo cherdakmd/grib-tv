@@ -68,6 +68,42 @@ const SAMPLES: Array<{ id: string; label: string; text: string }> = [
   { id: "mood", label: "Настроение", text: "Брожение — это и есть жизнь." },
 ];
 
+/**
+ * Пробы «как в эфире»: те же тела запроса, что присылают пульт и оверлей, и та же
+ * дорога — сервер → провайдер → очистка → озвучка. Так реплику слышно, не
+ * дожидаясь доната.
+ */
+const AI_TESTS: Array<{ id: string; label: string; body: Record<string, unknown> }> = [
+  {
+    id: "donation",
+    label: "Донат 500 ₽",
+    body: {
+      kind: "event",
+      code: "donation_boost",
+      label: "Донат",
+      name: "Аня",
+      amount: 500,
+      money: "500 ₽",
+      fallback: "Спасибо за донат!",
+    },
+  },
+  {
+    id: "tea",
+    label: "Подлили чая",
+    body: { kind: "event", code: "feed_tea", label: "Подлили чая", name: "Аня", fallback: "Спасибо за чай!" },
+  },
+  {
+    id: "heal",
+    label: "Полечили",
+    body: { kind: "event", code: "heal", label: "Полечили", name: "Аня", fallback: "Спасибо, полегчало!" },
+  },
+  {
+    id: "chatter",
+    label: "Болтовня",
+    body: { kind: "chatter", mood: "calm", fallback: "Брожение — это и есть жизнь." },
+  },
+];
+
 type TabId = "voices" | "phrases" | "ai" | "profiles";
 
 type CatalogSource = {
@@ -137,6 +173,8 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   /** Результат кнопки «Проверить» на вкладке ИИ-реплик. */
   const [aiTest, setAiTest] = useState<{ text: string; source: string; error?: string; ms?: number } | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  /** Что спрашивали последним — чтобы «Ещё вариант» повторил ту же пробу. */
+  const [aiLast, setAiLast] = useState<Record<string, unknown> | null>(null);
   const [profileName, setProfileName] = useState("");
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -469,6 +507,42 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
 
   // --- ИИ-реплики ----------------------------------------------------------
   const setAi = (patch: Partial<AiSettings>) => update({ ai: { ...settings.ai, ...patch } });
+
+  /**
+   * Живая проба: спрашиваем модель как в эфире и сразу озвучиваем ответ тем же
+   * голосом. Пульт на эфире при этом не задет — это отдельный запрос.
+   */
+  const tryAiLine = async (preset: { body: Record<string, unknown> }) => {
+    setAiBusy(true);
+    setAiTest(null);
+    setAiLast(preset.body);
+    try {
+      // Сначала сохраняем: сервер читает настройки из базы, а не из формы.
+      await persist(settings);
+      const res = await fetch("/api/ai/line", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(preset.body),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiTest({ text: "", source: "error", error: body.error || `Ошибка ${res.status}` });
+        return;
+      }
+      const text = String(body.text ?? "");
+      setAiTest({
+        text,
+        source: String(body.source ?? ""),
+        error: typeof body.error === "string" ? body.error : undefined,
+        ms: Number(body.ms ?? 0),
+      });
+      if (text) say(text);
+    } catch (e) {
+      setAiTest({ text: "", source: "error", error: e instanceof Error ? e.message : "нет связи" });
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   /** Пробная реплика: тот же путь, что и в эфире, — сервер, провайдер, таймаут. */
   const testAi = async () => {
@@ -1437,6 +1511,29 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
             />
           </label>
 
+          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-3">
+            <p className="text-[0.72rem] font-black uppercase tracking-wide text-tea-900/45">
+              Проверить на живых событиях
+            </p>
+            <p className="mt-1 text-[0.74rem] font-semibold leading-relaxed text-tea-900/55">
+              Тот же путь, что в эфире: модель придумывает фразу и тут же её озвучивает. Каждое нажатие — один
+              запрос, считайте лимит провайдера (в настройках {settings.ai.perMinute} в минуту).
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {AI_TESTS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => void tryAiLine(preset)}
+                  disabled={aiBusy || busy || !settings.ai.enabled}
+                  className="inline-flex items-center gap-1 rounded-lg bg-tea-950/[0.06] px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:bg-tea-950/10 disabled:opacity-50"
+                >
+                  <Volume2 size={12} /> {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1446,6 +1543,25 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
             >
               <Sparkles size={13} /> {aiBusy ? "Спрашиваю модель…" : "Проверить"}
             </button>
+            {aiTest && aiTest.text && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => say(aiTest.text)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-tea-950/[0.07] px-3 py-2 text-[0.74rem] font-extrabold text-tea-800 hover:bg-tea-950/10"
+                >
+                  <Volume2 size={13} /> Озвучить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void tryAiLine({ body: aiLast ?? AI_TESTS[0].body })}
+                  disabled={aiBusy || busy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-tea-950/[0.07] px-3 py-2 text-[0.74rem] font-extrabold text-tea-800 hover:bg-tea-950/10 disabled:opacity-50"
+                >
+                  <Sparkles size={13} /> Ещё вариант
+                </button>
+              </>
+            )}
             {aiTest && (
               <p
                 className={cn(
@@ -1453,7 +1569,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
                   aiTest.source === "ai" ? "text-tea-700" : aiTest.source === "fallback" ? "text-[#8a6208]" : "text-berry",
                 )}
               >
-                {aiTest.source === "ai" && <>«{aiTest.text}» — модель ответила{aiTest.ms ? ` за ${aiTest.ms} мс` : ""}</>}
+                {aiTest.source === "ai" && (
+                  <>«{aiTest.text}» — модель ответила{aiTest.ms ? ` за ${aiTest.ms} мс` : ""}. «Озвучить» прочитает её голосом</>
+                )}
                 {aiTest.source === "fallback" && (
                   <>
                     Модель не ответила ({aiTest.error ?? "без причины"}) — сказали бы заготовку «{aiTest.text}»
