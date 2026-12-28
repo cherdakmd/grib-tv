@@ -1243,6 +1243,40 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
             Groq, OpenRouter. Если модель молчит, гриб скажет обычную заготовку: тишины в эфире не будет.
           </p>
 
+          <details className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2 text-[0.74rem] font-semibold leading-relaxed text-tea-900/60">
+            <summary className="cursor-pointer font-extrabold text-tea-800">
+              Как настроить пошагово — три бесплатных пути
+            </summary>
+            <div className="mt-2 space-y-2">
+              <p>
+                <b>Ollama — бесплатно и без интернета.</b> Поставьте программу с ollama.com, затем в терминале{" "}
+                <code className="rounded bg-tea-950/[0.06] px-1">ollama pull qwen2.5:3b</code>. В поле выше выберите
+                «Ollama (на этом компьютере)», модель <code className="rounded bg-tea-950/[0.06] px-1">qwen2.5:3b</code>,
+                ключ не нужен. Первый ответ может не уложиться в 6 секунд, пока модель грузится в память, — нажмите
+                «Проверить» ещё раз.
+              </p>
+              <p>
+                <b>Gemini — бесплатный тариф.</b> Ключ на aistudio.google.com/apikey → провайдер «Google AI Studio
+                (Gemini)» → модель <code className="rounded bg-tea-950/[0.06] px-1">gemini-2.5-flash</code> → вставьте
+                ключ. Упёрлись в 429 — попробуйте <code>gemini-2.5-flash-lite</code> или подождите минуту.
+              </p>
+              <p>
+                <b>Groq — быстро.</b> Ключ на console.groq.com/keys → «Groq (Llama)» →{" "}
+                <code className="rounded bg-tea-950/[0.06] px-1">llama-3.3-70b-versatile</code>. <b>OpenRouter</b>: ключ на
+                openrouter.ai/keys, модель с суффиксом <code>:free</code>.
+              </p>
+              <p>
+                <b>Свой адрес</b> (LM Studio, llama.cpp, vLLM): адрес до <code>/v1</code>, например{" "}
+                <code className="rounded bg-tea-950/[0.06] px-1">http://127.0.0.1:1234/v1</code>, модель — как в вашем
+                сервере.
+              </p>
+              <p className="text-tea-900/45">
+                Подробная инструкция с таблицей ошибок — <code>docs/AI-REPLIKI.md</code> в папке приложения
+                (в десктоп-версии — <code>resources/runtime/docs</code>).
+              </p>
+            </div>
+          </details>
+
           <button
             type="button"
             onClick={() => setAi({ enabled: !settings.ai.enabled })}

@@ -35,6 +35,13 @@ if (existsSync(staticSrc)) {
   cpSync(staticSrc, join(target, ".next", "static"), { recursive: true });
 }
 
+// Документация (в том числе инструкция по ИИ-репликам) должна лежать рядом с
+// приложением: вкладка «ИИ-реплики» ссылается на docs/AI-REPLIKI.md.
+const docsSrc = join(root, "docs");
+if (existsSync(docsSrc)) {
+  cpSync(docsSrc, join(target, "docs"), { recursive: true });
+}
+
 const publicSrc = join(root, "public");
 if (existsSync(publicSrc)) {
   cpSync(publicSrc, join(target, "public"), { recursive: true });

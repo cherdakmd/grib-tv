@@ -967,6 +967,16 @@ try {
     "ai.ts + /api/ai/line + publicSpeechSettings",
   );
 
+  // Инструкция должна быть доступна и в приложении, и файлом рядом с ним.
+  const voiceSrcForHelp = readFileSync(join(root, "src", "components", "VoiceCard.tsx"), "utf8");
+  check(
+    "инструкция по ИИ-репликам есть и в приложении, и файлом",
+    voiceSrcForHelp.includes("Как настроить пошагово") &&
+      voiceSrcForHelp.includes("aistudio.google.com/apikey") &&
+      existsSync(join(root, "docs", "AI-REPLIKI.md")),
+    "вкладка «ИИ-реплики» → спойлер + docs/AI-REPLIKI.md",
+  );
+
   const overlaySrc = readFileSync(join(root, "src", "lib", "overlay.ts"), "utf8");
   const overlayStudioSrc = readFileSync(join(root, "src", "components", "OverlayStudio.tsx"), "utf8");
   check(
