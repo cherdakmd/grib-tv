@@ -203,6 +203,15 @@ const EXTRA_DDL = `CREATE TABLE IF NOT EXISTS "pet_memory" (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "pet_memory_actor_uq" ON "pet_memory" USING btree ("mushroom_id","actor_key");--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "overlay_scenes" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"name" text DEFAULT 'Основная сцена' NOT NULL,
+	"config" jsonb NOT NULL,
+	"active" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "overlay_scenes_single_active" ON "overlay_scenes" ("active") WHERE "active";--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "overlay_presets" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text DEFAULT 'Мой оверлей' NOT NULL,

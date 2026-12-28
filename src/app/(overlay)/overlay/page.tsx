@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { overlayPresets } from "@/db/schema";
 import OverlayClient from "@/components/OverlayClient";
-import { normalizeOverlayConfig, parseOverlayConfig } from "@/lib/overlay";
+import { cloneConfig, DEFAULT_OVERLAY, normalizeOverlayConfig, parseOverlayConfig } from "@/lib/overlay";
+import { getActiveScene, listScenes } from "@/lib/overlay-scene";
 import { getSettingsRow, toSettingsDTO } from "@/lib/server";
 import { DEFAULT_SOUND } from "@/lib/sound";
 import { DEFAULT_SPEECH } from "@/lib/speech";
@@ -19,24 +20,42 @@ type Params = { [key: string]: string | string[] | undefined };
 
 /**
  * OBS Browser Source widget.
- * Всё настраивается query-параметрами (или пресетом из студии):
- *   /overlay?jar=1&name=1&badge=1&age=1&mood=1&stats=1&metrics=health,energy
- *           &chat=1&lines=5&alerts=1&alertSeconds=8&speech=1&speechSeconds=20
- *           &goals=1&pos=br&scale=100&width=330&accent=a9e06b&text=fdf6e3
- *           &panel=55&radius=18&font=100&shadow=1&bg=transparent
- *           &jarPos=bc&jarW=330&infoPos=tr&infoFont=body&goalStyle=ring
- *           &alertCue=coin&voice=1&vrate=1.1&kicker=Донат%20в%20банку
- *   /overlay?preset=<id>
+ *
+ * Главный путь — стабильная ссылка без параметров:
+ *   /overlay              → активная сцена из БД (её меняют в редакторе сцен,
+ *                           адрес в OBS при этом не трогают)
+ *   /overlay?scene=<id>   → конкретная сцена
+ *   /overlay?preset=<id>  → старый пресет (совместимость)
+ *
+ * Любой query-параметр по-прежнему перекрывает сцену — удобно для разовых
+ * вариантов: /overlay?pos=br&scale=90&accent=ff7a4d&asp=9:16
+ * Список параметров — в parseOverlayConfig (src/lib/overlay.ts).
  */
 export default async function OverlayPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
-  const presetId = Array.isArray(sp.preset) ? sp.preset[0] : sp.preset;
+  const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  const presetId = one(sp.preset);
+  const sceneId = one(sp.scene);
 
-  let config = parseOverlayConfig(sp);
-  if (presetId) {
-    const preset = await db.query.overlayPresets.findFirst({ where: eq(overlayPresets.id, presetId) });
-    if (preset) config = normalizeOverlayConfig(preset.config);
+  // Базовая сцена: сохранённая в БД. Если базы нет или сцен ещё нет — дефолт,
+  // чтобы источник в OBS никогда не отдавал пустой экран.
+  let base = cloneConfig(DEFAULT_OVERLAY);
+  try {
+    if (presetId) {
+      const preset = await db.query.overlayPresets.findFirst({ where: eq(overlayPresets.id, presetId) });
+      if (preset) base = normalizeOverlayConfig(preset.config);
+    } else if (sceneId) {
+      const found = (await listScenes()).find((scene) => scene.id === sceneId);
+      if (found) base = normalizeOverlayConfig(found.config);
+    } else {
+      base = normalizeOverlayConfig((await getActiveScene()).config);
+    }
+  } catch {
+    /* оверлей должен рисоваться даже без базы */
   }
+
+  // Query-параметры перекрывают сцену — для разовых вариантов и отладки.
+  const config = parseOverlayConfig(sp, base);
 
   // Звук: громкость и тембр по умолчанию берём из настроек приложения,
   // query-параметры (?vol, ?pack) могут их переопределить.

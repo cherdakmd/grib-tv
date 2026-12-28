@@ -1,7 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Eye, LayoutTemplate, Loader2, MonitorPlay, RotateCcw, Save, Trash2, Type, Volume2, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Copy,
+  Layers,
+  LayoutTemplate,
+  Loader2,
+  MonitorPlay,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  Type,
+  Volume2,
+  Wand2,
+} from "lucide-react";
+import OverlayCanvas from "./OverlayCanvas";
 import { ART_STYLES, NEON_ACCENTS, PIXEL_PALETTES, cn } from "@/lib/game";
 import {
   BLOCK_META,
@@ -9,9 +24,17 @@ import {
   OVERLAY_FONTS,
   OVERLAY_POSITIONS,
   STAT_METRICS,
+  blockEnabled,
+  blockPlacement,
   blockTheme,
   normalizeOverlayConfig,
   overlayQuery,
+  withBlockAnchor,
+  withBlockEnabled,
+  withBlockLayer,
+  withBlockLocked,
+  aspectSize,
+  OVERLAY_ASPECTS,
   type OverlayBackground,
   type OverlayBlockId,
   type OverlayBlockStyle,
@@ -34,9 +57,13 @@ import { parseVoice, piperVoiceString, type PiperVoiceInfo } from "@/lib/voice/c
 
 type Preset = { id: string; name: string; config: OverlayConfig; query: string; updatedAt: string };
 
-type TabId = "jar" | "info" | "stats" | "goal" | "alerts" | "feed" | "style" | "sound" | "presets";
+type TabId = "scenes" | "jar" | "info" | "stats" | "goal" | "alerts" | "feed" | "style" | "sound" | "presets";
+
+/** Сцена из базы — то, что реально стоит в OBS по ссылке /overlay. */
+type Scene = { id: string; name: string; aspect: string; config: OverlayConfig; active: boolean; updatedAt: string };
 
 const TABS: Array<{ id: TabId; label: string; emoji: string }> = [
+  { id: "scenes", label: "Сцены", emoji: "🗂️" },
   { id: "jar", label: "Банка", emoji: "🫙" },
   { id: "info", label: "Инфо-полоски", emoji: "🏷️" },
   { id: "stats", label: "Шкалы", emoji: "📊" },
@@ -226,7 +253,7 @@ function BlockControls({
 
 export default function OverlayStudio({ authed }: { authed: boolean }) {
   const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
-  const [tab, setTab] = useState<TabId>("jar");
+  const [tab, setTab] = useState<TabId>("scenes");
   const [presets, setPresets] = useState<Preset[]>([]);
   const [customVoices, setCustomVoices] = useState<PiperVoiceInfo[]>([]);
   const [name, setName] = useState("Мой оверлей");
@@ -235,22 +262,52 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
   const [copied, setCopied] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
 
+  // ---- сцены: адрес в OBS постоянный, настройки живут здесь --------------
+  const [scenes, setScenes] = useState<Scene[]>([]);
+  const [sceneId, setSceneId] = useState<string | null>(null);
+  const [sceneName, setSceneName] = useState("Основная сцена");
+  const [selected, setSelected] = useState<OverlayBlockId | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const loaded = useRef(false);
+  const savedSnapshot = useRef("");
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const parsedVoice = parseVoice(config.voiceName);
   const query = useMemo(() => overlayQuery(config), [config]);
-  const previewSrc = `/overlay${query ? `?${query}` : ""}`;
-  const fullUrl = typeof window !== "undefined" ? `${window.location.origin}${previewSrc}` : previewSrc;
+  // Разовая ссылка с настройками в адресе — для пресетов и отладки.
+  const queryUrl = typeof window !== "undefined" ? `${window.location.origin}/overlay?${query}` : `/overlay?${query}`;
+  // Стабильная ссылка: ровно её вставляют в OBS один раз и больше не трогают.
+  const overlayUrl = typeof window !== "undefined" ? `${window.location.origin}/overlay` : "/overlay";
+  const size = aspectSize(config.aspect);
 
   // Пресеты оверлея и свои голоса из настроек — оба списка нужны для редактора.
   const load = useCallback(async () => {
     try {
-      const [presetRes, voiceRes] = await Promise.all([
+      const [sceneRes, presetRes, voiceRes] = await Promise.all([
+        fetch("/api/overlay-scenes", { cache: "no-store" }),
         fetch("/api/overlay-presets", { cache: "no-store" }),
         fetch("/api/voice/catalog", { cache: "no-store" }),
       ]);
+      const sceneJson = (await sceneRes.json().catch(() => ({}))) as {
+        scenes?: Scene[];
+        active?: { id: string | null; name: string; config: unknown };
+      };
       const j = await presetRes.json().catch(() => ({}));
       const voices = await voiceRes.json().catch(() => ({}));
       if (Array.isArray(j.presets)) setPresets(j.presets as Preset[]);
       if (Array.isArray(voices.installed)) setCustomVoices(voices.installed as PiperVoiceInfo[]);
+      if (Array.isArray(sceneJson.scenes)) setScenes(sceneJson.scenes);
+      // Стартуем с активной сцены: то, что сейчас в эфире, — то и в редакторе.
+      if (!loaded.current && sceneJson.active) {
+        const sceneConfig = normalizeOverlayConfig(sceneJson.active.config);
+        setConfig(sceneConfig);
+        setSceneId(sceneJson.active.id);
+        setSceneName(sceneJson.active.name || "Основная сцена");
+        savedSnapshot.current = JSON.stringify(sceneConfig);
+        loaded.current = true;
+      }
     } catch {
       /* offline */
     }
@@ -260,10 +317,158 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
     void load();
   }, [load]);
 
+  // ---------------------------------------------------------------- сцены
+  const persist = useCallback(
+    async (next: OverlayConfig, opts: { name?: string } = {}) => {
+      if (!authed) return;
+      const sceneNameNext = (opts.name ?? sceneName).trim() || "Основная сцена";
+      setSaveState("saving");
+      try {
+        const res = await fetch("/api/overlay-scenes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: sceneId, name: sceneNameNext, config: next }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error || `Ошибка ${res.status}`);
+        if (Array.isArray(j.scenes)) setScenes(j.scenes as Scene[]);
+        const saved = j.scene as Scene | undefined;
+        if (saved?.id) setSceneId(saved.id);
+        savedSnapshot.current = JSON.stringify(next);
+        setSaveState("saved");
+      } catch (e) {
+        setSaveState("error");
+        setNotice({ tone: "err", text: e instanceof Error ? e.message : "Не удалось сохранить сцену" });
+      }
+    },
+    [authed, sceneId, sceneName],
+  );
+
+  // Автосохранение: правка в редакторе через секунду уже в эфире — OBS
+  // перезагружать не нужно, ссылка не меняется.
+  useEffect(() => {
+    if (!loaded.current || !authed) return;
+    if (JSON.stringify(config) === savedSnapshot.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      void persist(config);
+    }, 900);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [config, authed, persist]);
+
+  const applyScene = (scene: Scene) => {
+    const next = normalizeOverlayConfig(scene.config);
+    setConfig(next);
+    setSceneId(scene.id);
+    setSceneName(scene.name);
+    savedSnapshot.current = JSON.stringify(next);
+    setNotice({ tone: "ok", text: `Сцена «${scene.name}» — в эфире` });
+  };
+
+  const activateSceneRemote = async (id: string) => {
+    setBusy(`act:${id}`);
+    try {
+      const res = await fetch("/api/overlay-scenes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, active: true }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `Ошибка ${res.status}`);
+      if (Array.isArray(j.scenes)) setScenes(j.scenes as Scene[]);
+      const target = (j.scenes as Scene[] | undefined)?.find((scene) => scene.id === id);
+      if (target) applyScene(target);
+    } catch (e) {
+      setNotice({ tone: "err", text: e instanceof Error ? e.message : "Не удалось переключить сцену" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const renameScene = async (id: string, nextName: string) => {
+    const clean = nextName.trim().slice(0, 60);
+    if (!clean) return;
+    try {
+      const res = await fetch("/api/overlay-scenes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, name: clean }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (Array.isArray(j.scenes)) setScenes(j.scenes as Scene[]);
+      if (id === sceneId) {
+        setSceneName(clean);
+        await persist(config, { name: clean });
+      }
+    } catch {
+      setNotice({ tone: "err", text: "Не удалось переименовать сцену" });
+    }
+  };
+
+  const removeScene = async (id: string) => {
+    setBusy(`del-scene:${id}`);
+    try {
+      const res = await fetch(`/api/overlay-scenes?id=${id}`, { method: "DELETE" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `Ошибка ${res.status}`);
+      if (Array.isArray(j.scenes)) setScenes(j.scenes as Scene[]);
+      if (id === sceneId) {
+        const active = j.active as { id: string | null; name: string; config: unknown } | undefined;
+        const next = normalizeOverlayConfig(active?.config);
+        setConfig(next);
+        setSceneId(active?.id ?? null);
+        setSceneName(active?.name || "Основная сцена");
+        savedSnapshot.current = JSON.stringify(next);
+      }
+      setNotice({ tone: "ok", text: "Сцена удалена" });
+    } catch (e) {
+      setNotice({ tone: "err", text: e instanceof Error ? e.message : "Не удалось удалить сцену" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Новая сцена: копия текущих настроек, сразу активная. */
+  const createScene = async () => {
+    if (!authed) return;
+    setBusy("scene-new");
+    try {
+      const nextName = `Сцена ${scenes.length + 1}`;
+      const res = await fetch("/api/overlay-scenes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: nextName, config }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `Ошибка ${res.status}`);
+      if (Array.isArray(j.scenes)) setScenes(j.scenes as Scene[]);
+      const created = j.scene as Scene | undefined;
+      if (created) {
+        setSceneId(created.id);
+        setSceneName(created.name);
+        savedSnapshot.current = JSON.stringify(config);
+        setNotice({ tone: "ok", text: `Создана сцена «${created.name}» — она уже в эфире` });
+      }
+    } catch (e) {
+      setNotice({ tone: "err", text: e instanceof Error ? e.message : "Не удалось создать сцену" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const set = <K extends keyof OverlayConfig>(key: K, value: OverlayConfig[K]) => setConfig((c) => ({ ...c, [key]: value }));
 
   const patchBlock = (id: OverlayBlockId, patch: Partial<OverlayBlockStyle>) =>
-    setConfig((c) => ({ ...c, blocks: { ...c.blocks, [id]: { ...c.blocks[id], ...patch } } }));
+    setConfig((c) => ({
+      ...c,
+      blocks: {
+        ...c.blocks,
+        // выбираешь угол — блок возвращается к якорю, свободные x/y сбрасываются
+        [id]: { ...c.blocks[id], ...patch, ...(patch.pos && patch.x === undefined ? { x: null, y: null } : {}) },
+      },
+    }));
 
   const toggleMetric = (id: StatMetricId) => {
     setConfig((c) => {
@@ -310,9 +515,9 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
     setNotice({ tone: "ok", text: `Загружен пресет «${p.name}»` });
   };
 
-  const copy = async () => {
+  const copy = async (value: string = overlayUrl) => {
     try {
-      await navigator.clipboard.writeText(fullUrl);
+      await navigator.clipboard.writeText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -335,12 +540,12 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           jarGauge: true,
           blocks: {
             ...c.blocks,
-            jar: { ...c.blocks.jar, pos: "br", width: 300 },
-            info: { ...c.blocks.info, pos: "tr", width: 280 },
-            stats: { ...c.blocks.stats, pos: "br", width: 260 },
-            goal: { ...c.blocks.goal, pos: "tl", width: 380 },
-            alerts: { ...c.blocks.alerts, pos: "tc", width: 560 },
-            feed: { ...c.blocks.feed, pos: "bl", width: 360 },
+            jar: { ...c.blocks.jar, pos: "br", width: 300, x: null, y: null },
+            info: { ...c.blocks.info, pos: "tr", width: 280, x: null, y: null },
+            stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
+            goal: { ...c.blocks.goal, pos: "tl", width: 380, x: null, y: null },
+            alerts: { ...c.blocks.alerts, pos: "tc", width: 560, x: null, y: null },
+            feed: { ...c.blocks.feed, pos: "bl", width: 360, x: null, y: null },
           },
         })),
     },
@@ -362,12 +567,12 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           floaters: true,
           blocks: {
             ...c.blocks,
-            jar: { ...c.blocks.jar, pos: "bc", width: 300 },
-            info: { ...c.blocks.info, pos: "tc", width: 320 },
-            stats: { ...c.blocks.stats, pos: "br", width: 260 },
-            goal: { ...c.blocks.goal, pos: "tl", width: 400 },
-            alerts: { ...c.blocks.alerts, pos: "tc", width: 600 },
-            feed: { ...c.blocks.feed, pos: "bl", width: 400 },
+            jar: { ...c.blocks.jar, pos: "bc", width: 300, x: null, y: null },
+            info: { ...c.blocks.info, pos: "tc", width: 320, x: null, y: null },
+            stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
+            goal: { ...c.blocks.goal, pos: "tl", width: 400, x: null, y: null },
+            alerts: { ...c.blocks.alerts, pos: "tc", width: 600, x: null, y: null },
+            feed: { ...c.blocks.feed, pos: "bl", width: 400, x: null, y: null },
           },
         })),
     },
@@ -391,7 +596,7 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           alerts: false,
           floaters: false,
           speech: false,
-          blocks: { ...c.blocks, jar: { ...c.blocks.jar, pos: "br", width: 340 } },
+          blocks: { ...c.blocks, jar: { ...c.blocks.jar, pos: "br", width: 340, x: null, y: null } },
         })),
     },
   ];
@@ -419,6 +624,235 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
             ))}
           </div>
         </section>
+
+        {/* ------------------------------ СЦЕНЫ ------------------------------ */}
+        {tab === "scenes" && (
+          <section className="grib-card p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-black text-tea-950">
+              <Layers size={17} className="text-tea-600" /> Сцены и формат
+            </h2>
+            <p className="mt-1 text-[0.76rem] font-semibold leading-relaxed text-tea-900/55">
+              В OBS вставляется одна постоянная ссылка <span className="font-mono">/overlay</span>. Дальше всё меняется
+              здесь: блоки, размеры, формат. Ссылку переустанавливать не нужно — OBS подхватывает правки сам.
+            </p>
+
+            <h3 className="mt-4 text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Формат сцены</h3>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+              {OVERLAY_ASPECTS.map((aspect) => (
+                <button
+                  key={aspect.id}
+                  type="button"
+                  onClick={() => setConfig((c) => ({ ...c, aspect: aspect.id }))}
+                  aria-pressed={config.aspect === aspect.id}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5 text-left transition",
+                    config.aspect === aspect.id
+                      ? "border-tea-700 bg-tea-700/10"
+                      : "border-tea-700/20 bg-white hover:border-tea-400",
+                  )}
+                >
+                  <span className="block text-[0.8rem] font-black text-tea-950">{aspect.label}</span>
+                  <span className="mt-0.5 block text-[0.68rem] font-semibold text-tea-900/55">{aspect.hint}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Slider
+                label="Привязка к сетке"
+                value={Math.round(config.snap * 10)}
+                min={0}
+                max={50}
+                suffix="%"
+                onChange={(v) => setConfig((c) => ({ ...c, snap: v / 10 }))}
+              />
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfig((c) => ({
+                      ...c,
+                      blocks: Object.fromEntries(
+                        Object.entries(c.blocks).map(([key, block]) => [key, { ...block, x: null, y: null }]),
+                      ) as OverlayConfig["blocks"],
+                    }))
+                  }
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-tea-700/20 bg-white px-2.5 py-2 text-[0.72rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+                >
+                  <RotateCcw size={13} /> Все блоки по углам
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <h3 className="text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Сцены</h3>
+              <button
+                type="button"
+                onClick={() => void createScene()}
+                disabled={!authed || busy !== null}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-tea-950 px-3 py-1.5 text-[0.7rem] font-extrabold text-cream-50 transition hover:bg-tea-800 disabled:opacity-50"
+              >
+                {busy === "scene-new" ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Новая сцена
+              </button>
+              <button
+                type="button"
+                onClick={() => void persist(config, { name: sceneName })}
+                disabled={!authed || saveState === "saving"}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-tea-700/20 bg-white px-3 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400 disabled:opacity-50"
+              >
+                {saveState === "saving" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Сохранить
+              </button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                value={sceneName}
+                onChange={(e) => setSceneName(e.target.value.slice(0, 60))}
+                onBlur={() => sceneId && sceneName.trim() && void renameScene(sceneId, sceneName)}
+                className="field-input min-w-[10rem] flex-1"
+                aria-label="Название текущей сцены"
+              />
+              <span className="text-[0.68rem] font-semibold text-tea-900/45">имя текущей сцены</span>
+            </div>
+
+            {scenes.length > 0 && (
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {scenes.map((scene) => (
+                  <li
+                    key={scene.id}
+                    className={cn(
+                      "flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-1.5 ring-1 transition",
+                      scene.id === sceneId ? "bg-leaf/10 ring-leaf/30" : "bg-cream-50/80 ring-tea-700/10",
+                    )}
+                  >
+                    {renameId === scene.id ? (
+                      <input
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value.slice(0, 60))}
+                        onBlur={() => {
+                          void renameScene(scene.id, renameDraft);
+                          setRenameId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            void renameScene(scene.id, renameDraft);
+                            setRenameId(null);
+                          }
+                          if (e.key === "Escape") setRenameId(null);
+                        }}
+                        className="field-input min-w-[8rem] flex-1"
+                        aria-label="Новое имя сцены"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void activateSceneRemote(scene.id)}
+                        disabled={busy !== null}
+                        className="min-w-0 flex-1 truncate text-left text-[0.78rem] font-extrabold text-tea-950 hover:text-tea-600 disabled:opacity-60"
+                        title="Сделать активной — эта сцена сразу пойдёт в эфир"
+                      >
+                        {scene.id === sceneId && <Check size={12} className="mr-1 inline align-middle text-leaf" />}
+                        {scene.name}
+                      </button>
+                    )}
+                    <span className="shrink-0 rounded-full bg-tea-950/[0.06] px-1.5 py-0.5 text-[0.62rem] font-bold text-tea-800/60">
+                      {scene.aspect}
+                    </span>
+                    {scene.active && (
+                      <span className="shrink-0 rounded-full bg-leaf/20 px-1.5 py-0.5 text-[0.62rem] font-black uppercase tracking-wide text-[#3f6b28]">
+                        в эфире
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameId(scene.id);
+                        setRenameDraft(scene.name);
+                      }}
+                      className="shrink-0 rounded-lg p-1 text-tea-800/60 transition hover:bg-tea-950/10 hover:text-tea-800"
+                      aria-label={`Переименовать сцену ${scene.name}`}
+                    >
+                      <Type size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeScene(scene.id)}
+                      disabled={busy !== null || scenes.length <= 1}
+                      className="shrink-0 rounded-lg p-1 text-berry/70 transition hover:bg-berry/10 hover:text-berry disabled:opacity-40"
+                      aria-label={`Удалить сцену ${scene.name}`}
+                    >
+                      {busy === `del-scene:${scene.id}` ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!authed && (
+              <p className="mt-2 text-[0.72rem] font-bold text-[#8a6208]">Войдите, чтобы сохранять сцены — сейчас правки живут только в браузере.</p>
+            )}
+          </section>
+        )}
+
+        {/* ------------------------- ПАНЕЛЬ БЛОКА ------------------------- */}
+        {selected && (["jar", "info", "stats", "goal", "alerts", "feed"] as OverlayBlockId[]).includes(selected) && (
+          <section className="grib-card p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[0.78rem] font-black text-tea-950">
+                <span aria-hidden className="mr-1">{BLOCK_META[selected].emoji}</span>
+                {BLOCK_META[selected].label}
+              </p>
+              <span className="rounded-full bg-tea-950/[0.06] px-2 py-0.5 text-[0.64rem] font-bold text-tea-800/60">
+                {blockPlacement(config, selected).free
+                  ? `x ${blockPlacement(config, selected).x.toFixed(1)}% · y ${blockPlacement(config, selected).y.toFixed(1)}%`
+                  : `угол ${blockTheme(config, selected).pos.toUpperCase()}`}
+              </span>
+              <span className="rounded-full bg-tea-950/[0.06] px-2 py-0.5 text-[0.64rem] font-bold text-tea-800/60">
+                слой {config.blocks[selected].z}
+              </span>
+              <button
+                type="button"
+                onClick={() => setConfig((c) => withBlockEnabled(c, selected, !blockEnabled(c, selected)))}
+                className="rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.68rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                {blockEnabled(config, selected) ? "Скрыть блок" : "Показать блок"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfig((c) => withBlockLayer(c, selected, 1))}
+                className="rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.68rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                Слой выше
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfig((c) => withBlockLayer(c, selected, -1))}
+                className="rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.68rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                Слой ниже
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfig((c) => withBlockLocked(c, selected, !c.blocks[selected].locked))}
+                className={cn(
+                  "rounded-lg border px-2 py-1 text-[0.68rem] font-extrabold transition",
+                  config.blocks[selected].locked
+                    ? "border-berry/40 bg-berry/10 text-berry"
+                    : "border-tea-700/20 bg-white text-tea-800 hover:border-tea-400",
+                )}
+              >
+                {config.blocks[selected].locked ? "Замок включён" : "Замок"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfig((c) => withBlockAnchor(c, selected, c.blocks[selected].pos))}
+                className="rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.68rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                Вернуть в угол
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* ------------------------------ БАНКА ------------------------------ */}
         {tab === "jar" && (
@@ -837,8 +1271,9 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           <section className="grib-card p-5">
             <h2 className="font-display text-lg font-black text-tea-950">Пресеты</h2>
             <p className="mt-1 text-[0.74rem] font-semibold text-tea-900/55">
-              Сохранённый пресет открывается короткой ссылкой <span className="font-mono">/overlay?preset=…</span> — удобно
-              держать разные сцены для разных рубрик эфира.
+              Сцены для эфира живут во вкладке «Сцены» и открываются постоянной ссылкой <span className="font-mono">/overlay</span>.
+              Пресет же — это снимок настроек в адресе (<span className="font-mono">/overlay?preset=…</span>): удобно для
+              разовых рубрик и для отладки.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="field-input min-w-[10rem] flex-1" aria-label="Название пресета" />
@@ -861,6 +1296,15 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
                       {p.name}
                     </button>
                     <span className="shrink-0 text-[0.66rem] font-semibold text-tea-900/40">{new Date(p.updatedAt).toLocaleDateString("ru-RU")}</span>
+                    <button
+                      type="button"
+                      onClick={() => void copy(`${typeof window !== "undefined" ? window.location.origin : ""}/overlay?preset=${p.id}`)}
+                      className="shrink-0 rounded-lg p-1 text-tea-800/60 transition hover:bg-tea-950/10 hover:text-tea-800"
+                      aria-label={`Скопировать ссылку пресета ${p.name}`}
+                      title="Скопировать ссылку пресета"
+                    >
+                      <Copy size={13} />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void remove(p.id)}
@@ -903,34 +1347,45 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
 
         <div className="grib-card overflow-hidden xl:sticky xl:top-24">
           <div className="flex flex-wrap items-center gap-2 border-b border-tea-700/10 bg-cream-100/70 px-4 py-2.5">
-            <Eye size={15} className="text-tea-600" />
-            <p className="text-[0.72rem] font-black uppercase tracking-wider text-tea-800/60">Живой предпросмотр</p>
-            <button
-              type="button"
-              onClick={() => setPreviewKey((k) => k + 1)}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+            <Layers size={15} className="text-tea-600" />
+            <p className="text-[0.72rem] font-black uppercase tracking-wider text-tea-800/60">Сцена — как в эфире</p>
+            <span
+              className={cn(
+                "ml-auto rounded-full px-2 py-0.5 text-[0.64rem] font-black uppercase tracking-wider",
+                saveState === "error"
+                  ? "bg-berry/15 text-berry"
+                  : saveState === "saving"
+                    ? "bg-tea-950/10 text-tea-800/70"
+                    : "bg-leaf/15 text-[#3f6b28]",
+              )}
+              title="Правки сохраняются в базу автоматически"
             >
-              <RotateCcw size={13} /> Перезапустить
-            </button>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
-            >
-              {copied ? <Check size={13} className="text-leaf" /> : <Copy size={13} />}
-              {copied ? "Скопировано" : "Скопировать ссылку"}
-            </button>
+              {saveState === "saving" ? "Сохраняю…" : saveState === "error" ? "Не сохранено" : saveState === "saved" ? "Сохранено" : "Автосохранение"}
+            </span>
           </div>
-          <div className="relative bg-[radial-gradient(circle_at_30%_20%,#3a2410,#140a04)]">
-            <iframe
-              key={`${previewSrc}#${previewKey}`}
-              src={previewSrc}
-              title="Предпросмотр оверлея"
-              className="h-[560px] w-full border-0"
+          <div className="bg-[radial-gradient(circle_at_30%_20%,#2a1a0c,#100803)] p-3">
+            <OverlayCanvas
+              key={`canvas-${previewKey}`}
+              config={config}
+              onChange={(updater) => setConfig((current) => updater(current))}
+              selected={selected}
+              onSelect={(id) => {
+                setSelected(id);
+                setTab(id);
+              }}
+              onAspect={(aspect) => setConfig((current) => ({ ...current, aspect }))}
             />
           </div>
-          <div className="border-t border-tea-700/10 bg-cream-100/50 px-3 py-2">
-            <code className="block break-all font-mono text-[0.66rem] text-tea-800/70">{fullUrl}</code>
+          <div className="flex flex-wrap items-center gap-2 border-t border-tea-700/10 bg-cream-100/50 px-3 py-2">
+            <code className="min-w-0 flex-1 break-all font-mono text-[0.66rem] text-tea-800/70">{overlayUrl}</code>
+            <button
+              type="button"
+              onClick={() => void copy(overlayUrl)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-tea-700/20 bg-white px-2.5 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+            >
+              {copied ? <Check size={13} className="text-leaf" /> : <Copy size={13} />}
+              {copied ? "Скопировано" : "Ссылка для OBS"}
+            </button>
           </div>
         </div>
 
@@ -938,11 +1393,22 @@ export default function OverlayStudio({ authed }: { authed: boolean }) {
           <h2 className="font-display text-[1rem] font-black text-tea-950">Как вставить в OBS</h2>
           <ol className="mt-2 flex flex-col gap-1.5 text-[0.78rem] font-semibold text-tea-900/70">
             <li>1. В OBS: «Источники» → «+» → «Браузер».</li>
-            <li>2. Ширина 1920, высота 1080, ссылка — из поля выше.</li>
-            <li>3. Поставьте галочку «Прозрачный фон» (если фон оставлен прозрачным) и обновите источник.</li>
-            <li>4. Для звука — галочка «Управление звуком через OBS» в свойствах источника.</li>
-            <li>5. Меняете ползунок — OBS подхватывает после «Обновить» (или через 30 секунд сам).</li>
+            <li>2. Ссылка — постоянная: <span className="font-mono">{overlayUrl}</span>. Вставляется один раз.</li>
+            <li>3. Размер источника — по формату сцены: {size.width}×{size.height} (16:9 — 1920×1080, портрет — 1080×1920).</li>
+            <li>4. Галочка «Прозрачный фон» (если фон сцены прозрачный) и «Управление звуком через OBS» — для звука.</li>
+            <li>5. Дальше меняете блоки в редакторе — OBS подхватывает сам, ссылку трогать не нужно.</li>
           </ol>
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-cream-50/70 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+            <span className="text-[0.7rem] font-bold text-tea-900/55">Разовая ссылка с текущими настройками в адресе:</span>
+            <code className="min-w-0 flex-1 truncate font-mono text-[0.64rem] text-tea-800/60">{queryUrl}</code>
+            <button
+              type="button"
+              onClick={() => void copy(queryUrl)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.66rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+            >
+              <Copy size={11} /> Копировать
+            </button>
+          </div>
           <p className="mt-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/50">
             Блоки расставлены независимо: «{BLOCK_META.jar.label}» — {blockTheme(config, "jar").pos.toUpperCase()}, «
             {BLOCK_META.goal.label}» — {blockTheme(config, "goal").pos.toUpperCase()}. Каждый можно переставить в свой угол

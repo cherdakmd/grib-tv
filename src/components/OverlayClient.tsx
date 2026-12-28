@@ -13,7 +13,16 @@ import {
 } from "@/lib/game";
 import { formatMl, jarStateOf } from "@/lib/jar";
 import { lookOf } from "@/lib/game";
-import { blockTheme, type OverlayConfig, type OverlayBlockId, type StatMetricId } from "@/lib/overlay";
+import {
+  aspectSize,
+  blockPlacement,
+  blockTheme,
+  cloneConfig,
+  normalizeOverlayConfig,
+  type OverlayConfig,
+  type OverlayBlockId,
+  type StatMetricId,
+} from "@/lib/overlay";
 import { DEFAULT_SOUND, type SoundCueId, type SoundSettings } from "@/lib/sound";
 import { DEFAULT_SPEECH, type SpeechSettings } from "@/lib/speech";
 import { signaturePhrase, chatterSpeech } from "@/lib/speech";
@@ -92,7 +101,7 @@ function cornerClass(pos: OverlayConfig["blocks"][OverlayBlockId]["pos"]): strin
 }
 
 export default function OverlayClient({
-  config,
+  config: initialConfig,
   soundDefaults = DEFAULT_SOUND,
   speechDefaults = DEFAULT_SPEECH,
 }: {
@@ -100,10 +109,56 @@ export default function OverlayClient({
   soundDefaults?: SoundSettings;
   speechDefaults?: SpeechSettings;
 }) {
+  // Конфиг живёт в состоянии: редактор присылает правки сообщением, и оверлей
+  // перерисовывается без перезагрузки iframe — правки видно сразу.
+  const [config, setConfig] = useState<OverlayConfig>(() => cloneConfig(initialConfig));
+  const [editorMode, setEditorMode] = useState(false);
   const [data, setData] = useState<BundleDTO | null>(null);
+
+  // ---- связь с редактором сцены ------------------------------------------
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; config?: unknown } | null;
+      if (!payload || payload.type !== "grib-overlay:config" || !payload.config) return;
+      setEditorMode(true);
+      setConfig(normalizeOverlayConfig(payload.config));
+    };
+    window.addEventListener("message", onMessage);
+    if (window.parent !== window) window.parent.postMessage({ type: "grib-overlay:ready" }, "*");
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const [speech, setSpeech] = useState<{ text: string; emoji: string } | null>(null);
+  // Редактору нужны настоящие рамки блоков: он рисует по ним ручки мыши.
+  const reportRects = useCallback(() => {
+    if (typeof window === "undefined" || window.parent === window) return;
+    const width = document.documentElement.clientWidth || window.innerWidth || 1920;
+    const height = document.documentElement.clientHeight || window.innerHeight || 1080;
+    const rects: Record<string, { x: number; y: number; w: number; h: number }> = {};
+    document.querySelectorAll<HTMLElement>("[data-grib-block]").forEach((el) => {
+      const box = el.getBoundingClientRect();
+      rects[el.dataset.gribBlock ?? ""] = {
+        x: (box.left / width) * 100,
+        y: (box.top / height) * 100,
+        w: (box.width / width) * 100,
+        h: (box.height / height) * 100,
+      };
+    });
+    window.parent.postMessage({ type: "grib-overlay:rects", rects, size: { w: width, h: height } }, "*");
+  }, []);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => reportRects());
+    const onResize = () => reportRects();
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [config, reportRects, data, banner, speech]);
   const seen = useRef<Set<string> | null>(null);
   const floaterId = useRef(0);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -290,14 +345,18 @@ export default function OverlayClient({
   const shadow = config.shadow ? "0 18px 40px rgba(0,0,0,0.45)" : "none";
 
   const jarTheme = themeFor("jar");
-  const tankWidth = Math.round(jarTheme.width * jarTheme.scale);
+  // Сцена 9:16 уже горизонтальной в 1.78 раза — размеры в px считаем от ширины
+  // сцены, чтобы портретный вариант выглядел как тот же макет, а не как «зум».
+  const designScale = aspectSize(config.aspect).width / 1920;
+  const jarPos = blockPlacement(config, "jar");
+  const tankWidth = Math.round(jarTheme.width * jarTheme.scale * designScale);
 
   const styleFor = (id: OverlayBlockId) => {
     const t = themeFor(id);
     return {
       panel: {
         background: panelBg(t.panel / 100),
-        borderRadius: t.radius,
+        borderRadius: Math.round(t.radius * designScale),
         color: t.textColor,
         boxShadow: shadow,
         backdropFilter: "blur(6px)",
@@ -305,10 +364,19 @@ export default function OverlayClient({
       accent: t.accent,
       text: t.textColor,
       fontFamily: t.font,
-      px: (size: number) => Math.round(size * t.fontScale),
-      width: Math.round(t.width * t.scale),
+      px: (size: number) => Math.round(size * t.fontScale * designScale),
+      width: Math.round(t.width * t.scale * designScale),
       corner: cornerClass(t.pos),
     };
+  };
+
+  // Свободные координаты (x/y в % от сцены) перекрывают угол-якорь.
+  const blockCorner = (id: OverlayBlockId) => (blockPlacement(config, id).free ? undefined : styleFor(id).corner);
+  const blockPlace = (id: OverlayBlockId) => {
+    const place = blockPlacement(config, id);
+    return place.free
+      ? { left: `${place.x}%`, top: `${place.y}%`, zIndex: place.z }
+      : { zIndex: place.z };
   };
 
   const feedEvents = (data?.events ?? []).slice(0, config.chatLines).reverse();
@@ -350,7 +418,11 @@ export default function OverlayClient({
     >
       {/* ====================== БАНКА ====================== */}
       {config.jar && m && (
-        <div className={cn("absolute flex flex-col", jarTheme.pos && styleFor("jar").corner)} style={{ width: tankWidth }}>
+        <div
+          data-grib-block="jar"
+          className={cn("absolute flex flex-col", blockCorner("jar"))}
+          style={{ width: tankWidth, ...blockPlace("jar") }}
+        >
           {config.speech && speech && (
             <div
               className="mb-2 max-w-full px-3 py-2 text-center font-bold leading-snug"
@@ -416,7 +488,11 @@ export default function OverlayClient({
 
       {/* ====================== ИНФО-ПОЛОСКИ ====================== */}
       {(config.name || config.badge || config.age || config.mood || config.ailments || config.jarGauge) && m && (
-        <div className={cn("absolute flex flex-col", styleFor("info").corner)} style={{ width: styleFor("info").width }}>
+        <div
+          data-grib-block="info"
+          className={cn("absolute flex flex-col", blockCorner("info"))}
+          style={{ width: styleFor("info").width, ...blockPlace("info") }}
+        >
           {config.name && (
             <span
               className="font-black leading-none"
@@ -475,7 +551,11 @@ export default function OverlayClient({
 
       {/* ====================== ШКАЛЫ ====================== */}
       {config.stats && m && (
-        <div className={cn("absolute grid grid-cols-1 gap-1.5", styleFor("stats").corner)} style={{ width: styleFor("stats").width }}>
+        <div
+          data-grib-block="stats"
+          className={cn("absolute grid grid-cols-1 gap-1.5", blockCorner("stats"))}
+          style={{ width: styleFor("stats").width, ...blockPlace("stats") }}
+        >
           {config.statsMetrics.map((id) => {
             const value = metricValue(m, id);
             return (
@@ -495,7 +575,11 @@ export default function OverlayClient({
 
       {/* ====================== СБОР СРЕДСТВ ====================== */}
       {config.goals && activeGoal && (
-        <div className={cn("absolute", goalTheme.corner)} style={{ width: goalTheme.width }}>
+        <div
+          data-grib-block="goal"
+          className={cn("absolute", blockCorner("goal"))}
+          style={{ width: goalTheme.width, ...blockPlace("goal") }}
+        >
           {config.goalStyle === "ring" ? (
             <div className="flex items-center gap-3 px-3 py-2.5" style={styleFor("goal").panel}>
               <svg viewBox="0 0 80 80" className="shrink-0" width={58} height={58} aria-hidden>
@@ -552,8 +636,9 @@ export default function OverlayClient({
       {banner && config.alerts && (
         <div
           key={banner.id}
-          className={cn("absolute", alertAnimClass, alertTheme.corner)}
-          style={{ width: Math.min(920, alertTheme.width) }}
+          data-grib-block="alerts"
+          className={cn("absolute", alertAnimClass, blockCorner("alerts"))}
+          style={{ width: Math.min(920, alertTheme.width), ...blockPlace("alerts") }}
         >
           <div
             style={{
@@ -602,7 +687,11 @@ export default function OverlayClient({
 
       {/* ====================== ЛЕНТА СОБЫТИЙ ====================== */}
       {config.chat && (
-        <div className={cn("absolute", styleFor("feed").corner)} style={{ width: styleFor("feed").width }}>
+        <div
+          data-grib-block="feed"
+          className={cn("absolute", blockCorner("feed"))}
+          style={{ width: styleFor("feed").width, ...blockPlace("feed") }}
+        >
           <div className="flex flex-col gap-1.5">
             {feedEvents.map((e) => {
               const isDonation = e.source === "donation_alerts";

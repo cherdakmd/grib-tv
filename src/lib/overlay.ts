@@ -52,6 +52,24 @@ export const OVERLAY_FONTS: Record<OverlayFontId, { label: string; hint: string;
 
 export type OverlayBlockId = "jar" | "info" | "stats" | "goal" | "alerts" | "feed";
 
+/**
+ * Формат сцены. Оверлей не привязан к пикселям экрана: всё считается в
+ * процентах от сцены, поэтому одна и та же сцена одинаково выглядит и в
+ * горизонтальном источнике OBS (1920×1080), и в вертикальном (1080×1920).
+ */
+export type OverlayAspect = "16:9" | "9:16";
+
+export const OVERLAY_ASPECTS: Array<{ id: OverlayAspect; label: string; hint: string; width: number; height: number }> = [
+  { id: "16:9", label: "16:9 · 1920×1080", hint: "Обычный эфир: источник OBS 1920×1080", width: 1920, height: 1080 },
+  { id: "9:16", label: "9:16 · 1080×1920", hint: "Вертикаль: Shorts, Reels, TikTok — источник 1080×1920", width: 1080, height: 1920 },
+];
+
+export function aspectSize(aspect: OverlayAspect): { width: number; height: number } {
+  const found = OVERLAY_ASPECTS.find((a) => a.id === aspect) ?? OVERLAY_ASPECTS[0];
+  return { width: found.width, height: found.height };
+}
+
+
 /** Что настраивается у каждого блока отдельно. */
 export type OverlayBlockStyle = {
   pos: OverlayPos;
@@ -69,9 +87,24 @@ export type OverlayBlockStyle = {
   panel: number | null;
   /** null — общий радиус. */
   radius: number | null;
+  /**
+   * Свободная позиция: левый верхний угол блока в процентах от сцены.
+   * null — блок стоит по старинке, в углу `pos`.
+   */
+  x: number | null;
+  y: number | null;
+  /** Порядок наложения: больше — ближе к зрителю. */
+  z: number;
+  /** Замок от случайного перетаскивания в редакторе. */
+  locked: boolean;
 };
 
 export type OverlayConfig = {
+  // --- сцена --------------------------------------------------------------
+  /** Формат источника в OBS: горизонтальный или вертикальный. */
+  aspect: OverlayAspect;
+  /** Шаг привязки при перетаскивании, % (0 — без привязки). В эфире не влияет. */
+  snap: number;
   // --- блоки включены/выключены ------------------------------------------
   jar: boolean;
   name: boolean;
@@ -161,17 +194,21 @@ function block(patch: Partial<OverlayBlockStyle> = {}): OverlayBlockStyle {
     textColor: null,
     panel: null,
     radius: null,
+    x: null,
+    y: null,
+    z: 20,
+    locked: false,
     ...patch,
   };
 }
 
 export const DEFAULT_BLOCKS: Record<OverlayBlockId, OverlayBlockStyle> = {
-  jar: block({ pos: "bc", width: 330 }),
-  info: block({ pos: "tr", width: 300 }),
-  stats: block({ pos: "br", width: 280 }),
-  goal: block({ pos: "tl", width: 420, font: "body" }),
-  alerts: block({ pos: "tc", width: 620 }),
-  feed: block({ pos: "bl", width: 380, font: "body" }),
+  jar: block({ pos: "bc", width: 330, z: 30 }),
+  info: block({ pos: "tr", width: 300, z: 40 }),
+  stats: block({ pos: "br", width: 280, z: 40 }),
+  goal: block({ pos: "tl", width: 420, font: "body", z: 20 }),
+  alerts: block({ pos: "tc", width: 620, z: 60 }),
+  feed: block({ pos: "bl", width: 380, font: "body", z: 20 }),
 };
 
 export const BLOCK_META: Record<OverlayBlockId, { label: string; hint: string; emoji: string }> = {
@@ -184,6 +221,8 @@ export const BLOCK_META: Record<OverlayBlockId, { label: string; hint: string; e
 };
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
+  aspect: "16:9",
+  snap: 0.5,
   jar: true,
   name: true,
   badge: true,
@@ -304,14 +343,28 @@ function colorFrom(v: string | null | undefined, fallback: string | null): strin
   return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toLowerCase() : fallback;
 }
 
-/** Разбор query-строки оверлея. */
-export function parseOverlayConfig(params: Record<string, string | string[] | undefined>): OverlayConfig {
+/** Копия конфига: блоки и списки не должны делиться между сценами. */
+export function cloneConfig(config: OverlayConfig): OverlayConfig {
+  return {
+    ...config,
+    statsMetrics: [...config.statsMetrics],
+    blocks: cloneBlocks(config.blocks),
+  };
+}
+
+/** Разбор query-строки оверлея. `base` — сцена из базы, параметры её перекрывают. */
+export function parseOverlayConfig(
+  params: Record<string, string | string[] | undefined>,
+  base: OverlayConfig = DEFAULT_OVERLAY,
+): OverlayConfig {
   const get = (key: string): string | undefined => {
     const raw = params[key];
     return Array.isArray(raw) ? raw[0] : raw;
   };
 
-  const cfg: OverlayConfig = { ...DEFAULT_OVERLAY, blocks: cloneBlocks(DEFAULT_BLOCKS) };
+  const cfg: OverlayConfig = cloneConfig(base);
+  const aspRaw = get("asp");
+  if (aspRaw === "16:9" || aspRaw === "9:16") cfg.aspect = aspRaw;
 
   for (const key of BOOL_KEYS) {
     const raw = get(key);
@@ -439,6 +492,7 @@ export function overlayQuery(config: OverlayConfig): string {
       }
     }
   }
+  if (config.aspect !== DEFAULT_OVERLAY.aspect) q.set("asp", config.aspect);
   if (config.scale !== DEFAULT_OVERLAY.scale) q.set("scale", String(config.scale));
   if (config.width !== DEFAULT_OVERLAY.width) q.set("width", String(config.width));
   if (config.chatLines !== DEFAULT_OVERLAY.chatLines) q.set("lines", String(config.chatLines));
@@ -532,7 +586,27 @@ export function normalizeOverlayConfig(input: unknown): OverlayConfig {
     else if (typeof value === "string") params[k] = value;
     else if (Array.isArray(value) && key === "statsMetrics") params.metrics = value.join(",");
   }
-  return parseOverlayConfig(params);
+  const cfg = parseOverlayConfig(params);
+  // Позиции, слои и замок живут только в JSON сцены: в query они раздували бы
+  // ссылку, а стабильная ссылка — это ровно то, ради чего всё затевалось.
+  if (raw.blocks && typeof raw.blocks === "object") {
+    const blocks = raw.blocks as Record<string, unknown>;
+    for (const id of BLOCK_KEYS) {
+      const b = blocks[id];
+      if (!b || typeof b !== "object") continue;
+      const rec = b as Record<string, unknown>;
+      const target = cfg.blocks[id];
+      if (rec.x === null) target.x = null;
+      else if (typeof rec.x === "number" && Number.isFinite(rec.x)) target.x = Math.min(100, Math.max(0, Math.round(rec.x * 100) / 100));
+      if (rec.y === null) target.y = null;
+      else if (typeof rec.y === "number" && Number.isFinite(rec.y)) target.y = Math.min(100, Math.max(0, Math.round(rec.y * 100) / 100));
+      if (typeof rec.z === "number" && Number.isFinite(rec.z)) target.z = Math.round(Math.min(999, Math.max(-999, rec.z)));
+      if (typeof rec.locked === "boolean") target.locked = rec.locked;
+    }
+  }
+  if (raw.aspect === "16:9" || raw.aspect === "9:16") cfg.aspect = raw.aspect;
+  if (typeof raw.snap === "number" && Number.isFinite(raw.snap)) cfg.snap = Math.min(10, Math.max(0, raw.snap));
+  return cfg;
 }
 
 /** Единый акцент/цвет/панель для блока: собственные или общие. */
@@ -549,4 +623,99 @@ export function blockTheme(config: OverlayConfig, id: OverlayBlockId) {
     width: b.width,
     pos: b.pos,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Сцена: позиции, слои, видимость блока.
+//
+// Одна и та же логика нужна и оверлею (как рисовать), и редактору (куда
+// перетащили). Поэтому всё живёт здесь: чистые функции без React, их удобно
+// проверять в дымовом тесте.
+// ---------------------------------------------------------------------------
+
+/** Куда ставить блок: свободно (в процентах) или по старинке в угол. */
+export function blockPlacement(
+  config: OverlayConfig,
+  id: OverlayBlockId,
+): { free: boolean; x: number; y: number; z: number; locked: boolean } {
+  const b = config.blocks[id];
+  const free = b.x !== null && b.y !== null;
+  return { free, x: b.x ?? 0, y: b.y ?? 0, z: b.z, locked: b.locked };
+}
+
+/** Включён ли блок целиком (инфо-полоски включаются любым из своих флагов). */
+export function blockEnabled(config: OverlayConfig, id: OverlayBlockId): boolean {
+  switch (id) {
+    case "jar":
+      return config.jar;
+    case "info":
+      return config.name || config.badge || config.age || config.mood || config.ailments || config.jarGauge;
+    case "stats":
+      return config.stats;
+    case "goal":
+      return config.goals;
+    case "alerts":
+      return config.alerts;
+    case "feed":
+      return config.chat;
+  }
+}
+
+/** Включить/выключить блок целиком. */
+export function withBlockEnabled(config: OverlayConfig, id: OverlayBlockId, on: boolean): OverlayConfig {
+  if (id === "info") {
+    return {
+      ...config,
+      name: on,
+      badge: on,
+      age: false,
+      mood: false,
+      ailments: on,
+      jarGauge: on,
+    };
+  }
+  const key = { jar: "jar", stats: "stats", goal: "goals", alerts: "alerts", feed: "chat" }[id] as
+    | "jar"
+    | "stats"
+    | "goals"
+    | "alerts"
+    | "chat";
+  return { ...config, [key]: on };
+}
+
+/** Переставить блок: проценты от сцены, с привязкой к сетке. */
+export function withBlockPosition(config: OverlayConfig, id: OverlayBlockId, x: number, y: number): OverlayConfig {
+  const step = config.snap > 0 ? config.snap : 0;
+  const snap = (v: number) => (step > 0 ? Math.round(v / step) * step : v);
+  const nx = Math.min(100, Math.max(0, Math.round(snap(x) * 100) / 100));
+  const ny = Math.min(100, Math.max(0, Math.round(snap(y) * 100) / 100));
+  return { ...config, blocks: { ...config.blocks, [id]: { ...config.blocks[id], x: nx, y: ny } } };
+}
+
+/** Ширина блока в пикселях сцены. */
+export function withBlockWidth(config: OverlayConfig, id: OverlayBlockId, width: number): OverlayConfig {
+  const w = Math.min(900, Math.max(120, Math.round(width)));
+  return { ...config, blocks: { ...config.blocks, [id]: { ...config.blocks[id], width: w } } };
+}
+
+/** Вернуть блок в угол-якорь (снять свободную позицию). */
+export function withBlockAnchor(config: OverlayConfig, id: OverlayBlockId, pos: OverlayPos): OverlayConfig {
+  return { ...config, blocks: { ...config.blocks, [id]: { ...config.blocks[id], pos, x: null, y: null } } };
+}
+
+/** Поднять/опустить слой блока. */
+export function withBlockLayer(config: OverlayConfig, id: OverlayBlockId, direction: 1 | -1): OverlayConfig {
+  const zs = BLOCK_KEYS.map((key) => config.blocks[key].z);
+  const next = direction > 0 ? Math.min(999, Math.max(...zs) + 10) : Math.max(-999, Math.min(...zs) - 10);
+  return { ...config, blocks: { ...config.blocks, [id]: { ...config.blocks[id], z: next } } };
+}
+
+/** Замок: блок нельзя случайно сдвинуть мышью в редакторе. */
+export function withBlockLocked(config: OverlayConfig, id: OverlayBlockId, locked: boolean): OverlayConfig {
+  return { ...config, blocks: { ...config.blocks, [id]: { ...config.blocks[id], locked } } };
+}
+
+/** Блоки в порядке отрисовки: снизу вверх. */
+export function blocksByLayer(config: OverlayConfig): OverlayBlockId[] {
+  return [...BLOCK_KEYS].sort((a, b) => config.blocks[a].z - config.blocks[b].z);
 }

@@ -212,6 +212,19 @@ export const petMemory = pgTable(
 // ---------------------------------------------------------------------------
 // Overlay presets — сохранённые конфигурации OBS-виджета (студия оверлея).
 // ---------------------------------------------------------------------------
+/**
+ * Сцены оверлея: то, что видит OBS. Ссылка стабильная — `/overlay` берёт
+ * активную сцену из базы, поэтому правки в редакторе не меняют адрес источника.
+ */
+export const overlayScenes = pgTable("overlay_scenes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().default("Основная сцена"),
+  config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+  active: boolean("active").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const overlayPresets = pgTable("overlay_presets", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().default("Мой оверлей"),

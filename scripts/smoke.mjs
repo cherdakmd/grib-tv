@@ -1009,6 +1009,40 @@ try {
       overlayClientSrc.includes("alertCue !== \"auto\""),
     "цель (полоса/кольцо), свой заголовок и звук всплывашки",
   );
+  const overlayCanvasSrc = readFileSync(join(root, "src", "components", "OverlayCanvas.tsx"), "utf8");
+  const overlaySceneSrc = readFileSync(join(root, "src", "lib", "overlay-scene.ts"), "utf8");
+  const overlayPageSrc = readFileSync(join(root, "src", "app", "(overlay)", "overlay", "page.tsx"), "utf8");
+  check(
+    "стабильная ссылка оверлея: /overlay берёт активную сцену из базы",
+    overlayPageSrc.includes("getActiveScene") &&
+      overlayPageSrc.includes("parseOverlayConfig(sp, base)") &&
+      overlaySceneSrc.includes("getActiveScene") &&
+      overlaySceneSrc.includes("activateScene") &&
+      readFileSync(join(root, "src", "db", "bootstrap.ts"), "utf8").includes("overlay_scenes"),
+    "query-параметры остались только как перекрытия",
+  );
+  check(
+    "редактор сцен: холст, перетаскивание блоков и два формата",
+    overlayCanvasSrc.includes("grib-overlay:config") &&
+      overlayCanvasSrc.includes("grib-overlay:rects") &&
+      overlayCanvasSrc.includes("OVERLAY_ASPECTS") &&
+      overlayCanvasSrc.includes("withBlockPosition") &&
+      overlayCanvasSrc.includes("withBlockLayer") &&
+      overlayCanvasSrc.includes("withBlockLocked") &&
+      overlayStudioSrc.includes("OverlayCanvas") &&
+      overlayStudioSrc.includes("overlayUrl") &&
+      overlayClientSrc.includes("blockPlacement(config,"),
+    "16:9 и 9:16, мышь, слои, замок, «вернуть в угол»",
+  );
+  check(
+    "сцены: CRUD в базе и нельзя удалить последнюю",
+    overlaySceneSrc.includes("saveScene") &&
+      overlaySceneSrc.includes("renameScene") &&
+      overlaySceneSrc.includes("deleteScene") &&
+      overlaySceneSrc.includes("Последнюю сцену удалить нельзя") &&
+      existsSync(join(root, "src", "app", "api", "overlay-scenes", "route.ts")),
+    "API /api/overlay-scenes: список, сохранение, активация, переименование",
+  );
   check(
     "облако и платные функции описаны честно",
     existsSync(join(root, "docs", "CLOUD.md")) &&
@@ -1376,6 +1410,62 @@ try {
     "GET /overlay с кастомным конфигом → 200 без фона-заглушки",
     styledOverlay.status === 200 && styledHtml.includes("overlay") && !styledHtml.includes("Application error"),
     `HTTP ${styledOverlay.status}`,
+  );
+
+  // 4t. сцены оверлея: постоянная ссылка и форматы 16:9 / 9:16
+  const scenesRes = await fetch(`${base}/api/overlay-scenes`);
+  const scenesBody = await scenesRes.json().catch(() => ({}));
+  const baseConfig = scenesBody?.active?.config ?? {};
+  check(
+    "GET /api/overlay-scenes → активная сцена со списком",
+    scenesRes.status === 200 && Boolean(baseConfig?.aspect) && Boolean(baseConfig?.blocks?.jar) && Array.isArray(scenesBody?.scenes),
+    `сцен ${scenesBody?.scenes?.length ?? "?"}, формат ${baseConfig?.aspect ?? "?"}`,
+  );
+
+  const portraitConfig = {
+    ...baseConfig,
+    aspect: "9:16",
+    stats: true,
+    blocks: { ...baseConfig.blocks, jar: { ...baseConfig.blocks.jar, x: 41.5, y: 12.5, z: 90 } },
+  };
+  const saveSceneRes = await fetch(`${base}/api/overlay-scenes`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "Портрет для Shorts", config: portraitConfig }),
+  });
+  const savedSceneBody = await saveSceneRes.json().catch(() => ({}));
+  const portraitSceneId = savedSceneBody?.scene?.id;
+  check(
+    "POST /api/overlay-scenes → сцена 9:16 сохранена и стала активной",
+    saveSceneRes.status === 200 &&
+      savedSceneBody?.scene?.aspect === "9:16" &&
+      savedSceneBody?.scene?.active === true &&
+      savedSceneBody?.scene?.name === "Портрет для Shorts",
+    `HTTP ${saveSceneRes.status}, ${savedSceneBody?.scene?.aspect ?? "?"}`,
+  );
+
+  const secondSceneRes = await fetch(`${base}/api/overlay-scenes`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "Вторая сцена", config: portraitConfig }),
+  });
+  const secondSceneBody = await secondSceneRes.json().catch(() => ({}));
+  const secondSceneId = secondSceneBody?.scene?.id;
+  const delSceneRes = await fetch(`${base}/api/overlay-scenes?id=${portraitSceneId}`, { method: "DELETE", headers: { cookie } });
+  const lastSceneRes = await fetch(`${base}/api/overlay-scenes?id=${secondSceneId}`, { method: "DELETE", headers: { cookie } });
+  const lastSceneBody = await lastSceneRes.json().catch(() => ({}));
+  check(
+    "DELETE /api/overlay-scenes → старая сцена удаляется, последняя защищена",
+    delSceneRes.status === 200 && lastSceneRes.status === 400 && String(lastSceneBody?.error ?? "").includes("Последнюю"),
+    `удаление ${delSceneRes.status}, последняя ${lastSceneRes.status}`,
+  );
+
+  const stableOverlay = await fetch(`${base}/overlay`);
+  const stableHtml = await stableOverlay.text();
+  check(
+    "GET /overlay без параметров → рисует активную сцену (постоянная ссылка)",
+    stableOverlay.status === 200 && stableHtml.includes("9:16") && stableHtml.includes("41.5") && !stableHtml.includes("Application error"),
+    `HTTP ${stableOverlay.status}`,
   );
 
   // 5. оверлей: прозрачный фон и виджет
