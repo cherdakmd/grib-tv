@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { apiError, json, readBody, str } from "@/lib/server";
+import { apiError, isUuid, json, readBody, str } from "@/lib/server";
 import { createGoal, deleteGoal, isGoalMetric, listGoals, setGoalStatus } from "@/lib/goals";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +37,7 @@ export async function PATCH(req: Request) {
   if (!id || !["active", "done", "archived"].includes(status)) {
     return apiError(400, "Укажите id и status (active | done | archived).");
   }
+  if (!isUuid(id)) return apiError(404, "Цель не найдена.");
   const goal = await setGoalStatus(id, status as "active" | "done" | "archived");
   if (!goal) return apiError(404, "Цель не найдена.");
   return json({ goal, goals: await listGoals() });
@@ -49,6 +50,7 @@ export async function DELETE(req: Request) {
 
   const id = new URL(req.url).searchParams.get("id") ?? "";
   if (!id) return apiError(400, "Укажите ?id=…");
+  if (!isUuid(id)) return apiError(404, "Цель не найдена.");
   const ok = await deleteGoal(id);
   if (!ok) return apiError(404, "Цель не найдена.");
   return json({ ok: true, goals: await listGoals() });

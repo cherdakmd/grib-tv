@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { MAX_TEXT, NoVoiceError, synthesizeWav } from "@/lib/voice";
+import { takeTtsSlot } from "@/lib/voice/guard";
 import { normalizeSpeechSettings } from "@/lib/speech";
 
 export const runtime = "nodejs";
@@ -64,23 +65,47 @@ async function synthesizeResponse(params: Params) {
   }
 }
 
+// Синтез не требует входа (его зовёт оверлей в OBS), поэтому держим рамки:
+// пара одновременных фраз и лимит на адрес. Иначе десяток зрителей с ссылкой
+// на /api/voice/tts положат эфир.
+function busyResponse(guard: { error: string; retryAfter: number }) {
+  return NextResponse.json(
+    { error: guard.error, retryAfter: guard.retryAfter },
+    { status: 429, headers: { "Retry-After": String(guard.retryAfter) } },
+  );
+}
+
 export async function POST(request: Request) {
-  let body: Record<string, unknown> = {};
+  const slot = takeTtsSlot(request);
+  if (!slot.ok) return busyResponse(slot);
+
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: "Нужен JSON." }, { status: 400 });
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Нужен JSON." }, { status: 400 });
+    }
+    return await synthesizeResponse(readParams(body));
+  } finally {
+    slot.release();
   }
-  return synthesizeResponse(readParams(body));
 }
 
 export async function GET(request: Request) {
-  const url = new URL(request.url);
-  return synthesizeResponse(
-    readParams({
-      text: url.searchParams.get("text") ?? "",
-      voice: url.searchParams.get("voice") ?? undefined,
-      rate: url.searchParams.get("rate") ?? undefined,
-    }),
-  );
+  const slot = takeTtsSlot(request);
+  if (!slot.ok) return busyResponse(slot);
+
+  try {
+    const url = new URL(request.url);
+    return await synthesizeResponse(
+      readParams({
+        text: url.searchParams.get("text") ?? "",
+        voice: url.searchParams.get("voice") ?? undefined,
+        rate: url.searchParams.get("rate") ?? undefined,
+      }),
+    );
+  } finally {
+    slot.release();
+  }
 }

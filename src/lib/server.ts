@@ -72,6 +72,15 @@ export function str(v: unknown, fallback = ""): string {
   return fallback;
 }
 
+/**
+ * Похоже ли значение на UUID. Id из адреса приходит от кого угодно, а Postgres
+ * на строке «zzz» падает с invalid input syntax for type uuid — и маршрут
+ * отвечал 500 вместо честного 404.
+ */
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
+}
+
 export function intClamp(v: unknown, min: number, max: number, fallback: number): number {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n)) return fallback;
@@ -724,8 +733,15 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
         .returning();
       donationId = donationRow?.id ?? null;
     } catch (err) {
-      // Unique violation on externalId — redelivery raced us; the pre-check handles normal retries.
-      console.warn("[applyInfluence] donation insert skipped:", (err as { code?: string })?.code);
+      // Повторный донат с тем же externalId — доставка обогнала проверку. Любая
+      // другая ошибка значит, что запись о деньгах потерялась: пишем её целиком,
+      // иначе в логах остаётся бесполезное «skipped: undefined».
+      const e = err as { code?: string; message?: string; detail?: string };
+      if (e?.code === "23505" || /duplicate key|unique/i.test(e?.message ?? "")) {
+        console.warn("[applyInfluence] донат уже записан (повторная доставка):", input.externalId ?? "—");
+      } else {
+        console.error("[applyInfluence] донат не записался:", e?.code ?? "?", e?.message ?? err, e?.detail ?? "");
+      }
     }
   }
 

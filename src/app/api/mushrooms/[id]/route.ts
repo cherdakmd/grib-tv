@@ -16,6 +16,7 @@ import {
   getActiveMushroomRow,
   getSettingsRow,
   intClamp,
+  isUuid,
   json,
   listEventRows,
   readBody,
@@ -33,6 +34,10 @@ export const dynamic = "force-dynamic";
 // GET /api/mushrooms/:id — one mushroom with recent events.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+  // «/api/mushrooms/zzz» — это не гриб, а мусор: Postgres на таком id падает,
+  // поэтому отвечаем 404 ещё до запроса в базу. «active» — служебный id живого
+  // бандла, он не UUID и обрабатывается ниже.
+  if (id !== "active" && !isUuid(id)) return apiError(404, "Гриб не найден.");
   await ensureSeed();
   // Живые донаты: пока пульт или оверлей опрашивает бандл, тикер уже работает.
   ensureDonationPoller();
@@ -70,6 +75,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!session) return apiError(401, "Войдите в аккаунт, чтобы изменить гриба.");
 
   const { id } = await ctx.params;
+  if (!isUuid(id)) return apiError(404, "Гриб не найден.");
   const existing = await db.query.mushrooms.findFirst({ where: eq(mushrooms.id, id) });
   if (!existing) return apiError(404, "Гриб не найден.");
 
@@ -184,6 +190,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   if (!session) return apiError(401, "Войдите в аккаунт, чтобы удалить гриба.");
 
   const { id } = await ctx.params;
+  if (!isUuid(id)) return apiError(404, "Гриб не найден.");
   const existing = await db.query.mushrooms.findFirst({ where: eq(mushrooms.id, id) });
   if (!existing) return apiError(404, "Гриб не найден.");
 

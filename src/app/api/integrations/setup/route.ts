@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { apiError, json, readBody, str } from "@/lib/server";
+import { apiError, intClamp, json, readBody, str } from "@/lib/server";
 import { requestOrigin } from "@/lib/integrations/apps";
 import { regenerateDonationWebhookToken } from "@/lib/integrations/donations";
 import { getSetupSnapshot, markSetup } from "@/lib/setup";
@@ -29,7 +29,8 @@ export async function PATCH(req: Request) {
   const regenerate = Boolean(body.regenerateWebhook);
 
   await markSetup({
-    step: body.step === undefined ? undefined : Number(body.step),
+    // Шаг — это число 0…4; строку «abc» превращаем в null и не падаем.
+    step: body.step === undefined ? undefined : intClamp(body.step, 0, 4, Number.NaN),
     completed: body.completed === undefined ? undefined : Boolean(body.completed),
     overlayDone: body.overlayDone === undefined ? undefined : Boolean(body.overlayDone),
     reset: body.reset === undefined ? undefined : Boolean(body.reset),

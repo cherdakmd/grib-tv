@@ -23,6 +23,21 @@ const nextConfig: NextConfig = {
     ],
     "/api/voice/install": ["./node_modules/onnxruntime-node/**"],
   },
+  // Базовые заголовки безопасности: браузер не должен угадывать типы файлов и
+  // сливать адрес приложения наружу. X-Frame-Options не ставим осознанно —
+  // оверлей иногда встраивают в предпросмотр.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-DNS-Prefetch-Control", value: "off" },
+        ],
+      },
+    ];
+  },
   // Installers served from /downloads must never be traced into the standalone
   // bundle (they are distributed via the web page, not shipped inside the app).
   outputFileTracingExcludes: {

@@ -166,7 +166,11 @@ export async function markSetup(
     values.setupCompletedAt = null;
     values.setupOverlayDone = false;
   } else {
-    if (patch.step !== undefined) values.setupStep = Math.min(4, Math.max(0, Math.round(patch.step)));
+    // Number("abc") → NaN, а NaN в integer-колонку не влезает: раньше такой
+    // запрос падал 500. Некорректный шаг просто игнорируем.
+    if (patch.step !== undefined && Number.isFinite(patch.step)) {
+      values.setupStep = Math.min(4, Math.max(0, Math.round(patch.step)));
+    }
     if (patch.overlayDone !== undefined) values.setupOverlayDone = Boolean(patch.overlayDone);
     if (patch.completed !== undefined) values.setupCompletedAt = patch.completed ? new Date() : null;
   }

@@ -58,10 +58,12 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
           detail: `@${twitch.login ?? "аккаунт"} · режим ${twitch.mode ?? "oauth"} · прав: ${twitch.scopes.length}`,
         }
       : {
+          // Не подключён — это не поломка, а «ещё не настроено»: пульт, звук и
+          // донаты-вебхук живут и без Twitch. Красным красим только битый токен.
           id: "twitch-token",
           label: "Токен Twitch",
-          level: "fail",
-          detail: twitch.expired ? "Токен истёк" : "Twitch не подключён",
+          level: twitch.expired ? "fail" : "warn",
+          detail: twitch.expired ? "Токен истёк — переподключите Twitch" : "Twitch не подключён",
           hint: "Шаг 1 на этой странице: «Подключить по коду» или «OAuth с redirect».",
         },
   );
@@ -94,8 +96,8 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
       : {
           id: "donations-auth",
           label: "DonationAlerts: авторизация",
-          level: "fail",
-          detail: da.expired ? "Токен истёк" : "Не подключено",
+          level: da.expired ? "fail" : "warn",
+          detail: da.expired ? "Токен истёк — переподключите DonationAlerts" : "DonationAlerts не подключён",
           hint: "Шаг 2: заполните Client ID/Secret приложения DonationAlerts и нажмите «Подключить DonationAlerts». Вебхук без туннеля до localhost не достучится — нужен именно OAuth.",
         },
   );
@@ -169,8 +171,10 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
       : {
           id: "rewards-manage",
           label: "Награды за баллы: доступ",
-          level: "fail",
-          detail: rewards.error ?? "Нет доступа к наградам",
+          // Без Twitch управлять нечем — это предупреждение. Ошибкой считаем
+          // только случай, когда токен есть, а прав на награды не хватает.
+          level: twitch.connected ? "fail" : "warn",
+          detail: twitch.connected ? (rewards.error ?? "Нет доступа к наградам") : "Twitch не подключён — награды не нужны",
           hint: `Нужен токен с правом ${REQUIRED_REWARD_SCOPE}: переподключите Twitch на шаге 1.`,
         },
   );

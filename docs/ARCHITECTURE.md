@@ -52,6 +52,7 @@
 | Недельная сводка        | `growthDaily`, `growthWeekSummary` в `src/lib/game.ts`, `src/components/GrowthWeek.tsx`                                                | прирост по локальным дням из журнала, конец суток — 23:59:59.999; неполные дни (первый в журнале и сегодняшний) помечаются полосками                             |
 | Звук | `src/lib/sound.ts` (25 сигналов, 7 тембров, `cueForEvent`, `donationCue`/`DONATION_TIERS`, `SoundBindings`/`resolveCue`/`cueToPlay`, `SOUND_PRESETS`, `soundSummary`), `src/lib/sound-engine.ts` (Web Audio: шина `master → лимитер → выход`, процедурный зал, даккинг, анализатор, троттлинг), `src/lib/use-sound.ts` (хуки), `SoundStudio` на `/sound` | синтез без медиафайлов; **своя раскладка**: событию → любой сигнал или «без звука»; **громкость по группам** (`groupVolume`, итог = `cueVolume` × микшер); **микшер**: `reverb`, `stereo`, `duckVoice`/`duckLevel` (сигналы уходят вниз под фразу голоса); настройки в `app_settings.sound`, локальная копия в localStorage; оверлей слушает `?sound=1&vol=&pack=&rev=&stereo=&duck=` |
 | Анимации реакций | `src/lib/reactions.ts` (`TANK_REACTIONS`, `tankReactionFor`, `actionClass`), `src/components/TankReactions.tsx`, `src/lib/use-tank-reaction.ts` | 25 реакций по кодам эффектов, 5 движений банки; частицы — детерминированная раскладка (без `Math.random` в рендере), классы и keyframes — `globals.css` |
+| Ошибки и границы | `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` | падение рендера показывает русскую страницу с «Попробовать снова» и кодом ошибки вместо системного «Application error»; `/global-error` работает даже при падении корневого layout и верстается инлайном |
 | Проверка звука | `npm run sound:check` (`scripts/sound-check.ts`) | Web Audio подменяется заглушкой (`DynamicsCompressor`, `Convolver`, `StereoPanner`, `Analyser`, `setTargetAtTime`): 200 связок «тембр × сигнал», тишина при громкости 0, резюм спящего контекста, лимитер и зал в шине, отключение панорамы в моно, троттлинг чата против донатов, нормализация микшера, пресеты, разбор `rev/stereo/duck` в ссылке оверлея, покрытие всех 21 эффекта `DEFAULT_EFFECTS` и четырёх ступеней донатов; гоняется в CI |
 | Отрисовка банки         | `src/components/MushroomTank.tsx` → `mushroom/RealTank.tsx` / `ToonTank.tsx` / `PixelTank.tsx` / `NeonTank.tsx` / `WatercolorTank.tsx` | выбирает стиль по `look.art` (`real` / `toon` / `pixel` / `neon` / `watercolor`), геометрия из `src/lib/game.ts`, общие функции рисования — `mushroom/shapes.ts` |
 | Анимации сцены          | `src/app/globals.css` (`jelly-sway`, `eye-lid`, `caustic-*`, `glass-sweep`, `mote`, `droplet-slide`, `tank-aura`, `ambient-spore`, `react-*`, `tank-jolt/shake/tilt/pulse/glow`) | только transform/opacity, отключаются при `prefers-reduced-motion`                                                                                               |
@@ -190,8 +191,13 @@ PUT /api/integrations/apps ──► provider_apps (БД) ◄── env fallback
 только ради наград за баллы — `getTwitchAccessToken()` обновляет access token по `refresh_token`,
 когда до истечения остаётся меньше 5 минут. Выкупы приходят двумя путями: опрос
 `/channel_points/custom_rewards/redemptions?status=UNFULFILLED` (`pollRewardRedemptions`) и EventSub-колбэк
-`/api/integrations/twitch/event`; оба используют один и тот же `externalId` `twitch-redemption:<id>`,
+`/api/integrations/twitch/event` (при заданном `TWITCH_EVENTSUB_SECRET` колбэк проверяет
+HMAC-подпись и свежесть сообщения); оба используют один и тот же `externalId` `twitch-redemption:<id>`,
 поэтому повторная доставка не двигает гриб дважды.
+
+**Голос: рамки синтеза.** `/api/voice/tts` доступен без входа (его зовёт оверлей в OBS), поэтому
+`src/lib/voice/guard.ts` держит не больше двух одновременных синтезов и 90 запросов в минуту на
+адрес: перегрузка отвечает 429 с `Retry-After` вместо того, чтобы растянуть эфир.
 
 **Донаты.**
 

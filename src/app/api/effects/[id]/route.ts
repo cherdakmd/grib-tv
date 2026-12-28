@@ -2,13 +2,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { effects } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { apiError, intClamp, json, readBody, str, toEffectDTO } from "@/lib/server";
+import { apiError, intClamp, isUuid, json, readBody, str, toEffectDTO } from "@/lib/server";
 import { sanitizeDeltas } from "../route";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+  if (!isUuid(id)) return apiError(404, "Эффект не найден.");
   const row = await db.query.effects.findFirst({ where: eq(effects.id, id) });
   if (!row) return apiError(404, "Эффект не найден.");
   return json({ effect: toEffectDTO(row) });
@@ -19,6 +20,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!session) return apiError(401, "Войдите в аккаунт, чтобы изменить эффект.");
 
   const { id } = await ctx.params;
+  if (!isUuid(id)) return apiError(404, "Эффект не найден.");
   const existing = await db.query.effects.findFirst({ where: eq(effects.id, id) });
   if (!existing) return apiError(404, "Эффект не найден.");
 

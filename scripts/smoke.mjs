@@ -9,7 +9,7 @@
  * Запуск: npm run smoke   (сначала нужен npm run build; DATABASE_URL — из .env или окружения)
  */
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import fs from "node:fs";
@@ -151,6 +151,7 @@ const logLines = [];
 console.log(`▶ Дымовой тест: ${serverDir.replace(root + "/", "")} на ${base}`);
 console.log(`  база: ${EMBEDDED ? `встроенная PGlite (${GRIB_DATA_DIR})` : "внешняя PostgreSQL"}`);
 
+const EVENTSUB_SECRET = "smoke-eventsub-secret";
 const child = spawn(process.execPath, [join(serverDir, "server.js")], {
   cwd: serverDir,
   env: {
@@ -161,6 +162,8 @@ const child = spawn(process.execPath, [join(serverDir, "server.js")], {
     DATABASE_URL,
     ...(EMBEDDED ? { GRIB_DATA_DIR } : {}),
     APP_URL: base,
+    // Секрет подписи EventSub: проверяем, что колбэк без подписи не проходит.
+    TWITCH_EVENTSUB_SECRET: EVENTSUB_SECRET,
     GRIB_VOICE_PRESET_BASE: mirrorBase,
     GRIB_VOICE_PACK_BASE: `${mirrorBase}/packs`,
   },
@@ -674,6 +677,63 @@ try {
     "GrowthWeek + growthDaily",
   );
 
+  // --- документация не врёт про количество ---
+  const readmeSrc = readFileSync(join(root, "README.md"), "utf8");
+  const defaultsSrc = readFileSync(join(root, "src", "lib", "game.ts"), "utf8");
+  const soundDocSrc = readFileSync(join(root, "src", "lib", "sound.ts"), "utf8");
+  const docPackCount = [
+    ...soundDocSrc
+      .slice(soundDocSrc.indexOf("export const SOUND_PACKS"), soundDocSrc.indexOf("export type SoundPackId"))
+      .matchAll(/^  (\w+): \{/gm),
+  ].length;
+  const effectsBlock = defaultsSrc.match(/export const DEFAULT_EFFECTS[^=]*=\s*\[([\s\S]*?)\n\];/);
+  const effectCount = [...(effectsBlock?.[1] ?? "").matchAll(/code: "/g)].length;
+  const cueCount = [...soundDocSrc.matchAll(/id: "\w+", label:/g)].length;
+  check(
+    "README не расходится с кодом по количеству эффектов, сигналов и тембров",
+    effectCount >= 15 &&
+      readmeSrc.includes(`${effectCount} эффект`) &&
+      readmeSrc.includes(`${cueCount} сигнал`) &&
+      readmeSrc.includes(`${docPackCount} тембр`),
+    `эффектов ${effectCount}, сигналов ${cueCount}, тембров ${docPackCount}`,
+  );
+
+  // --- внутренние ссылки: каждая статическая ссылка ведёт на живую страницу ---
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      return entry.isDirectory() ? walk(full) : [full];
+    });
+  const appDir = join(root, "src", "app");
+  // Маршрут из пути файла: «(site)/mushrooms/[id]/page.tsx» → /mushrooms/[id]
+  const routePaths = walk(appDir)
+    .filter((file) => file.endsWith(`${path.sep}page.tsx`))
+    .map((file) => {
+      const rel = file.slice(appDir.length).replace(/[\\/]page\.tsx$/, "").split(path.sep).join("/");
+      return rel.replace(/\([^)]+\)/g, "").replace(/\/+$/, "") || "/";
+    });
+  const knownPage = (href) => {
+    const parts = href.split("/").filter(Boolean);
+    return routePaths.some((route) => {
+      const own = route.split("/").filter(Boolean);
+      if (own.length !== parts.length) return false;
+      return own.every((seg, i) => /^\[[^\]]+\]$/.test(seg) || seg === parts[i]);
+    });
+  };
+  const hrefs = new Set();
+  for (const file of walk(join(root, "src", "components"))) {
+    if (!file.endsWith(".tsx")) continue;
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(/href="(\/[^"#?{}]*)/g)) hrefs.add(m[1].replace(/\/+$/, "") || "/");
+    for (const m of src.matchAll(/href=\{`(\/[^`$?#]*)/g)) hrefs.add(m[1].replace(/\/+$/, "") || "/");
+  }
+  const deadLinks = [...hrefs].filter((href) => href !== "/" && !href.startsWith("/api") && !knownPage(href));
+  check(
+    "все внутренние ссылки из компонентов ведут на существующие страницы",
+    deadLinks.length === 0,
+    deadLinks.length ? `битые: ${deadLinks.join(", ")}` : `${hrefs.size} ссылок проверено`,
+  );
+
   // --- версии: приложение, десктоп-оболочка и CHANGELOG идут вместе ---
   const appPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const desktopPkg = JSON.parse(readFileSync(join(root, "desktop", "package.json"), "utf8"));
@@ -1140,6 +1200,18 @@ try {
     `${diag?.checks?.length ?? 0} проверок, ok=${diag?.ok}`,
   );
 
+  // «Не подключено» — это ещё не поломка: иначе пульт без Twitch и DonationAlerts
+  // навсегда показывал красное «здоровье сервера» при полностью рабочем грибе.
+  const diagLevels = new Map(diag.checks.map((c) => [c.id, c.level]));
+  check(
+    "диагностика не считает поломкой неподключённые интеграции",
+    diagLevels.get("twitch-token") === "warn" &&
+      diagLevels.get("donations-auth") === "warn" &&
+      diagLevels.get("rewards-manage") === "warn" &&
+      diag.ok === true,
+    `ok=${diag.ok}, twitch=${diagLevels.get("twitch-token")}, da=${diagLevels.get("donations-auth")}, rewards=${diagLevels.get("rewards-manage")}`,
+  );
+
   // 4m. тамагочи: новый гриб рождается спорой
   const sporeRes = await fetch(`${base}/api/mushrooms`, {
     method: "POST",
@@ -1274,6 +1346,100 @@ try {
   // 6. безопасность: чужие файлы в /api/download не отдаются
   const badDownload = await fetch(`${base}/api/download/evil.exe`);
   check("/api/download/evil.exe → 404", badDownload.status === 404, `HTTP ${badDownload.status}`);
+
+  // 6a2. битые id: мусор в адресе — это 404, а не падение Postgres (было 500)
+  const junkIds = [
+    ["GET", "/api/mushrooms/zzz"],
+    ["PATCH", "/api/mushrooms/zzz"],
+    ["GET", "/api/effects/zzz"],
+    ["PATCH", "/api/effects/zzz"],
+    ["DELETE", "/api/events/zzz"],
+    ["GET", "/api/memory?mushroomId=zzz"],
+    ["DELETE", "/api/overlay-presets?id=zzz"],
+    ["PATCH", "/api/goals"],
+    ["DELETE", "/api/goals?id=zzz"],
+  ];
+  const junkResults = [];
+  for (const [method, path] of junkIds) {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", cookie },
+      body: method === "PATCH" ? JSON.stringify({ id: "zzz", status: "active" }) : undefined,
+    });
+    junkResults.push(`${method} ${path}=${res.status}`);
+    check(`${method} ${path} с мусорным id → 404`, res.status === 404, `HTTP ${res.status}`);
+  }
+  const junkPages = [];
+  for (const path of ["/mushrooms/zzz", "/mushrooms/zzz/edit", "/effects/zzz/edit"]) {
+    const res = await fetch(`${base}${path}`, { redirect: "manual" });
+    junkPages.push(`${path}=${res.status}`);
+    check(`страница ${path} с мусорным id → 404`, res.status === 404, `HTTP ${res.status}`);
+  }
+
+  // 6a2b. мастер настройки не падает от мусора в шаге (было 500: NaN в колонку)
+  const setupJunk = await fetch(`${base}/api/integrations/setup`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ step: "abc" }),
+  });
+  check("PATCH /api/integrations/setup с мусорным шагом → 200", setupJunk.status === 200, `HTTP ${setupJunk.status}`);
+
+  // 6a3b. заголовки безопасности: браузер не угадывает типы и не сливает адрес
+  const headersRes = await fetch(`${base}/settings`);
+  check(
+    "базовые заголовки безопасности на месте",
+    headersRes.headers.get("x-content-type-options") === "nosniff" &&
+      headersRes.headers.get("referrer-policy") === "no-referrer",
+    `nosniff=${headersRes.headers.get("x-content-type-options")}, referrer=${headersRes.headers.get("referrer-policy")}`,
+  );
+
+  // 6a4. EventSub: без подписи колбэк не принимается (с секретом в окружении)
+  const { createHmac } = await import("node:crypto");
+  const eventPayload = JSON.stringify({
+    subscription: { type: "channel.channel_points_custom_reward_redemption.add" },
+    event: { user_name: "Самозванец", reward: { title: "Подоить гриб", cost: 100 } },
+  });
+  const unsigned = await fetch(`${base}/api/integrations/twitch/event`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: eventPayload,
+  });
+  check("EventSub без подписи → 403 (нельзя подвинуть гриба извне)", unsigned.status === 403, `HTTP ${unsigned.status}`);
+
+  const messageId = "smoke-msg-1";
+  const timestamp = new Date().toISOString();
+  const signature =
+    "sha256=" + createHmac("sha256", EVENTSUB_SECRET).update(`${messageId}${timestamp}${eventPayload}`).digest("hex");
+  const signed = await fetch(`${base}/api/integrations/twitch/event`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Twitch-Eventsub-Message-Id": messageId,
+      "Twitch-Eventsub-Message-Timestamp": timestamp,
+      "Twitch-Eventsub-Message-Signature": signature,
+    },
+    body: eventPayload,
+  });
+  check(
+    "EventSub с верной подписью → принят (гриб не тронут, награды нет)",
+    signed.status === 200,
+    `HTTP ${signed.status}`,
+  );
+
+  const staleTimestamp = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const staleSig =
+    "sha256=" + createHmac("sha256", EVENTSUB_SECRET).update(`${messageId}${staleTimestamp}${eventPayload}`).digest("hex");
+  const stale = await fetch(`${base}/api/integrations/twitch/event`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Twitch-Eventsub-Message-Id": messageId,
+      "Twitch-Eventsub-Message-Timestamp": staleTimestamp,
+      "Twitch-Eventsub-Message-Signature": staleSig,
+    },
+    body: eventPayload,
+  });
+  check("EventSub с просроченной подписью → 403 (защита от повторов)", stale.status === 403, `HTTP ${stale.status}`);
 
   // 6b. уведомления в Telegram: статус и защита настроек
   const tgStatus = await fetch(`${base}/api/integrations/telegram`);

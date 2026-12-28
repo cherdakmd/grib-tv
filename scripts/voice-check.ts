@@ -245,6 +245,39 @@ async function main(): Promise<void> {
     irinaSources.map((source) => `${source.label}:${source.kind}`).join(", "),
   );
 
+  // --- Защита синтеза: без входа в аккаунт нельзя положить эфир ----------
+  const { takeTtsSlot, ttsStats } = await import("../src/lib/voice/guard");
+  const req = (ip: string) => new Request("http://local/api/voice/tts", { headers: { "x-forwarded-for": ip } });
+  const first = takeTtsSlot(req("203.0.113.7"));
+  const second = takeTtsSlot(req("203.0.113.7"));
+  const third = takeTtsSlot(req("203.0.113.7"));
+  check(
+    "одновременных синтезов не больше двух, третий получает 429",
+    first.ok && second.ok && !third.ok && third.status === 429 && third.retryAfter >= 1,
+    `active=${ttsStats().active}, max=${ttsStats().maxConcurrent}`,
+  );
+  if (first.ok) first.release();
+  if (second.ok) second.release();
+  check(
+    "после ответа слоты освобождаются — очередь не залипает",
+    ttsStats().active === 0 && takeTtsSlot(req("203.0.113.8")).ok,
+  );
+
+  // Лимит на адрес: 90 запросов в минуту, дальше — понятный отказ.
+  let blocked = false;
+  let retryAfter = 0;
+  for (let i = 0; i < 120; i += 1) {
+    const slot = takeTtsSlot(req("198.51.100.9"));
+    if (slot.ok) slot.release();
+    else {
+      blocked = true;
+      retryAfter = slot.retryAfter;
+      break;
+    }
+  }
+  check("один адрес не может бесконечно дёргать синтез", blocked && retryAfter >= 1, `Retry-After ${retryAfter} с`);
+  check("другой адрес при этом не страдает", takeTtsSlot(req("198.51.100.10")).ok);
+
   // Убираем временную папку: в ней лежали только тестовые голоса.
   fs.rmSync(temp, { recursive: true, force: true });
 

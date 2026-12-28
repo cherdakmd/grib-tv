@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { overlayPresets } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { DEFAULT_OVERLAY, normalizeOverlayConfig, overlayQuery } from "@/lib/overlay";
-import { apiError, json, readBody, str } from "@/lib/server";
+import { apiError, isUuid, json, readBody, str } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +37,7 @@ export async function POST(req: Request) {
 
   if (body.id) {
     const id = str(body.id);
+    if (!isUuid(id)) return apiError(404, "Пресет не найден.");
     const existing = await db.query.overlayPresets.findFirst({ where: eq(overlayPresets.id, id) });
     if (!existing) return apiError(404, "Пресет не найден.");
     await db.update(overlayPresets).set({ name, config, updatedAt: new Date() }).where(eq(overlayPresets.id, id));
@@ -53,6 +54,7 @@ export async function DELETE(req: Request) {
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return apiError(400, "Не указан id пресета.");
+  if (!isUuid(id)) return apiError(404, "Пресет не найден.");
   await db.delete(overlayPresets).where(eq(overlayPresets.id, id));
   return json({ presets: await list() });
 }

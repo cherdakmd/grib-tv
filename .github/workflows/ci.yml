@@ -50,6 +50,9 @@ jobs:
       - name: Подготовить runtime десктоп-приложения
         run: npm run desktop:prepare
 
+      - name: Проверка звука (Web Audio в заглушке)
+        run: npm run sound:check
+
       - name: Дымовой тест встроенного сервера (внешняя PostgreSQL)
         run: npm run smoke
 

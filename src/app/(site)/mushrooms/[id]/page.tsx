@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { influenceEvents, mushrooms } from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { getSession } from "@/lib/auth";
-import { listEventRows, toEventDTO } from "@/lib/server";
+import { isUuid, listEventRows, toEventDTO } from "@/lib/server";
 import {
   cn,
   formatAmount,
@@ -28,6 +28,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
+  if (!isUuid(id)) return { title: "Гриб не найден" };
   const m = await db.query.mushrooms.findFirst({ where: eq(mushrooms.id, id) });
   return { title: m ? m.name : "Гриб не найден" };
 }
@@ -49,6 +50,7 @@ function DetailBar({ label, value, bar, valueText }: { label: string; value: num
 export default async function MushroomDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await ensureSeed();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const m = await db.query.mushrooms.findFirst({ where: eq(mushrooms.id, id) });
   if (!m) notFound();
 

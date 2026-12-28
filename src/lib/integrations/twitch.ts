@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { integrationTokens } from "@/db/schema";
@@ -373,4 +374,59 @@ export async function twitchStatus(origin?: string): Promise<TwitchStatus> {
 export async function disconnectTwitch(): Promise<void> {
   await ensureSchema();
   await db.delete(integrationTokens).where(eq(integrationTokens.provider, PROVIDER));
+}
+
+// ===========================================================================
+// EventSub: проверка подписи колбэка.
+//
+// Twitch подписывает каждый вебхук секретом подписки:
+//   Twitch-Eventsub-Message-Signature = "sha256=" + HMAC(secret, id + timestamp + тело)
+// Без проверки кто угодно, кто дотянется до приложения, мог прислать «выкуп
+// награды» и подвинуть гриба. Секрет берём из окружения TWITCH_EVENTSUB_SECRET:
+// локальному приложению он не нужен (Twitch до localhost не достучится), а для
+// деплоя с публичным адресом — обязателен.
+// ===========================================================================
+
+export function eventSubSecret(): string {
+  return (process.env.TWITCH_EVENTSUB_SECRET ?? "").trim();
+}
+
+export type EventSubVerdict =
+  | { ok: true; signed: boolean }
+  | { ok: false; status: 403; error: string };
+
+/** Проверка подписи и свежести сообщения EventSub. Секрета нет — пропускаем. */
+export function verifyEventSub(headers: Headers, rawBody: string): EventSubVerdict {
+  const secret = eventSubSecret();
+  const signature = headers.get("twitch-eventsub-message-signature") ?? "";
+  const messageId = headers.get("twitch-eventsub-message-id") ?? "";
+  const timestamp = headers.get("twitch-eventsub-message-timestamp") ?? "";
+
+  if (!secret) {
+    // Не отказываем: иначе сломаются уже настроенные подписки без секрета.
+    // Но не советуем так жить на публичном адресе.
+    return { ok: true, signed: false };
+  }
+
+  if (!signature || !messageId || !timestamp) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Нет подписи EventSub. Проверьте, что подписка создана с тем же секретом, что в TWITCH_EVENTSUB_SECRET.",
+    };
+  }
+
+  // Защита от повторов: Twitch шлёт свежие timestamp, старое сообщение — чужое.
+  const sentAt = Date.parse(timestamp);
+  if (!Number.isFinite(sentAt) || Math.abs(Date.now() - sentAt) > 10 * 60_000) {
+    return { ok: false, status: 403, error: "Сообщение EventSub просрочено (больше 10 минут) — повторы не принимаем." };
+  }
+
+  const expected =
+    "sha256=" +
+    createHmac("sha256", secret).update(`${messageId}${timestamp}${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  const valid = a.length === b.length && timingSafeEqual(a, b);
+  return valid ? { ok: true, signed: true } : { ok: false, status: 403, error: "Подпись EventSub не сошлась." };
 }

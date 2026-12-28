@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { mushrooms } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { toMushroomDTO } from "@/lib/server";
+import { isUuid, toMushroomDTO } from "@/lib/server";
 import MushroomStudio from "@/components/MushroomStudio";
 
 export const metadata: Metadata = { title: "Редактировать гриб" };
@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 
 export default async function EditMushroomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Битый id (не UUID) — это 404, а не падение Postgres.
+  if (!isUuid(id)) notFound();
   const session = await getSession();
   if (!session) redirect(`/login?next=/mushrooms/${id}/edit`);
 

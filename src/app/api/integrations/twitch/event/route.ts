@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { channelRewards } from "@/db/schema";
-import { applyInfluence, json, readBody, str } from "@/lib/server";
+import { applyInfluence, json, str } from "@/lib/server";
+import { verifyEventSub } from "@/lib/integrations/twitch";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,19 @@ export async function GET() {
 // награды за баллы канала. Сообщения чата НЕ управляют грибом: если на колбэк
 // всё ещё приходит channel.chat.message, мы просто подтверждаем приём.
 export async function POST(req: Request) {
-  const body = await readBody(req);
+  // Сначала подпись, потом любые действия: без проверки кто угодно мог
+  // прислать «выкуп награды» и подвинуть гриба.
+  const raw = await req.text();
+  const verdict = verifyEventSub(req.headers, raw);
+  if (!verdict.ok) return json({ ok: false, error: verdict.error }, { status: verdict.status });
+
+  let body: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    body = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return json({ ok: false, error: "Нужен JSON от Twitch EventSub." }, { status: 400 });
+  }
 
   // 1) EventSub webhook verification challenge.
   if (typeof body.challenge === "string" && (body.subscription || body.subscription_type)) {

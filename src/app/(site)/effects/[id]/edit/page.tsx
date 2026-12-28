@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { effects } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { toEffectDTO } from "@/lib/server";
+import { isUuid, toEffectDTO } from "@/lib/server";
 import EffectForm from "@/components/EffectForm";
 
 export const metadata: Metadata = { title: "Редактировать эффект" };
@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 
 export default async function EditEffectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Битый id (не UUID) — это 404, а не падение Postgres.
+  if (!isUuid(id)) notFound();
   const session = await getSession();
   if (!session) redirect(`/login?next=/effects/${id}/edit`);
 
