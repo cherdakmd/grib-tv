@@ -1915,7 +1915,7 @@ try {
         res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "model overloaded" }));
         return;
       }
-      const content = aiMode === "long" ? "Спасибо тебе огромное за этот донат, дорогой друг, я прямо расчувствовался и сейчас пойду пить чай с сахаром, а потом ещё добавки попрошу" : "Аня, спасибо! Наливаю себе целую банку.";
+      const content = aiMode === "emoji" ? "🍄🍄🍄" : aiMode === "long" ? "Спасибо тебе огромное за этот донат, дорогой друг, я прямо расчувствовался и сейчас пойду пить чай с сахаром, а потом ещё добавки попрошу" : "Аня, спасибо! Наливаю себе целую банку.";
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content } }] }));
     });
   });
@@ -1979,6 +1979,35 @@ try {
     `source=${aiFailBody.source}, error=${aiFailBody.error}`,
   );
 
+  // Одно событие — одна фраза: пульт и оверлей открыты одновременно, и оба
+  // слышат один донат. Второй клиент обязан получить ту же фразу, а модель —
+  // не дёргаться второй раз.
+  aiMode = "ok"; // после проверки падения провайдера возвращаем нормальный ответ
+  const callsBefore = aiSeen.calls;
+  const firstForEvent = await askAi({ eventId: "evt-smoke-1" });
+  const firstForEventBody = await firstForEvent.json().catch(() => ({}));
+  const secondForEvent = await askAi({ eventId: "evt-smoke-1" });
+  const secondForEventBody = await secondForEvent.json().catch(() => ({}));
+  check(
+    "на одно событие — одна фраза: второй клиент берёт её из кэша",
+    firstForEvent.status === 200 &&
+      secondForEvent.status === 200 &&
+      secondForEventBody.text === firstForEventBody.text &&
+      secondForEventBody.cached === true &&
+      aiSeen.calls === callsBefore + 1,
+    `«${secondForEventBody.text}», запросов к модели: ${aiSeen.calls - callsBefore}`,
+  );
+
+  aiMode = "emoji";
+  const aiEmoji = await askAi({ eventId: "" });
+  const aiEmojiBody = await aiEmoji.json().catch(() => ({}));
+  check(
+    "одни эмодзи в ответе → заготовка (озвучивать нечего)",
+    aiEmoji.status === 200 && aiEmojiBody.source === "fallback" && aiEmojiBody.text === "Спасибо за донат!",
+    `source=${aiEmojiBody.source}, error=${aiEmojiBody.error}`,
+  );
+  aiMode = "ok";
+
   await patchSpeech({ enabled: true, provider: "custom", baseUrl: aiBase, model: "smoke-model", perMinute: 2 });
   const aiBusy = await askAi();
   const aiBusyBody = await aiBusy.json().catch(() => ({}));
@@ -1996,6 +2025,33 @@ try {
     "длинная фраза обрезается по границе слова и по лимиту",
     aiLong.status === 200 && aiLongBody.source === "ai" && aiLongBody.text.length <= 61 && !/\s$/.test(aiLongBody.text),
     `${aiLongBody.text.length} зн.: «${aiLongBody.text}»`,
+  );
+
+  // Настройки голоса, звука и ИИ — часть резервной копии, но ключ в неё не
+  // попадает: копию можно отдать в поддержку, а ключ остаётся у стримера.
+  const aiBackup = await fetch(`${base}/api/backup`, { headers: { cookie } });
+  const aiBackupJson = await aiBackup.json().catch(() => ({}));
+  check(
+    "в резервную копию входят голос и звук, а ключ ИИ — нет",
+    aiBackup.status === 200 &&
+      aiBackupJson?.settings?.speech?.ai?.baseUrl === aiBase &&
+      aiBackupJson?.settings?.speech?.ai?.key === "" &&
+      aiBackupJson?.settings?.speech?.ai?.hasKey === true &&
+      typeof aiBackupJson?.settings?.sound === "object",
+    `speech.ai.key=«${aiBackupJson?.settings?.speech?.ai?.key}», hasKey=${aiBackupJson?.settings?.speech?.ai?.hasKey}`,
+  );
+
+  const aiRestore = await fetch(`${base}/api/backup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ confirm: "ВОССТАНОВИТЬ", data: aiBackupJson }),
+  });
+  const afterRestore = await fetch(`${base}/api/integrations/settings`, { headers: { cookie } });
+  const restoredAi = (await afterRestore.json().catch(() => ({})))?.settings?.speech?.ai;
+  check(
+    "восстановление копии возвращает настройки голоса и ИИ, не теряя ключ",
+    aiRestore.status === 200 && restoredAi?.baseUrl === aiBase && restoredAi?.model === "smoke-model" && restoredAi?.hasKey === true,
+    `HTTP ${aiRestore.status}, baseUrl=${restoredAi?.baseUrl}, hasKey=${restoredAi?.hasKey}`,
   );
 
   await patchSpeech({ enabled: false, provider: "custom", baseUrl: aiBase, model: "smoke-model" });

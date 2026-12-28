@@ -27,7 +27,7 @@ type Speech = {
   /** Нейросетевой голос выбран пользователем. */
   engine: "piper" | "system";
   /** Сказать реплику события (если включено). */
-  sayEvent: (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => void;
+  sayEvent: (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source">) => void;
   /** Почему ИИ-реплика не получилась (если включена) — для подсказки в UI. */
   aiNotice: string | null;
   /** Почему голос молчит (нет русского системного голоса, не удалось посчитать и т.п.). */
@@ -178,7 +178,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   );
 
   const sayEvent = useCallback(
-    (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => {
+    (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source">) => {
       if (!settings.enabled || !settings.events) return;
       const line = speechForEvent(event, settings.phrases);
       if (!settings.ai?.enabled) {
@@ -191,6 +191,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
       const label = SPEECH_EVENTS.find((item) => item.code === String(event.effectCode ?? ""))?.label;
       void requestAiLine({
         kind: "event",
+        eventId: String(event.id ?? ""),
         code: String(event.effectCode ?? ""),
         label,
         name: String(event.actorName ?? "").trim() || undefined,

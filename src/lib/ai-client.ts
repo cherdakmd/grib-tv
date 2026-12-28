@@ -9,6 +9,8 @@
 
 export type AiLineRequest = {
   kind: "event" | "chatter";
+  /** id события из журнала: по нему пульт и оверлей говорят одну и ту же фразу. */
+  eventId?: string;
   code?: string;
   label?: string;
   name?: string;

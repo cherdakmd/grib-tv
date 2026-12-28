@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
-import { generateAiLine, normalizeAiSettings, aiReadiness, takeAiSlot, type AiContext } from "@/lib/ai";
+import {
+  eventLine,
+  generateAiLine,
+  normalizeAiSettings,
+  aiReadiness,
+  rememberEventLine,
+  takeAiSlot,
+  type AiContext,
+} from "@/lib/ai";
 import { normalizeSpeechSettings } from "@/lib/speech";
 import { getSettingsRow, json, readBody } from "@/lib/server";
 
@@ -65,6 +73,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: ready.reason, hint: ready.hint }, { status: 400 });
   }
 
+  const eventId = typeof body.eventId === "string" ? body.eventId.slice(0, 80) : "";
+  // Одно событие — одна фраза. Пульт и оверлей открыты одновременно, и без
+  // этого кэша каждый спросил бы модель: два запроса из квоты и два разных
+  // текста про один донат.
+  if (eventId) {
+    const known = eventLine(eventId);
+    if (known) return json({ text: known, source: "ai", cached: true, ms: 0 });
+  }
+
   const slot = takeAiSlot(ipOf(request), ai.perMinute);
   if (!slot.ok) {
     return NextResponse.json(
@@ -75,6 +92,7 @@ export async function POST(request: Request) {
 
   const fallback = typeof body.fallback === "string" ? body.fallback.replace(/\s+/g, " ").trim().slice(0, 200) : "";
   const result = await generateAiLine(readContext(body), ai, fallback);
+  if (eventId && result.source === "ai") rememberEventLine(eventId, result.text);
   return json({
     text: result.text,
     source: result.source,

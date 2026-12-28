@@ -245,7 +245,12 @@ export function cleanAiLine(raw: unknown, maxChars = DEFAULT_AI.maxChars): strin
   // «Гриб: …», «**…**», «„…“» — модель любит оформление, а в эфире оно лишнее.
   text = text.replace(/^\s*(гриб|комбуча|scoby)\s*:\s*/i, "");
   text = text.replace(/^[*_«"'„“(\[]+/, "").replace(/[*_»"'“”)\]]+$/, "");
-  text = text.replace(/\*+/g, "").replace(/\s+/g, " ").trim();
+  text = text.replace(/\*+/g, "");
+  // Кавычки в речи не звучат — выкидываем их совсем, иначе TTS читает «ёжик
+  // закрывающая кавычка молодец» с паузами не там.
+  text = text.replace(/[«»„“”‟"“]+/g, "").replace(/\s+/g, " ").trim();
+  // Одни эмодзи или знаки — озвучивать нечего, честнее сказать заготовку.
+  if (!/\p{L}/u.test(text)) return "";
   if (text.length > maxChars) {
     // Режем по границе слова, чтобы фраза не обрывалась на полуслове.
     const cut = text.slice(0, maxChars);
@@ -333,6 +338,53 @@ export async function generateAiLine(
     const nice = /abort|timeout/i.test(reason) ? `модель не ответила за ${Math.round(timeoutMs / 100) / 10} с` : reason;
     return done("fallback", fallback, nice);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Одна фраза на событие: пульт и оверлей говорят одно и то же.
+//
+// Стример держит открытыми и пульт, и оверлей в OBS. Оба слышат одно событие и
+// оба позвали бы модель — два запроса из квоты и две разные фразы про один и
+// тот же донат. Поэтому фраза запоминается по id события: второй клиент
+// получает её из кэша, а модель спрашиваем один раз.
+// ---------------------------------------------------------------------------
+
+const EVENT_CACHE_LIMIT = 200;
+const EVENT_CACHE_TTL_MS = 10 * 60_000;
+const eventLines = new Map<string, { text: string; at: number }>();
+
+/** Запомнить фразу события (id из журнала влияний). */
+export function rememberEventLine(eventId: string, text: string, now = Date.now()): void {
+  const key = String(eventId ?? "").trim();
+  if (!key || !text) return;
+  eventLines.set(key, { text, at: now });
+  // Просроченные — вон, лишние старые — тоже: журнал короткий, память не течёт.
+  for (const [id, entry] of eventLines) {
+    if (now - entry.at > EVENT_CACHE_TTL_MS) eventLines.delete(id);
+  }
+  while (eventLines.size > EVENT_CACHE_LIMIT) {
+    const oldest = eventLines.keys().next().value;
+    if (oldest === undefined) break;
+    eventLines.delete(oldest);
+  }
+}
+
+/** Фраза, которую уже сказали про это событие (или null). */
+export function eventLine(eventId: string, now = Date.now()): string | null {
+  const key = String(eventId ?? "").trim();
+  if (!key) return null;
+  const entry = eventLines.get(key);
+  if (!entry) return null;
+  if (now - entry.at > EVENT_CACHE_TTL_MS) {
+    eventLines.delete(key);
+    return null;
+  }
+  return entry.text;
+}
+
+/** Для тестов: забыть все запомненные фразы. */
+export function resetEventLines(): void {
+  eventLines.clear();
 }
 
 // ---------------------------------------------------------------------------

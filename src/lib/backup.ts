@@ -11,6 +11,8 @@ import {
   streamGoals,
 } from "@/db/schema";
 import { normalizeLook, parseGrowthLog } from "./game";
+import { normalizeSoundSettings } from "./sound";
+import { normalizeSpeechSettings, publicSpeechSettings } from "./speech";
 import { ensureSeed } from "./seed";
 
 // ===========================================================================
@@ -61,6 +63,11 @@ export async function createBackup(): Promise<BackupPayload> {
         donationGoalAmount: settingsRow.donationGoalAmount,
         donationGoalTitle: settingsRow.donationGoalTitle,
         donationGoalStartedAt: settingsRow.donationGoalStartedAt,
+        // Звук и голос тоже часть настройки: без них после переустановки
+        // приходится заново выбирать голос и вписывать ключ ИИ. Ключ в копию
+        // не попадает — publicSpeechSettings() его вырезает.
+        sound: normalizeSoundSettings((settingsRow as { sound?: unknown }).sound),
+        speech: publicSpeechSettings(normalizeSpeechSettings((settingsRow as { speech?: unknown }).speech)),
       }
     : null;
 
@@ -279,6 +286,13 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
 
   const settings = payload.settings as Record<string, unknown> | undefined;
   if (settings) {
+    // Ключ ИИ в копии не лежит (его вырезали при экспорте), поэтому при
+    // восстановлении оставляем тот, что уже введён на этом компьютере.
+    const current = await db.query.appSettings.findFirst();
+    const storedSpeech = normalizeSpeechSettings((current as { speech?: unknown } | undefined)?.speech);
+    const incomingSpeech = settings.speech && typeof settings.speech === "object" ? normalizeSpeechSettings(settings.speech) : null;
+    const keepKey = incomingSpeech ? { ...incomingSpeech, ai: { ...incomingSpeech.ai, key: incomingSpeech.ai.key || storedSpeech.ai.key } } : null;
+    const incomingSound = settings.sound && typeof settings.sound === "object" ? normalizeSoundSettings(settings.sound) : null;
     await db
       .update(appSettings)
       .set({
@@ -290,6 +304,8 @@ export async function restoreBackup(raw: unknown): Promise<RestoreResult> {
         donationGoalAmount: Number(settings.donationGoalAmount ?? 0),
         donationGoalTitle: String(settings.donationGoalTitle ?? "").slice(0, 120),
         donationGoalStartedAt: toDate(settings.donationGoalStartedAt) ?? new Date(),
+        ...(incomingSound ? { sound: incomingSound as never } : {}),
+        ...(keepKey ? { speech: keepKey as never } : {}),
         updatedAt: new Date(),
       })
       .where(eq(appSettings.id, 1));
