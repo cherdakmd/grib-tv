@@ -1,5 +1,8 @@
 import { desc, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { normalizeSpeechSettings } from "@/lib/speech";
+import { effectiveVoice, listPiperVoices } from "@/lib/voice/piper";
+import { isRussianVoice, parseVoice } from "@/lib/voice/catalog";
 import { donations, influenceEvents } from "@/db/schema";
 import { twitchStatus } from "./integrations/twitch";
 import { daStatus, peekDonationAlerts } from "./donationalerts";
@@ -36,6 +39,11 @@ const minutesSince = (iso: string | null): number | null =>
 
 export async function runDiagnostics(): Promise<DiagnosticsReport> {
   const [twitch, da, rewards] = await Promise.all([twitchStatus(), daStatus(), rewardsStatus()]);
+  const settingsRow = await db.query.appSettings.findFirst();
+  const speech = normalizeSpeechSettings((settingsRow as { speech?: unknown } | undefined)?.speech);
+  const parsedVoice = parseVoice(speech.voice);
+  const installedVoices = parsedVoice.engine === "piper" ? await listPiperVoices() : [];
+  const speakingVoice = parsedVoice.engine === "piper" ? await effectiveVoice(parsedVoice.id) : null;
   const daPeek = await peekDonationAlerts();
   const donationPoll = donationPollerState();
   const rewardPoll = rewardPollerState();
@@ -210,6 +218,43 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
               ? `Опрос раз в 10 с · последний ${minutesSince(rewardPoll.lastRun)} мин назад · применено ${rewardPoll.lastProcessed}`
               : "Тикер ещё не сработал — откройте пульт или оверлей",
         },
+  );
+
+  // --- Голос гриба ---------------------------------------------------------
+  // Раньше при выборе «Нейросеть» без установленной модели приложение молча
+  // переходило на системный голос — и могло заговорить украинским или
+  // английским. Теперь это видно здесь.
+  checks.push(
+    parsedVoice.engine === "system"
+      ? {
+          id: "voice-engine",
+          label: "Голос гриба",
+          level: "warn",
+          detail: "Выбран системный Web Speech — звучание зависит от голосов Windows / macOS / Linux",
+          hint: "Для стабильного русского голоса выберите «Нейросеть · Piper» и поставьте модель в «Настройки → Голос и реплики».",
+        }
+      : !speakingVoice
+        ? {
+            id: "voice-engine",
+            label: "Голос гриба",
+            level: "warn",
+            detail: installedVoices.length === 0 ? "Нейросеть выбрана, но ни одного голоса не установлено" : "Выбранный голос не найден на диске",
+            hint: "Поставьте голос одной кнопкой из каталога: «Настройки → Голос и реплики → Каталог голосов».",
+          }
+        : !isRussianVoice(speakingVoice)
+          ? {
+              id: "voice-engine",
+              label: "Голос гриба",
+              level: "warn",
+              detail: `Голос «${speakingVoice.label}» (${speakingVoice.lang}) не русский — фразы прочитает с акцентом`,
+              hint: "Русские голоса каталога: Ирина, Дмитрий, Денис, Руслан. Остальные — для мемов и цитат.",
+            }
+          : {
+              id: "voice-engine",
+              label: "Голос гриба",
+              level: "ok",
+              detail: `${speakingVoice.label} · ${speakingVoice.lang} · ${speakingVoice.quality} · ${speakingVoice.sampleRate} Гц`,
+            },
   );
 
   // --- Журнал событий ------------------------------------------------------

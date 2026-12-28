@@ -27,6 +27,8 @@ type Speech = {
   engine: "piper" | "system";
   /** Сказать реплику события (если включено). */
   sayEvent: (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => void;
+  /** Почему голос молчит (нет русского системного голоса, не удалось посчитать и т.п.). */
+  notice: string | null;
 };
 
 function pickVoice(voices: SpeechSynthesisVoice[], name: string): SpeechSynthesisVoice | null {
@@ -34,8 +36,10 @@ function pickVoice(voices: SpeechSynthesisVoice[], name: string): SpeechSynthesi
     const exact = voices.find((v) => v.name === name);
     if (exact) return exact;
   }
-  // Без явного выбора — русский, иначе первый попавшийся.
-  return voices.find((v) => v.lang?.toLowerCase().startsWith("ru")) ?? voices[0] ?? null;
+  // Русский — только русский. Раньше брался voices[0], и на машине без русского
+  // системного голоса гриб говорил украинским или английским: «а чего он на
+  // украинском?». Лучше промолчать и сказать об этом, чем подменить язык.
+  return voices.find((v) => v.lang?.toLowerCase().startsWith("ru")) ?? null;
 }
 
 /** Кэш готовых WAV: одну и ту же фразу не считаем дважды. */
@@ -44,6 +48,7 @@ const WAV_CACHE_LIMIT = 40;
 
 export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   const [voices, setVoices] = useState<Array<{ name: string; lang: string }>>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const lastAt = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const engine = parseVoice(settings.voice).engine;
@@ -115,12 +120,19 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
         const list = window.speechSynthesis.getVoices();
         const utter = new SpeechSynthesisUtterance(line);
         const voice = pickVoice(list, settings.voice);
-        if (voice) {
-          utter.voice = voice;
-          utter.lang = voice.lang;
-        } else {
-          utter.lang = "ru-RU";
+        if (!voice) {
+          // Русского голоса в системе нет. Говорить чужим голосом не будем:
+          // пользователь должен понять, почему тишина, и поставить Piper.
+          setNotice(
+            list.length === 0
+              ? "В системе нет голосов Web Speech. Поставьте голос Piper в настройках — он не зависит от Windows."
+              : "В системе нет русского голоса Web Speech — молчим, чтобы не говорить с чужим акцентом. Поставьте голос Piper.",
+          );
+          return;
         }
+        setNotice(null);
+        utter.voice = voice;
+        utter.lang = voice.lang;
         utter.rate = settings.rate;
         utter.pitch = settings.pitch;
         utter.volume = Math.min(1, Math.max(0, settings.volume / 100));
@@ -145,7 +157,14 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
 
       // Нейросетевой голос: системные голоса не нужны вообще.
       if (engine === "piper") {
-        void sayWithEngine(line).catch(() => speakSystem(line));
+        void sayWithEngine(line).catch((error: unknown) => {
+          // Молчаливая подмена движка — худший вариант: человек слышит чужой
+          // голос и не понимает, почему. Объясняем и только потом пробуем
+          // системный голос (и только русский).
+          const reason = error instanceof Error ? error.message : String(error);
+          setNotice(`Голос Piper не сработал (${reason}). Проверьте «Настройки → Голос и реплики».`);
+          speakSystem(line);
+        });
         return;
       }
       speakSystem(line);
@@ -162,7 +181,7 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
     [settings.enabled, settings.events, settings.phrases, speak],
   );
 
-  return { speak, voices, supported, engine, sayEvent };
+  return { speak, voices, supported, engine, sayEvent, notice };
 }
 
 /**
@@ -173,7 +192,13 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
 export function useEventSpeech(
   events: EventDTO[] | undefined,
   settings: SpeechSettings,
-): { speak: (text: string) => void; voices: Array<{ name: string; lang: string }>; supported: boolean; engine: "piper" | "system" } {
+): {
+  speak: (text: string) => void;
+  voices: Array<{ name: string; lang: string }>;
+  supported: boolean;
+  engine: "piper" | "system";
+  notice: string | null;
+} {
   const speech = useSpeech(settings);
   const lastId = useRef<string | null>(null);
   const sayRef = useRef(speech.sayEvent);
@@ -196,7 +221,13 @@ export function useEventSpeech(
     sayRef.current(top);
   }, [events, settings.enabled]);
 
-  return { speak: speech.speak, voices: speech.voices, supported: speech.supported, engine: speech.engine };
+  return {
+    speak: speech.speak,
+    voices: speech.voices,
+    supported: speech.supported,
+    engine: speech.engine,
+    notice: speech.notice,
+  };
 }
 
 /** Болтовня питомца: реплика по настроению и надетой фразе. */

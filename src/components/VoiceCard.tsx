@@ -38,6 +38,8 @@ import { desktopBridge } from "@/lib/desktop";
 import {
   parseVoice,
   piperVoiceString,
+  SYSTEM_VOICE,
+  isRussianVoice,
   voiceLabelOf,
   type PiperPreset,
   type PiperVoiceInfo,
@@ -125,7 +127,7 @@ function mb(bytes: number): string {
 
 export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initial?: SpeechSettings; replica?: string }) {
   const [settings, setSettings] = useState<SpeechSettings>(() => normalizeSpeechSettings(initial));
-  const { voices, supported, speak } = useSpeech({ ...settings, enabled: true }, 400);
+  const { voices, supported, speak, notice: voiceNotice } = useSpeech({ ...settings, enabled: true }, 400);
   const [tab, setTab] = useState<TabId>("voices");
   const [catalog, setCatalog] = useState<CatalogState>(EMPTY_CATALOG);
   const [saved, setSaved] = useState(false);
@@ -150,6 +152,16 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   const installed = catalog.installed;
   const activeLabel = useMemo(() => voiceLabelOf(settings.voice, installed), [settings.voice, installed]);
   const selectedMissing = engine === "piper" && parsed.id !== "" && !installed.some((v) => v.id === parsed.id);
+  // Какой голос реально заговорит: выбранный, иначе русский по умолчанию.
+  const activeVoice =
+    engine !== "piper"
+      ? null
+      : (installed.find((v) => v.id === parsed.id) ??
+        installed.find((v) => String(v.lang || "").toLowerCase().startsWith("ru")) ??
+        installed[0] ??
+        null);
+  const foreignVoice = Boolean(activeVoice) && !isRussianVoice(activeVoice);
+  const noPiperVoice = engine === "piper" && installed.length === 0;
 
   const refreshCatalog = useCallback(async () => {
     try {
@@ -550,7 +562,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
             </button>
             <button
               type="button"
-              onClick={() => update({ voice: "" })}
+              onClick={() => update({ voice: SYSTEM_VOICE })}
               aria-pressed={engine === "system"}
               className={cn(
                 "rounded-2xl border p-3 text-left transition",
@@ -570,6 +582,24 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               </span>
             </button>
           </div>
+
+          {noPiperVoice && (
+            <p className="rounded-2xl border border-amber-500/30 bg-amber-400/10 px-3 py-2 text-[0.74rem] font-bold text-[#8a6208]">
+              Нейросеть выбрана, но ни одного голоса не установлено — поставить можно ниже, из каталога (одна кнопка).
+              Пока фразы молчат: чужим системным голосом говорить не будем.
+            </p>
+          )}
+          {foreignVoice && activeVoice && (
+            <p className="rounded-2xl border border-amber-500/30 bg-amber-400/10 px-3 py-2 text-[0.74rem] font-bold text-[#8a6208]">
+              Голос «{activeVoice.label}» не русский ({activeVoice.lang || activeVoice.id}). Русские фразы он прочитает с
+              чужим акцентом — если нужен русский, выберите Ирину, Дмитрия, Дениса или Руслана.
+            </p>
+          )}
+          {voiceNotice && (
+            <p className="rounded-2xl border border-berry/25 bg-berry/10 px-3 py-2 text-[0.74rem] font-bold text-berry">
+              {voiceNotice}
+            </p>
+          )}
 
           {/* ---------- УСТАНОВЛЕННЫЕ ГОЛОСА ---------- */}
           <div id="settings-my-voices" className="scroll-mt-24 rounded-2xl border border-tea-700/12 bg-white/60 p-3">

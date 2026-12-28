@@ -127,7 +127,7 @@ export default function Simulator({
   useSoundCues(data?.events, soundSettings, art);
 
   // Голос гриба: комментирует события и иногда говорит свою реплику из гардероба.
-  useEventSpeech(data?.events, speech);
+  const voice = useEventSpeech(data?.events, speech);
   useChatterSpeech(speech, data?.mushroom?.mood, data?.mushroom?.replica, 90_000);
 
   // Cooldown countdown.
@@ -347,6 +347,16 @@ export default function Simulator({
             {formError && (
               <div className="pop-in mb-3 rounded-xl border border-berry/25 bg-berry/10 px-3 py-2 text-[0.82rem] font-bold text-berry">
                 {formError}
+              </div>
+            )}
+
+            {/* Голос включён, но молчит — говорим почему, а не подменяем язык. */}
+            {speech.enabled && voice.notice && (
+              <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-400/10 px-3 py-2 text-[0.78rem] font-bold text-[#8a6208]">
+                {voice.notice}{" "}
+                <a href="/settings#settings-voice" className="underline decoration-dotted">
+                  Настроить голос
+                </a>
               </div>
             )}
 

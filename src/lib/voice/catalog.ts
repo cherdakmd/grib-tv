@@ -222,6 +222,9 @@ export function presetAllUrls(preset: PiperPreset, bases: string[] = PIPER_VOICE
 
 export const VOICE_PREFIX = "piper:";
 
+/** Явный выбор системного голоса Web Speech (в настройках это строка "system"). */
+export const SYSTEM_VOICE = "system";
+
 export function piperVoiceString(id: string): string {
   return `${VOICE_PREFIX}${id}`;
 }
@@ -233,12 +236,25 @@ export type ParsedVoice = {
 };
 
 /** Разбор строки голоса: `piper:irina` — наш, всё остальное — системное имя. */
+/**
+ * Что означает строка голоса в настройках.
+ *
+ *   ""            — нейросеть Piper с голосом по умолчанию (русский, если он есть);
+ *   "piper:<id>"  — конкретная модель Piper;
+ *   "system"      — системный Web Speech (браузер/Windows), выбран осознанно;
+ *   любое имя     — конкретный системный голос (старые настройки);
+ *   "gribo:<id>"  — наследие eSpeak: считаем «голос не выбран», но движок Piper.
+ *
+ * Раньше пустая строка означала системный голос: приложение с установленными
+ * русскими моделями могло заговорить голосом ОС — например украинским, если
+ * другого в системе нет. Теперь «пусто» = «нейросеть по умолчанию».
+ */
 export function parseVoice(voice: string | undefined | null): ParsedVoice {
   const value = String(voice ?? "").trim();
+  if (value === "system" || value === SYSTEM_VOICE) return { engine: "system", id: "" };
   if (value.startsWith(VOICE_PREFIX)) return { engine: "piper", id: value.slice(VOICE_PREFIX.length) };
-  // Старые настройки (1.20.0 и раньше) хранили `gribo:<id>` — синтез eSpeak
-  // больше не нужен, поэтому такой выбор считаем «голос не выбран».
   if (value.startsWith("gribo:")) return { engine: "piper", id: "" };
+  if (!value) return { engine: "piper", id: "" };
   return { engine: "system", id: value };
 }
 
@@ -250,7 +266,18 @@ export function isEngineVoice(voice: string | undefined | null): boolean {
 /** Подпись голоса для интерфейса: своё имя, иначе id. */
 export function voiceLabelOf(voice: string | undefined | null, list: PiperVoiceInfo[] = []): string {
   const parsed = parseVoice(voice);
-  if (parsed.engine === "system") return parsed.id || "как в системе";
-  if (!parsed.id) return "голос не выбран";
+  if (parsed.engine === "system") return parsed.id || "системный (Web Speech)";
+  if (!parsed.id) {
+    // «По умолчанию» — это не «не выбран»: называем голос, который заговорит.
+    const russian = list.find((v) => String(v.lang || "").toLowerCase().startsWith("ru"));
+    const fallback = russian ?? list[0];
+    return fallback ? `${fallback.label} · по умолчанию` : "по умолчанию (голос не установлен)";
+  }
   return list.find((v) => v.id === parsed.id)?.label ?? parsed.id;
+}
+
+/** Русский ли голос. Русские фразы нерусская модель прочитает с акцентом. */
+export function isRussianVoice(info: { lang?: string; id?: string } | null | undefined): boolean {
+  if (!info) return false;
+  return String(info.lang || info.id || "").toLowerCase().startsWith("ru");
 }

@@ -49,7 +49,14 @@ export { phonemize, pcmToWav, VOICE_SAMPLE_RATE, warmup } from "./engine";
 /** Ограничение на длину фразы: в эфире грибу хватает одной-двух фраз. */
 export const MAX_TEXT = 320;
 
-export type WavResult = { wav: Buffer; durationMs: number; voiceLabel: string; sampleRate: number };
+export type WavResult = {
+  wav: Buffer;
+  durationMs: number;
+  voiceLabel: string;
+  sampleRate: number;
+  /** Локаль модели (ru_RU, uk_UA…) — чтобы клиент видел, каким языком говорит. */
+  voiceLang: string;
+};
 
 export type SynthOptions = {
   /** Темп 0.6..1.6 — множитель к скорости голоса. */
@@ -76,6 +83,7 @@ export async function synthesizeWav(text: string, voice: string, opts: SynthOpti
     durationMs: result.durationMs,
     voiceLabel: info?.label ?? result.voiceLabel,
     sampleRate: result.sampleRate,
+    voiceLang: info?.lang ?? "",
   };
 }
 

@@ -26,9 +26,17 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "grib-voices-"));
 process.env.GRIB_VOICES_DIR = temp;
 
 import { engineModuleUrl, phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
-import { installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
+import { defaultVoiceId, effectiveVoice, installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
 import { MAX_TEXT, NoVoiceError, synthesizeWav } from "../src/lib/voice";
-import { parseVoice, piperVoiceString, presetSources, presetUrls, PIPER_PRESETS } from "../src/lib/voice/catalog";
+import {
+  parseVoice,
+  piperVoiceString,
+  presetSources,
+  presetUrls,
+  PIPER_PRESETS,
+  isRussianVoice,
+  SYSTEM_VOICE,
+} from "../src/lib/voice/catalog";
 import { extractVoiceFromZip, listZip } from "../src/lib/voice/zip";
 import { probe, sourceLabel } from "../src/lib/voice/net";
 import http from "node:http";
@@ -244,6 +252,54 @@ async function main(): Promise<void> {
       irinaSources.some((source) => source.kind === "onnx" && (source.onnx ?? "").endsWith(".onnx")),
     irinaSources.map((source) => `${source.label}:${source.kind}`).join(", "),
   );
+
+  // --- Язык голоса: пустая строка — это Piper, а не системный голос -------
+  check(
+    "«голос не выбран» = нейросеть по умолчанию, а не голос системы",
+    parseVoice("").engine === "piper" && parseVoice("").id === "",
+    `engine=${parseVoice("").engine}`,
+  );
+  check(
+    "системный голос включается только явно",
+    parseVoice(SYSTEM_VOICE).engine === "system" && parseVoice("Microsoft Irina").engine === "system",
+  );
+  check(
+    "русскость голоса определяется по локали",
+    isRussianVoice({ lang: "ru_RU" }) && !isRussianVoice({ lang: "uk_UA" }) && !isRussianVoice(null),
+  );
+
+  // Два «голоса» на диске: русский и украинский. По умолчанию обязан звучать русский,
+  // иначе гриб с русскими фразами заговорит украинским — это и была жалоба.
+  const langOnnx = fs.readFileSync(path.join(here, "fixtures", "piper-toy.onnx"));
+  const langConfigBase = JSON.parse(fs.readFileSync(path.join(here, "fixtures", "piper-toy.onnx.json"), "utf8")) as Record<string, unknown>;
+  const withLang = (code: string, espeak: string) => ({
+    ...langConfigBase,
+    language: { code, family: code.slice(0, 2), region: code.slice(3), name_english: code, name_native: code },
+    espeak: { voice: espeak, language: espeak },
+  });
+  await installVoice("uk_UA-lada-x_low", langOnnx, Buffer.from(JSON.stringify(withLang("uk_UA", "uk"))), { label: "Лада" });
+  await installVoice("ru_RU-irina-medium", langOnnx, Buffer.from(JSON.stringify(withLang("ru_RU", "ru"))), { label: "Ирина" });
+  const listed = await listPiperVoices();
+  const fallback = await defaultVoiceId();
+  check(
+    "по умолчанию выбирается русский голос, даже если украинский установлен раньше",
+    listed[0]?.id === "ru_RU-irina-medium" && fallback === "ru_RU-irina-medium",
+    `первый=${listed[0]?.id}, по умолчанию=${fallback}`,
+  );
+  const eff = await effectiveVoice("uk_UA-lada-x_low");
+  check(
+    "явно выбранный нерусский голос уважается, но виден как нерусский",
+    eff?.id === "uk_UA-lada-x_low" && !isRussianVoice(eff),
+    `id=${eff?.id}, lang=${eff?.lang}`,
+  );
+  const missingEff = await effectiveVoice("ru_RU-нет-такого");
+  check(
+    "если выбранный голос удалён — берётся русский по умолчанию",
+    missingEff?.id === "ru_RU-irina-medium",
+    `id=${missingEff?.id}`,
+  );
+  await removeVoice("uk_UA-lada-x_low");
+  await removeVoice("ru_RU-irina-medium");
 
   // --- Защита синтеза: без входа в аккаунт нельзя положить эфир ----------
   const { takeTtsSlot, ttsStats } = await import("../src/lib/voice/guard");

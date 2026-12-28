@@ -1208,6 +1208,7 @@ try {
     diagLevels.get("twitch-token") === "warn" &&
       diagLevels.get("donations-auth") === "warn" &&
       diagLevels.get("rewards-manage") === "warn" &&
+      ["warn", "ok"].includes(diagLevels.get("voice-engine")),
       diag.ok === true,
     `ok=${diag.ok}, twitch=${diagLevels.get("twitch-token")}, da=${diagLevels.get("donations-auth")}, rewards=${diagLevels.get("rewards-manage")}`,
   );
@@ -1375,6 +1376,25 @@ try {
     junkPages.push(`${path}=${res.status}`);
     check(`страница ${path} с мусорным id → 404`, res.status === 404, `HTTP ${res.status}`);
   }
+
+  // 6a2a. голос: «по умолчанию» — это нейросеть Piper, а не голос системы
+  const ttsDefault = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Проверка языка голоса", voice: "" }),
+  });
+  const ttsDefaultBody = await ttsDefault.json().catch(() => ({}));
+  check(
+    "пустой голос = нейросеть (409 без модели), а не молчаливая подмена на системный голос",
+    ttsDefault.status === 409 && /голос|Голос/.test(String(ttsDefaultBody?.error ?? "")),
+    `HTTP ${ttsDefault.status}`,
+  );
+  const ttsSystem = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Системный голос", voice: "system" }),
+  });
+  check("явный системный голос сервер не озвучивает WAV-ом", ttsSystem.status === 409 || ttsSystem.status === 400, `HTTP ${ttsSystem.status}`);
 
   // 6a2b. мастер настройки не падает от мусора в шаге (было 500: NaN в колонку)
   const setupJunk = await fetch(`${base}/api/integrations/setup`, {

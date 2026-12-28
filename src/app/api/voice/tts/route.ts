@@ -51,6 +51,7 @@ async function synthesizeResponse(params: Params) {
         "Cache-Control": "no-store",
         "X-Duration-Ms": String(result.durationMs),
         "X-Voice": encodeURIComponent(result.voiceLabel),
+        "X-Voice-Lang": result.voiceLang || "unknown",
       },
     });
   } catch (error) {

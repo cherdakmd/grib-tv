@@ -130,7 +130,11 @@ export async function listPiperVoices(): Promise<PiperVoiceInfo[]> {
       /* половина голоса (нет .json) — не показываем, установка перезапишет */
     }
   }
-  return out.sort((a, b) => a.label.localeCompare(b.label, "ru"));
+  // Сначала русские голоса, потом остальные по алфавиту: list[0] — это
+  // «голос по умолчанию», и он не должен оказаться украинским или английским
+  // только потому, что так легли файлы.
+  const rank = (v: PiperVoiceInfo) => (String(v.lang || "").toLowerCase().startsWith("ru") ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, "ru"));
 }
 
 export async function voiceInfo(id: string): Promise<PiperVoiceInfo | null> {
@@ -375,9 +379,26 @@ export async function piperSpeak(
 }
 
 /** Голос по умолчанию: первый установленный (по алфавиту подписи). */
+/**
+ * Голос по умолчанию: русский, если он установлен. Иначе — первый попавшийся,
+ * но не молча: если единственный голос нерусский, лучше сказать об этом в UI
+ * и в диагностике, чем подсунуть украинскую модель под русские фразы.
+ */
 export async function defaultVoiceId(): Promise<string | null> {
   const list = await listPiperVoices();
-  return list[0]?.id ?? null;
+  const russian = list.find((v) => String(v.lang || "").toLowerCase().startsWith("ru"));
+  return (russian ?? list[0])?.id ?? null;
+}
+
+/** Голос, который реально будет говорить: выбранный или русский по умолчанию. */
+export async function effectiveVoice(idRaw?: string | null): Promise<PiperVoiceInfo | null> {
+  const clean = idRaw ? sanitizeId(idRaw) : "";
+  if (clean) {
+    const found = await voiceInfo(clean);
+    if (found) return found;
+  }
+  const fallback = await defaultVoiceId();
+  return fallback ? voiceInfo(fallback) : null;
 }
 
 export function resetPiperCache(): void {
