@@ -2065,6 +2065,22 @@ try {
     `HTTP ${aiRestore.status}, baseUrl=${restoredAi?.baseUrl}, hasKey=${restoredAi?.hasKey}`,
   );
 
+  // Адрес можно вставлять откуда угодно: хвост /models из терминала или полный
+  // /chat/completions из документации не должны превращаться в 404.
+  await patchSpeech({ enabled: true, provider: "custom", baseUrl: aiBase, model: "smoke-model", perMinute: 20 });
+  for (const messy of [`${aiBase}/models`, `${aiBase}/chat/completions`, `${aiBase}//`]) {
+    await patchSpeech({ enabled: true, provider: "custom", baseUrl: messy, model: "smoke-model" });
+    const tidy = await (await fetch(`${base}/api/integrations/settings`, { headers: { cookie } })).json().catch(() => ({}));
+    const tidyBase = tidy?.settings?.speech?.ai?.baseUrl;
+    const line = await askAi({ eventId: `evt-messy-${messy.length}` });
+    const lineBody = await line.json().catch(() => ({}));
+    check(
+      `адрес «${messy.replace(`${aiBase}`, "…")}» чистится до базы API и работает`,
+      tidyBase === aiBase && line.status === 200 && lineBody.source === "ai",
+      `сохранено: ${tidyBase}, ответ: ${lineBody.source}`,
+    );
+  }
+
   await patchSpeech({ enabled: false, provider: "custom", baseUrl: aiBase, model: "smoke-model" });
   aiStub.close();
 

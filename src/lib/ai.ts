@@ -137,7 +137,7 @@ export function normalizeAiSettings(input: unknown): AiSettings {
     enabled: raw.enabled === undefined ? DEFAULT_AI.enabled : Boolean(raw.enabled),
     provider,
     // Адрес без схемы бессмысленен: пусть лучше подставится пресет.
-    baseUrl: /^https?:\/\//i.test(String(raw.baseUrl ?? "")) ? text(raw.baseUrl, 200).replace(/\/+$/, "") : "",
+    baseUrl: /^https?:\/\//i.test(String(raw.baseUrl ?? "")) ? text(cleanAiBaseUrl(raw.baseUrl), 200) : "",
     model: text(raw.model, 80),
     key: text(raw.key, 200),
     temperature: num(raw.temperature, DEFAULT_AI.temperature, 0, 1.2),
@@ -147,10 +147,31 @@ export function normalizeAiSettings(input: unknown): AiSettings {
   };
 }
 
+/**
+ * Приводим адрес к базе API. Люди копируют адреса откуда придётся: из терминала
+ * (`curl http://127.0.0.1:11434/v1/models`), из документации провайдера
+ * (`…/v1/chat/completions`), со слэшем на конце. Всё это одно и то же, и
+ * склеивать такой адрес с `/chat/completions` — прямой путь к 404.
+ */
+export function cleanAiBaseUrl(raw: unknown): string {
+  let url = String(raw ?? "").trim();
+  if (!url) return "";
+  url = url.replace(/\s+/g, "");
+  // Хвосты, которые не являются частью базы, — снимаем (можно несколько подряд).
+  for (let i = 0; i < 2; i += 1) {
+    const before = url;
+    url = url.replace(/\/(chat\/completions|completions|models|embeddings|responses)$/i, "");
+    if (url === before) break;
+  }
+  return url.replace(/\/+$/, "");
+}
+
 /** Что реально пойдёт в запрос: адрес и модель с учётом пресета. */
 export function aiEndpoint(ai: AiSettings): { url: string; model: string; label: string } {
   const preset = aiProviderInfo(ai.provider);
-  const base = (ai.baseUrl || preset.baseUrl).replace(/\/+$/, "");
+  let base = cleanAiBaseUrl(ai.baseUrl) || preset.baseUrl;
+  // «http://127.0.0.1:11434» без пути — почти всегда Ollama: у неё API живёт под /v1.
+  if (ai.provider === "ollama" && /^https?:\/\/[^/]+$/i.test(base)) base = `${base}/v1`;
   const model = ai.model || preset.model;
   return { url: `${base}/chat/completions`, model, label: preset.label };
 }

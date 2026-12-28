@@ -1367,6 +1367,11 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           </div>
 
           <p className="text-[0.72rem] font-semibold leading-relaxed text-tea-900/45">
+            Адрес вписывается до <code>/v1</code>. Хвосты <code>/models</code> и <code>/chat/completions</code>{" "}
+            убираются сами, поэтому адрес можно вставлять прямо из терминала или документации провайдера.
+          </p>
+
+          <p className="text-[0.72rem] font-semibold leading-relaxed text-tea-900/45">
             Ключ хранится в настройках на сервере и в браузер не отдаётся — даже ссылка на оверлей с{" "}
             <code>?voice=1</code> его не покажет.
           </p>
