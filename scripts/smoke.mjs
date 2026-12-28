@@ -1926,8 +1926,16 @@ try {
         res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "model overloaded" }));
         return;
       }
-      const content = aiMode === "emoji" ? "🍄🍄🍄" : aiMode === "long" ? "Спасибо тебе огромное за этот донат, дорогой друг, я прямо расчувствовался и сейчас пойду пить чай с сахаром, а потом ещё добавки попрошу" : "Аня, спасибо! Наливаю себе целую банку.";
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content } }] }));
+      // reasoning — как у «думающих» моделей: размышления съели весь max_tokens.
+      const thinkingOnly = aiMode === "reasoning";
+      const cut = aiMode === "cut";
+      const content = thinkingOnly || cut ? "" : aiMode === "emoji" ? "🍄🍄🍄" : aiMode === "long" ? "Спасибо тебе огромное за этот донат, дорогой друг, я прямо расчувствовался и сейчас пойду пить чай с сахаром, а потом ещё добавки попрошу" : "Аня, спасибо! Наливаю себе целую банку.";
+      const message = thinkingOnly
+        ? { content: "", reasoning_content: "Сначала подумаю, каким тоном поблагодарить Аню за 500 рублей…" }
+        : { content };
+      res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({ choices: [{ message, finish_reason: thinkingOnly || cut ? "length" : "stop" }] }),
+      );
     });
   });
   await new Promise((resolve) => aiStub.listen(0, "127.0.0.1", resolve));
@@ -2008,6 +2016,29 @@ try {
       aiSeen.calls === callsBefore + 1,
     `«${secondForEventBody.text}», запросов к модели: ${aiSeen.calls - callsBefore}`,
   );
+
+  // Бесплатные модели OpenRouter всё чаще «думают»: на размышления уходит весь
+  // max_tokens, а content приходит пустым. Человеку нужна причина, а не «пустота».
+  aiMode = "reasoning";
+  const aiThinking = await askAi({ eventId: "" });
+  const aiThinkingBody = await aiThinking.json().catch(() => ({}));
+  check(
+    "рассуждающая модель → заготовка и понятная причина",
+    aiThinking.status === 200 &&
+      aiThinkingBody.source === "fallback" &&
+      /размышлен/.test(String(aiThinkingBody.error ?? "")) &&
+      aiThinkingBody.text === "Спасибо за донат!",
+    `error=${aiThinkingBody.error}`,
+  );
+  aiMode = "cut";
+  const aiCut = await askAi({ eventId: "" });
+  const aiCutBody = await aiCut.json().catch(() => ({}));
+  check(
+    "ответ обрезан лимитом токенов → заготовка и та же причина",
+    aiCut.status === 200 && aiCutBody.source === "fallback" && /размышлен/.test(String(aiCutBody.error ?? "")),
+    `error=${aiCutBody.error}`,
+  );
+  aiMode = "ok";
 
   aiMode = "emoji";
   const aiEmoji = await askAi({ eventId: "" });

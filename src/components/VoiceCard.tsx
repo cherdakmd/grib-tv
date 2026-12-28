@@ -1262,8 +1262,13 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               </p>
               <p>
                 <b>Groq — быстро.</b> Ключ на console.groq.com/keys → «Groq (Llama)» →{" "}
-                <code className="rounded bg-tea-950/[0.06] px-1">llama-3.3-70b-versatile</code>. <b>OpenRouter</b>: ключ на
-                openrouter.ai/keys, модель с суффиксом <code>:free</code>.
+                <code className="rounded bg-tea-950/[0.06] px-1">llama-3.3-70b-versatile</code>.
+              </p>
+              <p>
+                <b>OpenRouter — бесплатные модели.</b> Ключ на openrouter.ai/keys → провайдер «OpenRouter» →
+                <code className="rounded bg-tea-950/[0.06] px-1">google/gemma-4-26b-a4b-it:free</code>. Бесплатно — это
+                20 запросов в минуту и 50 в сутки (1000, если куплено 10 кредитов). Модели «с размышлениями» не берите:
+                они тратят лимит токенов на рассуждения и оставляют реплику пустой.
               </p>
               <p>
                 <b>Свой адрес</b> (LM Studio, llama.cpp, vLLM): адрес до <code>/v1</code>, например{" "}

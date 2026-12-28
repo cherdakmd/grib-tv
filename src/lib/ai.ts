@@ -82,9 +82,9 @@ export const AI_PROVIDERS: AiProviderInfo[] = [
     id: "openrouter",
     label: "OpenRouter (есть бесплатные модели)",
     baseUrl: "https://openrouter.ai/api/v1",
-    model: "meta-llama/llama-3.3-70b-instruct:free",
+    model: "google/gemma-4-26b-a4b-it:free",
     keyNeeded: true,
-    note: "У моделей с суффиксом «:free» цена нулевая, но лимиты жёстче.",
+    note: "У моделей с суффиксом «:free» цена нулевая: 20 запросов в минуту и 50 в сутки (1000, если куплено 10 кредитов). Модели «с размышлениями» для короткой реплики не годятся.",
   },
   {
     id: "deepseek",
@@ -348,11 +348,27 @@ export async function generateAiLine(
       return done("fallback", fallback, `HTTP ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`);
     }
     const body = (await res.json().catch(() => null)) as {
-      choices?: Array<{ message?: { content?: unknown }; text?: unknown }>;
+      choices?: Array<{
+        message?: { content?: unknown; reasoning?: unknown; reasoning_content?: unknown };
+        text?: unknown;
+        finish_reason?: unknown;
+      }>;
     } | null;
-    const raw = body?.choices?.[0]?.message?.content ?? body?.choices?.[0]?.text;
+    const choice = body?.choices?.[0];
+    const raw = choice?.message?.content ?? choice?.text;
     const text = cleanAiLine(raw, ai.maxChars);
-    if (!text) return done("fallback", fallback, "Модель ответила пустотой.");
+    if (!text) {
+      // Бесплатные модели всё чаще «думают» перед ответом: на размышления уходит
+      // весь max_tokens, а content приходит пустым. Сказать «пустота» — значит
+      // отправить человека гадать; называем причину.
+      const thinking = choice?.message?.reasoning ?? choice?.message?.reasoning_content;
+      const spentThinking = typeof thinking === "string" && thinking.trim().length > 0;
+      const truncated = choice?.finish_reason === "length";
+      if (spentThinking || truncated) {
+        return done("fallback", fallback, "модель ушла в размышления и не оставила места на реплику — возьмите модель без размышлений (reasoning)");
+      }
+      return done("fallback", fallback, "Модель ответила пустотой.");
+    }
     return done("ai", text);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
