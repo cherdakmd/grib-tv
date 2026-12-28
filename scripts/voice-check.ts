@@ -26,7 +26,17 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "grib-voices-"));
 process.env.GRIB_VOICES_DIR = temp;
 
 import { engineModuleUrl, phonemize, pcmToWav, VOICE_SAMPLE_RATE } from "../src/lib/voice/engine";
-import { defaultVoiceId, effectiveVoice, installVoice, listPiperVoices, removeVoice, piperSpeak } from "../src/lib/voice/piper";
+import {
+  defaultVoiceId,
+  effectiveVoice,
+  installVoice,
+  listPiperVoices,
+  removeVoice,
+  piperSpeak,
+  speechPlan,
+  splitForSpeech,
+  SENTENCE_SILENCE_SEC,
+} from "../src/lib/voice/piper";
 import { MAX_TEXT, NoVoiceError, synthesizeWav } from "../src/lib/voice";
 import {
   parseVoice,
@@ -60,6 +70,21 @@ function rms(pcm: Int16Array): number {
   let sum = 0;
   for (const v of pcm) sum += v * v;
   return Math.sqrt(sum / Math.max(1, pcm.length));
+}
+
+/** Самая длинная тишина в PCM, мс: по ней видно паузы между предложениями. */
+function longestSilenceMs(pcm: Int16Array, sampleRate: number): number {
+  const window = Math.max(1, Math.round(sampleRate * 0.01));
+  const threshold = 200;
+  let best = 0;
+  let run = 0;
+  for (let i = 0; i + window <= pcm.length; i += window) {
+    let peak = 0;
+    for (let j = i; j < i + window; j += 1) peak = Math.max(peak, Math.abs(pcm[j]));
+    run = peak < threshold ? run + window : 0;
+    if (run > best) best = run;
+  }
+  return Math.round((best / sampleRate) * 1000);
 }
 
 async function main(): Promise<void> {
@@ -114,6 +139,60 @@ async function main(): Promise<void> {
     "темп речи меняет длительность",
     slow.durationMs > fast.durationMs * 1.5,
     `${slow.durationMs} мс против ${fast.durationMs} мс`,
+  );
+
+  // --- Паузы и знаки: без них фразы слипаются в одну -------------------------
+  const split = splitForSpeech("Привет, как дела? Сегодня хорошая погода.");
+  check(
+    "текст режется на предложения, знаки вынимаются отдельно",
+    split.length === 2 &&
+      split[0].terminator === "?" &&
+      split[0].clauses.length === 2 &&
+      split[0].clauses[0].sep === "," &&
+      split[1].terminator === ".",
+    split.map((s) => `${s.clauses.length} клауз, знак «${s.terminator}»`).join("; "),
+  );
+  check(
+    "десятичная точка не рвёт предложение",
+    splitForSpeech("Гриб 2.5 кг, а не 3.").length === 1,
+    `${splitForSpeech("Гриб 2.5 кг, а не 3.").length} предложение(й)`,
+  );
+  const toyMap = (JSON.parse(toyConfig.toString("utf8")) as { phoneme_id_map: Record<string, number[]> }).phoneme_id_map;
+  const plan = await speechPlan("Привет, как дела? Сегодня хорошая погода.", "piper-toy");
+  check(
+    "вопрос и запятая доходят до модели знаками",
+    plan[0].ids.includes(toyMap["?"][0]) && plan[0].ids.includes(toyMap[","][0]) && plan[1].ids.includes(toyMap["."][0]),
+    `«?»=${plan[0].ids.includes(toyMap["?"][0])}, «,»=${plan[0].ids.includes(toyMap[","][0])}, «.»=${plan[1].ids.includes(toyMap["."][0])}`,
+  );
+  check(
+    "символ «|» из eSpeak не попадает в модель",
+    !plan.some((sentence) => sentence.ipa.includes("|")) && plan.every((sentence) => !sentence.missing.includes("|")),
+    `фонемы: ${plan.map((sentence) => sentence.ipa).join(" | ")}`,
+  );
+  check(
+    "пауза между предложениями — 0.2 с, как у piper",
+    SENTENCE_SILENCE_SEC === 0.2,
+    `${SENTENCE_SILENCE_SEC} с`,
+  );
+  const twoSentences = await piperSpeak("Привет, как дела? Сегодня хорошая погода.", "piper-toy");
+  const pauseMs = longestSilenceMs(samples(twoSentences.wav), twoSentences.sampleRate);
+  check(
+    "между предложениями в звуке остаётся пауза",
+    pauseMs >= 150,
+    `самая длинная тишина ${pauseMs} мс, всего ${twoSentences.durationMs} мс`,
+  );
+
+  const slowConfig = {
+    ...(JSON.parse(toyConfig.toString("utf8")) as Record<string, unknown>),
+    inference: { noise_scale: 0.667, length_scale: 1.5, noise_w: 0.8 },
+  };
+  await installVoice("piper-toy-slow", toyOnnx, Buffer.from(JSON.stringify(slowConfig)), { label: "Медленный голос" });
+  const byConfig = await piperSpeak(phrase, "piper-toy-slow");
+  await removeVoice("piper-toy-slow");
+  check(
+    "темп и шум берутся из конфига голоса, а не из констант",
+    byConfig.durationMs > toy.durationMs * 1.25,
+    `${byConfig.durationMs} мс против ${toy.durationMs} мс`,
   );
 
   const viaApi = await synthesizeWav(phrase, piperVoiceString("piper-toy"), { rate: 1 });

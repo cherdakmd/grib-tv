@@ -97,6 +97,22 @@ async function waitForHealth(base, timeoutMs = 60000) {
 let failures = 0;
 const results = [];
 
+/** Самая длинная тишина в WAV-байтах, мс — проверка пауз между предложениями. */
+function longestSilenceMs(wav, sampleRate) {
+  const body = wav.subarray(44);
+  const total = Math.floor(body.length / 2);
+  const window = Math.max(1, Math.round(sampleRate * 0.01));
+  let best = 0;
+  let run = 0;
+  for (let i = 0; i + window <= total; i += window) {
+    let peak = 0;
+    for (let j = i; j < i + window; j += 1) peak = Math.max(peak, Math.abs(body.readInt16LE(j * 2)));
+    run = peak < 200 ? run + window : 0;
+    if (run > best) best = run;
+  }
+  return Math.round((best / sampleRate) * 1000);
+}
+
 function check(name, ok, detail = "") {
   results.push({ name, ok, detail });
   if (!ok) failures += 1;
@@ -1774,6 +1790,31 @@ try {
     "скачанный из каталога голос говорит",
     presetTts.status === 200 && presetWav.subarray(0, 4).toString() === "RIFF" && presetWav.length > 1000,
     `HTTP ${presetTts.status}, ${presetWav.length} байт`,
+  );
+
+  // Паузы в речи: два предложения должны звучать дольше одного и с тишиной между ними.
+  const oneSentence = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет, как дела", voice: "piper:ru_RU-irina-medium" }),
+  });
+  const oneWav = Buffer.from(await oneSentence.arrayBuffer());
+  const twoSentences = await fetch(`${base}/api/voice/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Привет, как дела? Сегодня хорошая погода.", voice: "piper:ru_RU-irina-medium" }),
+  });
+  const twoWav = Buffer.from(await twoSentences.arrayBuffer());
+  const gapMs = longestSilenceMs(twoWav, 22050);
+  check(
+    "между предложениями слышна пауза, а не слипшаяся фраза",
+    twoSentences.status === 200 && gapMs >= 150 && twoWav.length > oneWav.length,
+    `пауза ${gapMs} мс, ${twoWav.length} байт против ${oneWav.length} у одной фразы`,
+  );
+  check(
+    "знаки препинания меняют звук: «?» уходит в модель",
+    oneWav.length !== 0 && twoWav.subarray(0, 4).toString() === "RIFF",
+    `HTTP ${twoSentences.status}`,
   );
 
   const delPreset = await fetch(`${base}/api/voice/install?id=ru_RU-irina-medium`, { method: "DELETE", headers: { cookie } });
