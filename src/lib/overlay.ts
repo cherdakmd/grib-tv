@@ -212,6 +212,195 @@ export const DEFAULT_BLOCKS: Record<OverlayBlockId, OverlayBlockStyle> = {
   feed: block({ pos: "bl", width: 380, font: "body", z: 20 }),
 };
 
+// ---------------------------------------------------------------------------
+// Готовые сцены
+//
+// Пять раскладок, которые можно применить одним щелчком: не надо вручную
+// расставлять шесть блоков, чтобы получить приличный кадр. Позиции — в
+// процентах от сцены (x/y — левый верхний угол блока), поэтому раскладка
+// одинаково ложится и в 16:9, и в 9:16.
+// ---------------------------------------------------------------------------
+
+export type OverlayScenePreset = {
+  id: "classic" | "full" | "donation" | "portrait" | "portrait-talk";
+  name: string;
+  emoji: string;
+  hint: string;
+  aspect: OverlayAspect;
+};
+
+export const OVERLAY_SCENE_PRESETS: OverlayScenePreset[] = [
+  {
+    id: "classic",
+    name: "Классика",
+    emoji: "🫙",
+    aspect: "16:9",
+    hint: "Банка справа внизу, инфо и шкалы справа, цель слева сверху, лента снизу",
+  },
+  {
+    id: "full",
+    name: "Полный эфир",
+    emoji: "🎛️",
+    aspect: "16:9",
+    hint: "Всё включено: банка в центре, шкалы, цель, лента и донаты",
+  },
+  {
+    id: "donation",
+    name: "Донат-шоу",
+    emoji: "💸",
+    aspect: "16:9",
+    hint: "Крупные всплывашки по центру, цель и лента по краям — под сбор средств",
+  },
+  {
+    id: "portrait",
+    name: "Портрет Shorts",
+    emoji: "📱",
+    aspect: "9:16",
+    hint: "Вертикаль 1080×1920: инфо сверху, банка по центру, шкалы и лента снизу",
+  },
+  {
+    id: "portrait-talk",
+    name: "Портрет «болтун»",
+    emoji: "💬",
+    aspect: "9:16",
+    hint: "Вертикаль с крупной банкой: облачко с репликой видно даже на телефоне",
+  },
+];
+
+/** Собрать конфиг готовой сцены. Возвращает полноценный, независимый конфиг. */
+export function scenePresetConfig(id: OverlayScenePreset["id"]): OverlayConfig {
+  const base = cloneConfig(DEFAULT_OVERLAY);
+  const at = (pos: OverlayPos, width: number, x: number, y: number, z = 20, extra: Partial<OverlayBlockStyle> = {}) =>
+    block({ pos, width, x, y, z, ...extra });
+
+  switch (id) {
+    case "classic":
+      return {
+        ...base,
+        aspect: "16:9",
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        ailments: true,
+        stats: true,
+        goals: true,
+        chat: true,
+        alerts: true,
+        speech: true,
+        chatLines: 5,
+        blocks: {
+          jar: at("br", 360, 75, 54, 30),
+          info: at("tr", 300, 64, 6, 40),
+          stats: at("br", 280, 76, 26, 40),
+          goal: at("tl", 420, 4, 6, 20, { font: "body" }),
+          feed: at("bl", 400, 4, 68, 20, { font: "body" }),
+          alerts: at("tc", 620, 30, 5, 60),
+        },
+      };
+    case "full":
+      return {
+        ...base,
+        aspect: "16:9",
+        jar: true,
+        name: true,
+        badge: true,
+        age: true,
+        mood: true,
+        ailments: true,
+        jarGauge: true,
+        stats: true,
+        goals: true,
+        chat: true,
+        alerts: true,
+        speech: true,
+        chatLines: 6,
+        blocks: {
+          jar: at("bc", 420, 39, 55, 30),
+          info: at("tc", 340, 36, 12, 40),
+          stats: at("bl", 300, 4, 34, 40),
+          goal: at("tr", 420, 70, 4, 20, { font: "body" }),
+          feed: at("br", 440, 70, 64, 20, { font: "body" }),
+          alerts: at("tc", 660, 27, 2, 60),
+        },
+      };
+    case "donation":
+      return {
+        ...base,
+        aspect: "16:9",
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        ailments: false,
+        stats: true,
+        goals: true,
+        chat: true,
+        alerts: true,
+        speech: true,
+        alertSeconds: 9,
+        alertAnim: "pop",
+        blocks: {
+          alerts: at("tc", 900, 17, 20, 70),
+          jar: at("bl", 330, 3, 56, 30),
+          info: at("tl", 300, 3, 30, 40),
+          stats: at("br", 300, 74, 30, 40),
+          goal: at("br", 520, 60, 62, 20, { font: "body" }),
+          feed: at("tl", 460, 3, 5, 20, { font: "body" }),
+        },
+      };
+    case "portrait":
+      return {
+        ...base,
+        aspect: "9:16",
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        ailments: true,
+        stats: true,
+        goals: true,
+        chat: true,
+        alerts: true,
+        speech: true,
+        chatLines: 4,
+        blocks: {
+          jar: at("bc", 460, 26, 30, 30),
+          info: at("tc", 420, 8, 5, 40),
+          goal: at("tl", 460, 8, 17, 20, { font: "body" }),
+          alerts: at("tc", 560, 8, 50, 60),
+          stats: at("bl", 420, 8, 62, 40),
+          feed: at("bl", 460, 8, 77, 20, { font: "body" }),
+        },
+      };
+    case "portrait-talk":
+      return {
+        ...base,
+        aspect: "9:16",
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        ailments: false,
+        stats: false,
+        goals: true,
+        chat: true,
+        alerts: true,
+        speech: true,
+        speechSeconds: 14,
+        chatLines: 3,
+        blocks: {
+          jar: at("bc", 560, 16, 32, 30),
+          info: at("tc", 460, 8, 6, 40),
+          goal: at("tl", 480, 8, 18, 20, { font: "body" }),
+          alerts: at("tc", 520, 10, 62, 60),
+          feed: at("bl", 480, 6, 82, 20, { font: "body" }),
+          stats: at("br", 300, 60, 62, 40),
+        },
+      };
+  }
+}
+
 export const BLOCK_META: Record<OverlayBlockId, { label: string; hint: string; emoji: string }> = {
   jar: { label: "Банка с грибом", hint: "Сцена: банка, реакции, цифры эффектов и пузырь с репликой", emoji: "🫙" },
   info: { label: "Инфо-полоски", hint: "Имя, стадия, чай, возраст, настроение, болезни, объём", emoji: "🏷️" },

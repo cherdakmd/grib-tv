@@ -97,6 +97,13 @@ export { donationStats, refreshGoals };
 // ===========================================================================
 // DTO mappers
 // ===========================================================================
+/** Дата из базы может прийти и объектом, и строкой — приводим к ISO безопасно. */
+function toIso(value: unknown): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export function toMushroomDTO(m: MushroomRow): MushroomDTO {
   const vitals = petVitalsOf(m);
   return {
@@ -119,8 +126,8 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     cleanliness: vitals.cleanliness,
     energy: vitals.energy,
     sleeping: vitals.sleeping,
-    hatchedAt: m.hatchedAt ? m.hatchedAt.toISOString() : null,
-    hatchAt: m.hatchAt ? m.hatchAt.toISOString() : null,
+    hatchedAt: toIso(m.hatchedAt),
+    hatchAt: toIso(m.hatchAt),
     hatchProgress: Math.round(vitals.hatchProgress * 100) / 100,
     ageHours: Math.round(vitals.ageDays * 24 * 10) / 10,
     lifePhase: vitals.phase,
@@ -128,7 +135,7 @@ export function toMushroomDTO(m: MushroomRow): MushroomDTO {
     ailments: vitals.ailments,
     mutation: m.mutation,
     dead: isDead(m),
-    diedAt: m.diedAt ? m.diedAt.toISOString() : null,
+    diedAt: toIso(m.diedAt),
     jar: jarStateOf(m),
     isActive: m.isActive,
     isPublic: m.isPublic,
@@ -378,6 +385,9 @@ export async function tickAndPersist(m: MushroomRow): Promise<MushroomRow> {
         sleeping: Boolean(m.sleeping),
         stage: m.stage,
         growthLog: String(m.growthLog ?? "[]"),
+        // Смерть и оживление тоже сохраняем: иначе строка «умер» не доезжала до
+        // базы и каждый запрос пытался умереть заново.
+        diedAt: m.diedAt ? new Date(m.diedAt) : null,
         lastTickAt: m.lastTickAt,
       })
       .where(eq(mushrooms.id, m.id));

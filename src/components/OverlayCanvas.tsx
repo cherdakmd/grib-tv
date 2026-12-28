@@ -199,7 +199,7 @@ export default function OverlayCanvas({
   const ratio = `${size.width} / ${size.height}`;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn("flex flex-col gap-2", fill && "min-h-0 flex-1")}>
       {/* ---- формат сцены ---- */}
       <div className="flex flex-wrap items-center gap-1.5">
         {OVERLAY_ASPECTS.map((aspect) => (
@@ -360,7 +360,7 @@ export default function OverlayCanvas({
         </div>
       </div>
 
-      <p className="text-[0.68rem] font-semibold leading-relaxed text-tea-900/50">
+      <p className={cn("shrink-0 text-[0.68rem] font-semibold leading-relaxed", fill ? "text-cream-50/45" : "text-tea-900/50")}>
         Тащите блок мышью — позиция в процентах от сцены, поэтому одна сцена одинаково работает и в 16:9, и в 9:16.
         Уголок у выделенного блока меняет ширину, стрелки на клавиатуре двигают на шаг сетки.
       </p>

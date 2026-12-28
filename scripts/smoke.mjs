@@ -1034,6 +1034,22 @@ try {
       overlayClientSrc.includes("blockPlacement(config,"),
     "16:9 и 9:16, мышь, слои, замок, «вернуть в угол»",
   );
+  check(
+    "пять готовых сцен одним щелчком",
+    ["Классика", "Полный эфир", "Донат-шоу", "Портрет Shorts", "Портрет «болтун»"].every((name) => overlaySrc.includes(name)) &&
+      overlaySrc.includes("OVERLAY_SCENE_PRESETS") &&
+      overlaySrc.includes("scenePresetConfig") &&
+      overlayStudioSrc.includes("Готовые сцены · 5") &&
+      overlayStudioSrc.includes("applyScenePreset"),
+    "Классика, Полный эфир, Донат-шоу, Портрет Shorts, Портрет «болтун»",
+  );
+  check(
+    "в полноформатном окне инструкция не отъедает холст",
+    overlayStudioSrc.includes("helpOpen") &&
+      overlayStudioSrc.includes("Как вставить") &&
+      overlayStudioSrc.includes("{!windowMode && howToCard}"),
+    "инструкция — по кнопке в шапке, а не под сценой",
+  );
   const globalsCss = readFileSync(join(root, "src", "app", "globals.css"), "utf8");
   check(
     "гриб говорит в облачке: печать по буквам и анимация речи",
@@ -1054,6 +1070,14 @@ try {
       overlayStudioSrc.includes("В отдельном окне") &&
       readFileSync(join(root, "src", "components", "OverlayCanvas.tsx"), "utf8").includes("fill"),
     "страница /scene-editor + кнопка «В отдельном окне»",
+  );
+  check(
+    "смерть гриба не ломает бандл (diedAt — дата, а не строка)",
+    readFileSync(join(root, "src", "lib", "game.ts"), "utf8").includes("m.diedAt = new Date();") &&
+      readFileSync(join(root, "src", "lib", "server.ts"), "utf8").includes("function toIso(") &&
+      readFileSync(join(root, "src", "lib", "server.ts"), "utf8").includes("diedAt: toIso(m.diedAt)") &&
+      readFileSync(join(root, "src", "lib", "server.ts"), "utf8").includes("diedAt: m.diedAt ? new Date(m.diedAt) : null"),
+    "раньше «Не удалось загрузить гриб (500)» на каждом запросе",
   );
   check(
     "база не роняет приложение: ошибки схемы собираются, а не валят bootstrap",

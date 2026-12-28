@@ -34,6 +34,8 @@ import {
   withBlockEnabled,
   withBlockLayer,
   withBlockLocked,
+  OVERLAY_SCENE_PRESETS,
+  scenePresetConfig,
   aspectSize,
   OVERLAY_ASPECTS,
   type OverlayBackground,
@@ -265,6 +267,7 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // ---- сцены: адрес в OBS постоянный, настройки живут здесь --------------
   const [scenes, setScenes] = useState<Scene[]>([]);
@@ -605,6 +608,45 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
     },
   ];
 
+  /** Готовая сцена: сразу применяем к текущей сцене — автосохранение доведёт до базы. */
+  const applyScenePreset = (preset: (typeof OVERLAY_SCENE_PRESETS)[number]) => {
+    setConfig(scenePresetConfig(preset.id));
+    setSelected(null);
+    setNotice({
+      tone: "ok",
+      text: `Готовая сцена «${preset.name}» применена — блоки можно двигать дальше мышью`,
+    });
+  };
+
+  const howToCard = (
+          <div className="grib-card p-4">
+            <h2 className="font-display text-[1rem] font-black text-tea-950">Как вставить в OBS</h2>
+            <ol className="mt-2 flex flex-col gap-1.5 text-[0.78rem] font-semibold text-tea-900/70">
+              <li>1. В OBS: «Источники» → «+» → «Браузер».</li>
+              <li>2. Ссылка — постоянная: <span className="font-mono">{overlayUrl}</span>. Вставляется один раз.</li>
+              <li>3. Размер источника — по формату сцены: {size.width}×{size.height} (16:9 — 1920×1080, портрет — 1080×1920).</li>
+              <li>4. Галочка «Прозрачный фон» (если фон сцены прозрачный) и «Управление звуком через OBS» — для звука.</li>
+              <li>5. Дальше меняете блоки в редакторе — OBS подхватывает сам, ссылку трогать не нужно.</li>
+            </ol>
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-cream-50/70 px-2.5 py-1.5 ring-1 ring-tea-700/10">
+              <span className="text-[0.7rem] font-bold text-tea-900/55">Разовая ссылка с текущими настройками в адресе:</span>
+              <code className="min-w-0 flex-1 truncate font-mono text-[0.64rem] text-tea-800/60">{queryUrl}</code>
+              <button
+                type="button"
+                onClick={() => void copy(queryUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.66rem] font-extrabold text-tea-800 transition hover:border-tea-400"
+              >
+                <Copy size={11} /> Копировать
+              </button>
+            </div>
+            <p className="mt-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/50">
+              Блоки расставлены независимо: «{BLOCK_META.jar.label}» — {blockTheme(config, "jar").pos.toUpperCase()}, «
+              {BLOCK_META.goal.label}» — {blockTheme(config, "goal").pos.toUpperCase()}. Каждый можно переставить в свой угол
+              и дать ему свой шрифт.
+            </p>
+          </div>
+  );
+
   const openInWindow = () => {
     const url = "/scene-editor";
     const win = window.open(url, "grib-scene-editor", "popup=yes,width=1680,height=1020");
@@ -633,6 +675,13 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
               className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-extrabold transition hover:bg-white/20"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />} Ссылка для OBS
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-extrabold transition hover:bg-white/20"
+            >
+              Как вставить
             </button>
             <a
               href="/overlay-studio"
@@ -700,6 +749,33 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
               В OBS вставляется одна постоянная ссылка <span className="font-mono">/overlay</span>. Дальше всё меняется
               здесь: блоки, размеры, формат. Ссылку переустанавливать не нужно — OBS подхватывает правки сам.
             </p>
+
+            <h3 className="mt-4 flex items-center gap-1.5 text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">
+              <LayoutTemplate size={12} /> Готовые сцены · 5
+            </h3>
+            <p className="mt-1 text-[0.7rem] font-semibold text-tea-900/50">
+              Один щелчок — и блоки расставлены, формат переключён. Дальше правьте мышью в холсте.
+            </p>
+            <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+              {OVERLAY_SCENE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyScenePreset(preset)}
+                  title={preset.hint}
+                  className="rounded-xl border border-tea-700/15 bg-white/70 px-2.5 py-2 text-left transition hover:border-tea-400 hover:bg-white"
+                >
+                  <span className="flex items-center gap-1.5 text-[0.76rem] font-extrabold text-tea-950">
+                    <span aria-hidden>{preset.emoji}</span>
+                    <span className="min-w-0 flex-1 truncate">{preset.name}</span>
+                    <span className="shrink-0 rounded-full bg-tea-950/[0.07] px-1.5 py-0.5 text-[0.58rem] font-black text-tea-800/60">
+                      {preset.aspect}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block text-[0.64rem] font-semibold leading-snug text-tea-900/50">{preset.hint}</span>
+                </button>
+              ))}
+            </div>
 
             <h3 className="mt-4 text-[0.7rem] font-black uppercase tracking-wider text-tea-800/60">Формат сцены</h3>
             <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
@@ -1409,7 +1485,7 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
       </div>
 
       {/* --------------------------- ПРЕДПРОСМОТР --------------------------- */}
-      <div className={cn("flex flex-col gap-3", windowMode && "min-h-0 gap-2 overflow-hidden p-3")}>
+      <div className={cn("relative flex flex-col gap-3", windowMode && "min-h-0 gap-2 overflow-hidden p-3")}>
         {notice && (
           <div
             className={cn(
@@ -1476,32 +1552,21 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
           </div>
         </div>
 
-        <div className="grib-card p-5">
-          <h2 className="font-display text-[1rem] font-black text-tea-950">Как вставить в OBS</h2>
-          <ol className="mt-2 flex flex-col gap-1.5 text-[0.78rem] font-semibold text-tea-900/70">
-            <li>1. В OBS: «Источники» → «+» → «Браузер».</li>
-            <li>2. Ссылка — постоянная: <span className="font-mono">{overlayUrl}</span>. Вставляется один раз.</li>
-            <li>3. Размер источника — по формату сцены: {size.width}×{size.height} (16:9 — 1920×1080, портрет — 1080×1920).</li>
-            <li>4. Галочка «Прозрачный фон» (если фон сцены прозрачный) и «Управление звуком через OBS» — для звука.</li>
-            <li>5. Дальше меняете блоки в редакторе — OBS подхватывает сам, ссылку трогать не нужно.</li>
-          </ol>
-          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-cream-50/70 px-2.5 py-1.5 ring-1 ring-tea-700/10">
-            <span className="text-[0.7rem] font-bold text-tea-900/55">Разовая ссылка с текущими настройками в адресе:</span>
-            <code className="min-w-0 flex-1 truncate font-mono text-[0.64rem] text-tea-800/60">{queryUrl}</code>
-            <button
-              type="button"
-              onClick={() => void copy(queryUrl)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-tea-700/20 bg-white px-2 py-1 text-[0.66rem] font-extrabold text-tea-800 transition hover:border-tea-400"
-            >
-              <Copy size={11} /> Копировать
-            </button>
+        {!windowMode && howToCard}
+        {windowMode && helpOpen && (
+          <div className="absolute inset-0 z-40 grid place-items-center bg-black/55 p-4" onClick={() => setHelpOpen(false)}>
+            <div className="max-h-full w-full max-w-lg overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              {howToCard}
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                className="mt-2 w-full rounded-xl bg-tea-950 px-3 py-2 text-[0.78rem] font-extrabold text-cream-50 transition hover:bg-tea-800"
+              >
+                Понятно
+              </button>
+            </div>
           </div>
-          <p className="mt-2 text-[0.72rem] font-semibold leading-relaxed text-tea-900/50">
-            Блоки расставлены независимо: «{BLOCK_META.jar.label}» — {blockTheme(config, "jar").pos.toUpperCase()}, «
-            {BLOCK_META.goal.label}» — {blockTheme(config, "goal").pos.toUpperCase()}. Каждый можно переставить в свой угол
-            и дать ему свой шрифт.
-          </p>
-        </div>
+        )}
       </div>
       </div>
     </div>

@@ -1309,7 +1309,9 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
   // Смерть: здоровье вышло в ноль — гриб засох. Дальше он не растёт, пока его
   // не отпоят (долить чая + лечение), поэтому ставим отметку один раз.
   if (m.health <= 0 && !m.diedAt) {
-    m.diedAt = new Date().toISOString();
+    // Дата, а не строка: эту же запись отдаёт toMushroomDTO (diedAt.toISOString),
+    // и строка ломала сборку бандла — «Не удалось загрузить гриб (500)».
+    m.diedAt = new Date();
   }
 
   m.toxicity = Math.round(toxicity);
