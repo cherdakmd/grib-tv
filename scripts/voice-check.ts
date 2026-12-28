@@ -157,6 +157,16 @@ async function main(): Promise<void> {
     splitForSpeech("Гриб 2.5 кг, а не 3.").length === 1,
     `${splitForSpeech("Гриб 2.5 кг, а не 3.").length} предложение(й)`,
   );
+  check(
+    "короткие «Да. Нет.» — это фразы, а не сокращения",
+    splitForSpeech("Да. Нет. Не знаю.").length === 3,
+    `${splitForSpeech("Да. Нет. Не знаю.").length} предложения`,
+  );
+  check(
+    "точка в сокращении и адресе фразу не рвёт",
+    splitForSpeech("Это т.е. не гриб.").length === 1 && splitForSpeech("Заходите на grib.tv и смотрите. Хорошо!").length === 2,
+    `«т.е.» → ${splitForSpeech("Это т.е. не гриб.").length}, адрес → ${splitForSpeech("Заходите на grib.tv и смотрите. Хорошо!").length}`,
+  );
   const toyMap = (JSON.parse(toyConfig.toString("utf8")) as { phoneme_id_map: Record<string, number[]> }).phoneme_id_map;
   const plan = await speechPlan("Привет, как дела? Сегодня хорошая погода.", "piper-toy");
   check(

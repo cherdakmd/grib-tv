@@ -356,11 +356,22 @@ export function splitForSpeech(text: string): SpeechSentence[] {
         run += clean[i + 1];
         i += 1;
       }
-      // «2.5» и «1.5 кг» — это не конец предложения.
       const before = clean[i - run.length] ?? "";
       const after = clean[i + 1] ?? "";
+      // «2.5» и «1.5 кг» — это не конец предложения.
       if (run === "." && /\d/.test(before) && /\d/.test(after)) {
         buffer += run;
+        continue;
+      }
+      // «т.е.», «т.д.», «grib.tv»: точка внутри слова — не конец фразы.
+      if (run === "." && /^\p{L}$/u.test(after)) {
+        buffer += ".";
+        continue;
+      }
+      // «…и т.е. не гриб»: односложное сокращение с точкой фразу не кончает.
+      const tail = /([\p{L}]+)$/u.exec(buffer)?.[1] ?? "";
+      if (run === "." && tail.length > 0 && (tail.length === 1 || (tail.length <= 3 && !/[аеёиоуыэюяaeiouy]/i.test(tail)))) {
+        buffer += ".";
         continue;
       }
       flushSentence(terminatorOf(run));
