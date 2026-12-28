@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechSettings } from "./speech";
-import { speechForEvent } from "./speech";
+import { SPEECH_EVENTS, speechForEvent } from "./speech";
+import { requestAiLine } from "./ai-client";
 import { parseVoice } from "./voice/catalog";
 import { duckSfx } from "./sound-engine";
 import type { EventDTO, Mood } from "./game";
@@ -27,6 +28,8 @@ type Speech = {
   engine: "piper" | "system";
   /** Сказать реплику события (если включено). */
   sayEvent: (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => void;
+  /** Почему ИИ-реплика не получилась (если включена) — для подсказки в UI. */
+  aiNotice: string | null;
   /** Почему голос молчит (нет русского системного голоса, не удалось посчитать и т.п.). */
   notice: string | null;
 };
@@ -49,6 +52,8 @@ const WAV_CACHE_LIMIT = 40;
 export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   const [voices, setVoices] = useState<Array<{ name: string; lang: string }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Причина, по которой ИИ-реплика заменилась заготовкой. */
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
   const lastAt = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const engine = parseVoice(settings.voice).engine;
@@ -176,12 +181,31 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
     (event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">) => {
       if (!settings.enabled || !settings.events) return;
       const line = speechForEvent(event, settings.phrases);
-      if (line) speak(line);
+      if (!settings.ai?.enabled) {
+        if (line) speak(line);
+        return;
+      }
+      // ИИ-реплика: пока модель думает, ничего не говорим, но и не молчим
+      // совсем — в ответе всегда есть заготовка на случай осечки.
+      const fallback = line ?? "Ммм, приятно.";
+      const label = SPEECH_EVENTS.find((item) => item.code === String(event.effectCode ?? ""))?.label;
+      void requestAiLine({
+        kind: "event",
+        code: String(event.effectCode ?? ""),
+        label,
+        name: String(event.actorName ?? "").trim() || undefined,
+        amount: Number(event.amount ?? 0) || undefined,
+        fallback,
+      }).then((result) => {
+        if (result.source === "fallback" && result.error) setAiNotice(`ИИ-реплика не удалась: ${result.error}`);
+        else if (result.source === "ai") setAiNotice(null);
+        speak(result.text);
+      });
     },
-    [settings.enabled, settings.events, settings.phrases, speak],
+    [settings.enabled, settings.events, settings.phrases, settings.ai?.enabled, speak],
   );
 
-  return { speak, voices, supported, engine, sayEvent, notice };
+  return { speak, voices, supported, engine, sayEvent, aiNotice, notice };
 }
 
 /**
@@ -198,6 +222,7 @@ export function useEventSpeech(
   supported: boolean;
   engine: "piper" | "system";
   notice: string | null;
+  aiNotice: string | null;
 } {
   const speech = useSpeech(settings);
   const lastId = useRef<string | null>(null);
@@ -227,6 +252,7 @@ export function useEventSpeech(
     supported: speech.supported,
     engine: speech.engine,
     notice: speech.notice,
+    aiNotice: speech.aiNotice,
   };
 }
 
@@ -242,16 +268,24 @@ export function useChatterSpeech(
   useEffect(() => {
     speakRef.current = speech.speak;
   }, [speech.speak]);
+  const aiEnabled = Boolean(settings.ai?.enabled);
   useEffect(() => {
     if (!settings.enabled || !settings.chatter || !mood) return;
     // Первая реплика — через полминуты после включения, дальше по интервалу.
-    const line = () => chatterSpeech(mood, replica, Math.random(), settings.chatterLines);
-    const first = setTimeout(() => speakRef.current(line()), 30_000);
-    const timer = setInterval(() => speakRef.current(line()), Math.max(45_000, everyMs));
+    const say = () => {
+      const fallback = chatterSpeech(mood, replica, Math.random(), settings.chatterLines);
+      if (!aiEnabled) {
+        speakRef.current(fallback);
+        return;
+      }
+      void requestAiLine({ kind: "chatter", mood, fallback }).then((result) => speakRef.current(result.text));
+    };
+    const first = setTimeout(say, 30_000);
+    const timer = setInterval(say, Math.max(45_000, everyMs));
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [settings.enabled, settings.chatter, settings.chatterLines, mood, replica, everyMs]);
+  }, [settings.enabled, settings.chatter, settings.chatterLines, mood, replica, everyMs, aiEnabled]);
   return speech.speak;
 }

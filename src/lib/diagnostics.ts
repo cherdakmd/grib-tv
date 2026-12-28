@@ -1,6 +1,7 @@
 import { desc, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { normalizeSpeechSettings } from "@/lib/speech";
+import { aiEndpoint, aiProviderInfo, aiReadiness } from "@/lib/ai";
 import { effectiveVoice, listPiperVoices } from "@/lib/voice/piper";
 import { isRussianVoice, parseVoice } from "@/lib/voice/catalog";
 import { donations, influenceEvents } from "@/db/schema";
@@ -256,6 +257,31 @@ export async function runDiagnostics(): Promise<DiagnosticsReport> {
               detail: `${speakingVoice.label} · ${speakingVoice.lang} · ${speakingVoice.quality} · ${speakingVoice.sampleRate} Гц`,
             },
   );
+
+  // --- ИИ-реплики ----------------------------------------------------------
+  // Включены — хорошо, но честно показываем, куда уходит запрос и есть ли ключ.
+  const ai = speech.ai;
+  const aiInfo = aiProviderInfo(ai.provider);
+  const aiUrl = aiEndpoint(ai).url;
+  const aiReady = aiReadiness(ai);
+  if (ai.enabled) {
+    checks.push(
+      aiReady.ok
+        ? {
+            id: "ai-lines",
+            label: "ИИ-реплики",
+            level: "ok",
+            detail: `${aiInfo.label} · ${aiEndpoint(ai).model}${ai.key ? " · ключ есть" : " · без ключа"} → ${aiUrl}`,
+          }
+        : {
+            id: "ai-lines",
+            label: "ИИ-реплики",
+            level: "warn",
+            detail: `Включены, но не заработают: ${aiReady.reason}`,
+            hint: aiReady.hint,
+          },
+    );
+  }
 
   // --- Журнал событий ------------------------------------------------------
   const events = recentEvents[0]?.count ?? 0;

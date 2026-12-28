@@ -1,4 +1,5 @@
 import type { SoundSettings } from "./sound";
+import type { SpeechSettings } from "./speech";
 
 // ===========================================================================
 // game.ts — isomorphic domain core for the Kombucha stream simulator.
@@ -243,28 +244,8 @@ export type SettingsDTO = {
   mutateThreshold: number;
   superFeedThreshold: number;
   hasSecret: boolean;
-  /** Синтез речи (см. lib/speech.ts). */
-  speech: {
-    enabled: boolean;
-    rate: number;
-    pitch: number;
-    volume: number;
-    voice: string;
-    events: boolean;
-    chatter: boolean;
-    /** Свои фразы на события: код эффекта → текст. */
-    phrases: Record<string, string>;
-    /** Свои болталки (пусто — встроенные). */
-    chatterLines: string[];
-    /** Сохранённые голоса. */
-    profiles: Array<{
-      id: string;
-      label: string;
-      voice: string;
-      rate: number;
-      pitch: number;
-    }>;
-  };
+  /** Синтез речи и ИИ-реплики (см. lib/speech.ts и lib/ai.ts). */
+  speech: SpeechSettings;
   setupStep: number;
   setupDone: boolean;
   setupOverlayDone: boolean;

@@ -947,9 +947,23 @@ try {
       speechSrc.includes("signaturePhrase") &&
       useSpeechSrc.includes("speechSynthesis") &&
       useSpeechSrc.includes("SpeechSynthesisUtterance") &&
-      settingsSrc.includes('speech: normalizeSpeechSettings') &&
+      settingsSrc.includes("publicSpeechSettings(normalizeSpeechSettings(") &&
       readFileSync(join(root, "src", "components", "VoiceCard.tsx"), "utf8").includes("Голос гриба"),
     "speech.ts + use-speech.ts + VoiceCard",
+  );
+
+  // ИИ-реплики: ключ должен жить на сервере, а не в браузере, и путь
+  // «модель → фраза» обязан иметь фолбэк на заготовку.
+  const aiSrc = readFileSync(join(root, "src", "lib", "ai.ts"), "utf8");
+  check(
+    "ИИ-реплики: провайдеры, фолбэк и ключ только на сервере",
+    aiSrc.includes("AI_PROVIDERS") &&
+      aiSrc.includes("generateAiLine") &&
+      aiSrc.includes("takeAiSlot") &&
+      aiSrc.includes("cleanAiLine") &&
+      serverSrc.includes("publicSpeechSettings") &&
+      existsSync(join(root, "src", "app", "api", "ai", "line", "route.ts")),
+    "ai.ts + /api/ai/line + publicSpeechSettings",
   );
 
   const overlaySrc = readFileSync(join(root, "src", "lib", "overlay.ts"), "utf8");
@@ -1869,7 +1883,124 @@ try {
   const delZip = await fetch(`${base}/api/voice/install?id=ru_RU-dmitri-medium`, { method: "DELETE", headers: { cookie } });
   check("голос из архива удаляется", delZip.status === 200, `HTTP ${delZip.status}`);
 
-  // 7. 404-страница
+  // 6i. ИИ-реплики: заглушка OpenAI-совместимого провайдера.
+  // Проверяем весь путь: настройки → сервер → провайдер → чистка ответа →
+  // фолбэк на заготовку. Настоящую модель не зовём: в CI нет ни интернета,
+  // ни ключей, а логика от провайдера не зависит.
+  let aiMode = "ok";
+  const aiSeen = { calls: 0, model: "", temperature: 0, system: "", user: "", auth: "" };
+  const aiStub = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      aiSeen.calls += 1;
+      aiSeen.auth = req.headers.authorization ?? "";
+      if (req.url !== "/v1/chat/completions") {
+        res.writeHead(404).end("no");
+        return;
+      }
+      let parsed = {};
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        /* пусто */
+      }
+      aiSeen.model = parsed.model ?? "";
+      aiSeen.temperature = parsed.temperature ?? 0;
+      aiSeen.system = parsed.messages?.[0]?.content ?? "";
+      aiSeen.user = parsed.messages?.[1]?.content ?? "";
+      if (aiMode === "fail") {
+        res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "model overloaded" }));
+        return;
+      }
+      const content = aiMode === "long" ? "Спасибо тебе огромное за этот донат, дорогой друг, я прямо расчувствовался и сейчас пойду пить чай с сахаром, а потом ещё добавки попрошу" : "Аня, спасибо! Наливаю себе целую банку.";
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content } }] }));
+    });
+  });
+  await new Promise((resolve) => aiStub.listen(0, "127.0.0.1", resolve));
+  const aiBase = `http://127.0.0.1:${aiStub.address().port}/v1`;
+  const patchSpeech = (ai) =>
+    fetch(`${base}/api/integrations/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ speech: { ai } }),
+    });
+  const askAi = (extra = {}) =>
+    fetch(`${base}/api/ai/line`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "event", code: "donation_boost", label: "Донат", name: "Аня", amount: 500, fallback: "Спасибо за донат!", ...extra }),
+    });
+
+  const offAi = await askAi();
+  const offAiBody = await offAi.json().catch(() => ({}));
+  check(
+    "ИИ-реплики выключены → 409 и подсказка, где включить",
+    offAi.status === 409 && Boolean(offAiBody.hint),
+    `HTTP ${offAi.status}`,
+  );
+
+  const enableAi = await patchSpeech({ enabled: true, provider: "custom", baseUrl: aiBase, model: "smoke-model", key: "sk-smoke-secret", perMinute: 6, maxChars: 140 });
+  const enableBody = await enableAi.json().catch(() => ({}));
+  check(
+    "настройки ИИ сохраняются, а ключ в браузер не возвращается",
+    enableAi.status === 200 &&
+      enableBody.settings?.speech?.ai?.key === "" &&
+      enableBody.settings?.speech?.ai?.hasKey === true &&
+      enableBody.settings?.speech?.ai?.baseUrl === aiBase,
+    `key=«${enableBody.settings?.speech?.ai?.key}», hasKey=${enableBody.settings?.speech?.ai?.hasKey}`,
+  );
+
+  const aiOk = await askAi();
+  const aiOkBody = await aiOk.json().catch(() => ({}));
+  check(
+    "модель ответила → фраза уходит в эфир, кавычки и оформление сняты",
+    aiOk.status === 200 && aiOkBody.source === "ai" && /^Аня, спасибо! Наливаю себе целую банку\.$/.test(aiOkBody.text),
+    `«${aiOkBody.text}» за ${aiOkBody.ms} мс`,
+  );
+  check(
+    "в запрос к модели уходят модель, ключ и само событие",
+    aiSeen.model === "smoke-model" &&
+      aiSeen.auth === "Bearer sk-smoke-secret" &&
+      /Донат/.test(aiSeen.user) &&
+      /Аня/.test(aiSeen.user) &&
+      /по-русски/.test(aiSeen.system),
+    `model=${aiSeen.model}, auth=${aiSeen.auth ? "есть" : "нет"}`,
+  );
+
+  aiMode = "fail";
+  const aiFail = await askAi();
+  const aiFailBody = await aiFail.json().catch(() => ({}));
+  check(
+    "провайдер упал → гриб говорит заготовку, а не молчит",
+    aiFail.status === 200 && aiFailBody.source === "fallback" && aiFailBody.text === "Спасибо за донат!" && /HTTP 500/.test(aiFailBody.error ?? ""),
+    `source=${aiFailBody.source}, error=${aiFailBody.error}`,
+  );
+
+  await patchSpeech({ enabled: true, provider: "custom", baseUrl: aiBase, model: "smoke-model", perMinute: 2 });
+  const aiBusy = await askAi();
+  const aiBusyBody = await aiBusy.json().catch(() => ({}));
+  check(
+    "чаще лимита в минуту → 429 с Retry-After, ключ не жжём",
+    aiBusy.status === 429 && Number(aiBusy.headers.get("retry-after")) >= 1,
+    `HTTP ${aiBusy.status}, retry ${aiBusy.headers.get("retry-after")} с, ${aiBusyBody.error}`,
+  );
+
+  await patchSpeech({ enabled: true, provider: "custom", baseUrl: aiBase, model: "smoke-model", perMinute: 20, maxChars: 60 });
+  aiMode = "long";
+  const aiLong = await askAi();
+  const aiLongBody = await aiLong.json().catch(() => ({}));
+  check(
+    "длинная фраза обрезается по границе слова и по лимиту",
+    aiLong.status === 200 && aiLongBody.source === "ai" && aiLongBody.text.length <= 61 && !/\s$/.test(aiLongBody.text),
+    `${aiLongBody.text.length} зн.: «${aiLongBody.text}»`,
+  );
+
+  await patchSpeech({ enabled: false, provider: "custom", baseUrl: aiBase, model: "smoke-model" });
+  aiStub.close();
+
   const notFound = await fetch(`${base}/definitely-not-a-page`);
   check("несуществующая страница → 404", notFound.status === 404, `HTTP ${notFound.status}`);
 

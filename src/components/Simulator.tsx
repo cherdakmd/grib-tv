@@ -350,6 +350,16 @@ export default function Simulator({
               </div>
             )}
 
+            {/* ИИ-реплика не получилась — говорим причину, а не делаем вид. */}
+            {speech.enabled && voice.aiNotice && (
+              <div className="mb-3 rounded-xl border border-tea-700/20 bg-tea-950/[0.04] px-3 py-2 text-[0.76rem] font-bold text-tea-800/80">
+                {voice.aiNotice} Гриб скажет обычную реплику.{" "}
+                <a href="/settings#settings-voice" className="underline decoration-dotted">
+                  Настроить ИИ
+                </a>
+              </div>
+            )}
+
             {/* Голос включён, но молчит — говорим почему, а не подменяем язык. */}
             {speech.enabled && voice.notice && (
               <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-400/10 px-3 py-2 text-[0.78rem] font-bold text-[#8a6208]">

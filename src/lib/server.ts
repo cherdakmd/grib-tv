@@ -18,7 +18,7 @@ import { refreshGoals } from "./goals";
 import { memoryOf, rememberActor } from "./memory";
 import { notifyTelegram } from "./telegram";
 import { normalizeSoundSettings } from "./sound";
-import { normalizeSpeechSettings } from "./speech";
+import { normalizeSpeechSettings, publicSpeechSettings } from "./speech";
 import { jarStateOf } from "./jar";
 import {
   AILMENT_META,
@@ -208,7 +208,9 @@ export function toSettingsDTO(s: AppSettingsRow): SettingsDTO {
     setupDone: Boolean(s.setupCompletedAt),
     setupOverlayDone: Boolean(s.setupOverlayDone),
     sound: normalizeSoundSettings((s as { sound?: unknown }).sound),
-    speech: normalizeSpeechSettings((s as { speech?: unknown }).speech),
+    // Ключ ИИ-реплик остаётся на сервере: в браузер и в оверлей уходит только
+    // «ключ сохранён». Иначе ссылка на оверлей с ?voice=1 выдала бы ключ.
+    speech: publicSpeechSettings(normalizeSpeechSettings((s as { speech?: unknown }).speech)),
   };
 }
 

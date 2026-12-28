@@ -34,6 +34,7 @@ import {
   type VoiceProfile,
 } from "@/lib/speech";
 import { useSpeech } from "@/lib/use-speech";
+import { AI_PROVIDERS, aiEndpoint, aiProviderInfo, type AiProvider, type AiSettings } from "@/lib/ai";
 import { desktopBridge } from "@/lib/desktop";
 import {
   parseVoice,
@@ -67,7 +68,7 @@ const SAMPLES: Array<{ id: string; label: string; text: string }> = [
   { id: "mood", label: "Настроение", text: "Брожение — это и есть жизнь." },
 ];
 
-type TabId = "voices" | "phrases" | "profiles";
+type TabId = "voices" | "phrases" | "ai" | "profiles";
 
 type CatalogSource = {
   id: string;
@@ -133,6 +134,9 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Результат кнопки «Проверить» на вкладке ИИ-реплик. */
+  const [aiTest, setAiTest] = useState<{ text: string; source: string; error?: string; ms?: number } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -463,6 +467,63 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
     setNotice(`Голос «${profile.label}» сохранён.`);
   };
 
+  // --- ИИ-реплики ----------------------------------------------------------
+  const setAi = (patch: Partial<AiSettings>) => update({ ai: { ...settings.ai, ...patch } });
+
+  /** Пробная реплика: тот же путь, что и в эфире, — сервер, провайдер, таймаут. */
+  const testAi = async () => {
+    setAiBusy(true);
+    setAiTest(null);
+    try {
+      // Сначала сохраняем: сервер читает настройки из базы, а не из формы.
+      await persist(settings);
+      const res = await fetch("/api/ai/line", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "event",
+          code: "donation_boost",
+          label: "Донат",
+          name: "Аня",
+          amount: 500,
+          fallback: "Спасибо за донат!",
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiTest({ text: "", source: "error", error: body.error || `Ошибка ${res.status}` });
+        return;
+      }
+      setAiTest({
+        text: String(body.text ?? ""),
+        source: String(body.source ?? ""),
+        error: typeof body.error === "string" ? body.error : undefined,
+        ms: Number(body.ms ?? 0),
+      });
+    } catch (e) {
+      setAiTest({ text: "", source: "error", error: e instanceof Error ? e.message : "нет связи" });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  /** Забыть ключ: пустое поле сервер трактует как «оставь прежний», поэтому явно. */
+  const forgetAiKey = async () => {
+    const next = normalizeSpeechSettings({ ...settings, ai: { ...settings.ai, key: "" } });
+    setSettings(next);
+    try {
+      await fetch("/api/integrations/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ speech: { ...next, ai: { ...next.ai, key: "", clearKey: true } } }),
+      });
+      setAiTest(null);
+      setNotice("Ключ ИИ стёрт — модель больше не спросим.");
+    } catch {
+      setNotice("Не получилось стереть ключ — проверьте связь с сервером.");
+    }
+  };
+
   // Строки «источников»: либо живая задача, либо отдельная проба доступности.
   const sourceRows: Array<{
     id: string;
@@ -518,6 +579,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
         {[
           { id: "voices" as const, label: "Голоса" },
           { id: "phrases" as const, label: "Свои реплики" },
+          { id: "ai" as const, label: "ИИ-реплики" },
           { id: "profiles" as const, label: "Профили голоса" },
         ].map((t) => (
           <button
@@ -1172,6 +1234,194 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
       )}
 
       {/* ----------------------------- ПРОФИЛИ ----------------------------- */}
+      {/* ----------------------------- ИИ-РЕПЛИКИ ----------------------------- */}
+      {tab === "ai" && (
+        <div className="mt-4 space-y-3">
+          <p className="text-[0.76rem] font-semibold leading-relaxed text-tea-900/60">
+            Фразу придумывает языковая модель, а говорит её тот же голос. Бесплатно бывает двумя способами:{" "}
+            <b>Ollama</b> на этом компьютере (без интернета и без лимитов) или бесплатный тариф облака — Gemini,
+            Groq, OpenRouter. Если модель молчит, гриб скажет обычную заготовку: тишины в эфире не будет.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setAi({ enabled: !settings.ai.enabled })}
+            aria-pressed={settings.ai.enabled}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[0.78rem] font-extrabold transition",
+              settings.ai.enabled ? "bg-tea-700 text-cream-50 hover:bg-tea-600" : "bg-tea-950/[0.07] text-tea-800/70 hover:bg-tea-950/10",
+            )}
+          >
+            <Sparkles size={15} /> {settings.ai.enabled ? "ИИ-реплики включены" : "Включить ИИ-реплики"}
+          </button>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">Провайдер</span>
+              <select
+                value={settings.ai.provider}
+                onChange={(e) => {
+                  const provider = e.target.value as AiProvider;
+                  const preset = aiProviderInfo(provider);
+                  // Адрес и модель пресета подставляем сразу — иначе человек
+                  // включает ИИ и получает «не задан адрес».
+                  update({ ai: { ...settings.ai, provider, baseUrl: "", model: "", key: settings.ai.key } });
+                  setAiTest(null);
+                  void preset;
+                }}
+                className="field-input mt-1"
+              >
+                {AI_PROVIDERS.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">Модель</span>
+              <input
+                value={settings.ai.model}
+                onChange={(e) => setAi({ model: e.target.value })}
+                placeholder={aiProviderInfo(settings.ai.provider).model || "например qwen2.5:3b"}
+                className="field-input mt-1"
+              />
+            </label>
+          </div>
+
+          <p className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2 text-[0.74rem] font-semibold leading-relaxed text-tea-900/55">
+            {aiProviderInfo(settings.ai.provider).note}{" "}
+            <span className="text-tea-900/40">
+              Спросим: <code>{aiEndpoint(settings.ai).url}</code>
+            </span>
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">Адрес API</span>
+              <input
+                value={settings.ai.baseUrl}
+                onChange={(e) => setAi({ baseUrl: e.target.value })}
+                placeholder={aiProviderInfo(settings.ai.provider).baseUrl || "http://127.0.0.1:11434/v1"}
+                className="field-input mt-1"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">
+                Ключ доступа {settings.ai.hasKey ? "· сохранён" : aiProviderInfo(settings.ai.provider).keyNeeded ? "· нужен" : "· не нужен"}
+              </span>
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  type="password"
+                  value={settings.ai.key}
+                  onChange={(e) => setAi({ key: e.target.value })}
+                  placeholder={settings.ai.hasKey ? "•••••• ключ сохранён на сервере" : "вставьте ключ"}
+                  autoComplete="off"
+                  className="field-input flex-1"
+                />
+                {settings.ai.hasKey && (
+                  <button
+                    type="button"
+                    onClick={() => void forgetAiKey()}
+                    className="rounded-xl bg-berry/10 px-2.5 py-2 text-[0.7rem] font-extrabold text-berry hover:bg-berry/15"
+                  >
+                    Забыть
+                  </button>
+                )}
+              </div>
+            </label>
+          </div>
+
+          <p className="text-[0.72rem] font-semibold leading-relaxed text-tea-900/45">
+            Ключ хранится в настройках на сервере и в браузер не отдаётся — даже ссылка на оверлей с{" "}
+            <code>?voice=1</code> его не покажет.
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">
+                Фантазия · {settings.ai.temperature.toFixed(1)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={12}
+                value={Math.round(settings.ai.temperature * 10)}
+                onChange={(e) => setAi({ temperature: Number(e.target.value) / 10 })}
+                className="mt-1 w-full accent-tea-700"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">
+                Длина реплики · {settings.ai.maxChars} зн.
+              </span>
+              <input
+                type="range"
+                min={60}
+                max={240}
+                step={10}
+                value={settings.ai.maxChars}
+                onChange={(e) => setAi({ maxChars: Number(e.target.value) })}
+                className="mt-1 w-full accent-tea-700"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">
+                Запросов в минуту · {settings.ai.perMinute}
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={20}
+                value={settings.ai.perMinute}
+                onChange={(e) => setAi({ perMinute: Number(e.target.value) })}
+                className="mt-1 w-full accent-tea-700"
+              />
+            </label>
+          </div>
+
+          <label className="block">
+            <span className="text-[0.7rem] font-black uppercase tracking-wide text-tea-900/45">
+              Характер гриба (пусто — встроенный)
+            </span>
+            <textarea
+              value={settings.ai.style}
+              onChange={(e) => setAi({ style: e.target.value })}
+              rows={2}
+              placeholder="например: ворчливый интеллигент, любит каламбуры про чай, зовёт зрителей «дорогие мои»"
+              className="field-input mt-1 resize-y"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void testAi()}
+              disabled={aiBusy || busy}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-tea-950/[0.07] px-3 py-2 text-[0.74rem] font-extrabold text-tea-800 hover:bg-tea-950/10 disabled:opacity-50"
+            >
+              <Sparkles size={13} /> {aiBusy ? "Спрашиваю модель…" : "Проверить"}
+            </button>
+            {aiTest && (
+              <p
+                className={cn(
+                  "text-[0.74rem] font-bold leading-snug",
+                  aiTest.source === "ai" ? "text-tea-700" : aiTest.source === "fallback" ? "text-[#8a6208]" : "text-berry",
+                )}
+              >
+                {aiTest.source === "ai" && <>«{aiTest.text}» — модель ответила{aiTest.ms ? ` за ${aiTest.ms} мс` : ""}</>}
+                {aiTest.source === "fallback" && (
+                  <>
+                    Модель не ответила ({aiTest.error ?? "без причины"}) — сказали бы заготовку «{aiTest.text}»
+                  </>
+                )}
+                {aiTest.source === "error" && <>Не выйдет: {aiTest.error}</>}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {tab === "profiles" && (
         <div className="mt-4 space-y-3">
           <p className="text-[0.76rem] font-semibold leading-relaxed text-tea-900/60">

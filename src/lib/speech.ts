@@ -12,6 +12,7 @@
 
 import { clamp, type EventDTO, type Mood } from "./game";
 import { cosmeticById, DEFAULT_REPLICA_PHRASE } from "./cosmetics";
+import { DEFAULT_AI, normalizeAiSettings, type AiSettings } from "./ai";
 
 /** Сохранённый «свой голос»: имя + параметры, чтобы переключаться в один клик. */
 export type VoiceProfile = {
@@ -46,6 +47,8 @@ export type SpeechSettings = {
   chatterLines: string[];
   /** Сохранённые голоса пользователя. */
   profiles: VoiceProfile[];
+  /** ИИ-реплики: фразу придумывает языковая модель (см. ai.ts). */
+  ai: AiSettings;
 };
 
 export const DEFAULT_SPEECH: SpeechSettings = {
@@ -61,6 +64,7 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   phrases: {},
   chatterLines: [],
   profiles: [],
+  ai: DEFAULT_AI,
 };
 
 /** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
@@ -85,7 +89,17 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     phrases: normalizePhrases(raw.phrases),
     chatterLines: normalizeLines(raw.chatterLines),
     profiles: normalizeProfiles(raw.profiles),
+    ai: normalizeAiSettings(raw.ai),
   };
+}
+
+/**
+ * Настройки голоса для браузера и оверлея: ключ ИИ остаётся на сервере, а
+ * клиент видит только «ключ сохранён». Оверлей открывается по ссылке без
+ * входа, поэтому ключ не должен попадать даже туда.
+ */
+export function publicSpeechSettings(settings: SpeechSettings): SpeechSettings {
+  return { ...settings, ai: { ...settings.ai, key: "", hasKey: Boolean(settings.ai.key) } };
 }
 
 // Старые настройки хранили голос eSpeak (`gribo:pirate`) и подстройку тембра.

@@ -47,7 +47,19 @@ export async function PATCH(req: Request) {
     // Голос гриба: тембр, темп и громкость — общие для пульта и OBS.
     const incoming = body.speech && typeof body.speech === "object" ? (body.speech as Record<string, unknown>) : {};
     const stored = current.speech && typeof current.speech === "object" ? (current.speech as Record<string, unknown>) : {};
-    patch.speech = normalizeSpeechSettings({ ...stored, ...incoming }) as never;
+    const merged: Record<string, unknown> = { ...stored, ...incoming };
+    // Ключ ИИ-реплик: браузер его не получает, поэтому пустое поле означает
+    // «оставь прежний», а не «сотри». Стереть можно явно — clearKey.
+    const aiIncoming = incoming.ai && typeof incoming.ai === "object" ? (incoming.ai as Record<string, unknown>) : null;
+    if (aiIncoming) {
+      const storedAi = stored.ai && typeof stored.ai === "object" ? (stored.ai as Record<string, unknown>) : {};
+      const ai: Record<string, unknown> = { ...storedAi, ...aiIncoming };
+      if (aiIncoming.clearKey === true || !String(aiIncoming.key ?? "").trim()) ai.key = String(storedAi.key ?? "");
+      delete ai.clearKey;
+      delete ai.hasKey;
+      merged.ai = ai;
+    }
+    patch.speech = normalizeSpeechSettings(merged) as never;
   }
   if (body.daWebhookSecret !== undefined) {
     const secret = str(body.daWebhookSecret);
