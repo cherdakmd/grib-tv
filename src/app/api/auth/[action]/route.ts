@@ -1,5 +1,6 @@
 import { or, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { ensureSchema } from "@/db/bootstrap";
 import { users } from "@/db/schema";
 import { clearSessionCookie, hashPassword, publicUser, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { apiError, json, readBody, str } from "@/lib/server";
@@ -9,6 +10,11 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request, ctx: { params: Promise<{ action: string }> }) {
   const { action } = await ctx.params;
   const body = await readBody(req);
+
+  // Первый запуск на чистом компьютере: таблиц ещё нет, а вход — самое первое,
+  // что делает человек (мастер настройки). Без этого ожидания запрос к users
+  // падает с 500, и «первый вход» приходится повторять.
+  await ensureSchema();
 
   if (action === "logout") {
     await clearSessionCookie();

@@ -9,12 +9,13 @@
  * Запуск: npm run smoke   (сначала нужен npm run build; DATABASE_URL — из .env или окружения)
  */
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
+import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -2056,6 +2057,66 @@ try {
 
   await patchSpeech({ enabled: false, provider: "custom", baseUrl: aiBase, model: "smoke-model" });
   aiStub.close();
+
+  // 7x. Чистый компьютер: вход — самый первый запрос к серверу, до него ни одна
+  // страница не открывалась. Схема БД должна создаться внутри самого входа,
+  // иначе первый вход в жизни приложения отвечает 500.
+  if (EMBEDDED) {
+    const coldDir = mkdtempSync(join(tmpdir(), "grib-cold-"));
+    const coldPort = await freePort();
+    const coldChild = spawn(process.execPath, [join(serverDir, "server.js")], {
+      cwd: serverDir,
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        PORT: String(coldPort),
+        HOSTNAME: "127.0.0.1",
+        DATABASE_URL: "",
+        GRIB_DATA_DIR: coldDir,
+        APP_URL: `http://127.0.0.1:${coldPort}`,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const coldLog = [];
+    coldChild.stdout.on("data", (d) => coldLog.push(d.toString()));
+    coldChild.stderr.on("data", (d) => coldLog.push(d.toString()));
+    const deadline = Date.now() + 90_000;
+    let listening = false;
+    while (Date.now() < deadline && !listening) {
+      listening = await new Promise((resolve) => {
+        const socket = connect({ host: "127.0.0.1", port: coldPort });
+        socket.once("connect", () => {
+          socket.destroy();
+          resolve(true);
+        });
+        socket.once("error", () => resolve(false));
+      });
+      if (!listening) await sleep(200);
+    }
+    let coldStatus = 0;
+    let coldBody = {};
+    if (listening) {
+      // Мастер настройки на чистом компьютере первым делом заводит аккаунт,
+      // то есть обращается к таблице users до того, как что-то её создало.
+      const res = await fetch(`http://127.0.0.1:${coldPort}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "coldstart", email: "cold@grib.lab", password: "cold1234" }),
+      }).catch(() => null);
+      coldStatus = res?.status ?? 0;
+      coldBody = res ? await res.json().catch(() => ({})) : {};
+    }
+    check(
+      "на чистом компьютере первый же запрос (регистрация) работает: схема создаётся на входе",
+      coldStatus === 201 && coldBody?.user?.username === "coldstart",
+      `HTTP ${coldStatus}${coldStatus === 0 ? `, лог: ${coldLog.join("").slice(-120)}` : ""}`,
+    );
+    coldChild.kill("SIGTERM");
+    setTimeout(() => {
+      if (coldChild.exitCode === null) coldChild.kill("SIGKILL");
+    }, 2000).unref();
+    rmSync(coldDir, { recursive: true, force: true });
+  }
 
   const notFound = await fetch(`${base}/definitely-not-a-page`);
   check("несуществующая страница → 404", notFound.status === 404, `HTTP ${notFound.status}`);
