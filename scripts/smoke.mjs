@@ -1098,6 +1098,21 @@ try {
     "раньше «Не удалось загрузить гриб (500)» на каждом запросе",
   );
   check(
+    "оживление после засухи сохраняется в базу, а погибший гриб не лечится сам",
+    readFileSync(join(root, "src", "lib", "server.ts"), "utf8").includes(
+      "diedAt: mushroom.diedAt ? new Date(mushroom.diedAt) : null",
+    ) &&
+      readFileSync(join(root, "src", "lib", "game.ts"), "utf8").includes("} else if (!m.diedAt) {") &&
+      readFileSync(join(root, "src", "lib", "game.ts"), "utf8").includes("stageForGrowth(Math.max(m.growth, 90), !isSpore(m))"),
+    "applyInfluence пишет diedAt, applyTick не восстанавливает здоровье погибшего, спора не мутирует в мифическую стадию",
+  );
+  check(
+    "страница загрузки берёт установщики из последнего GitHub Release",
+    readFileSync(join(root, "src", "app", "(site)", "download", "page.tsx"), "utf8").includes("fetchLatestRelease") &&
+      readFileSync(join(root, "src", "lib", "downloads.ts"), "utf8").includes("classifyReleaseAsset"),
+    "при пустой папке downloads/ — ассеты релиза по ОС, при недоступности GitHub — прежняя инструкция",
+  );
+  check(
     "база не роняет приложение: ошибки схемы собираются, а не валят bootstrap",
     readFileSync(join(root, "src", "db", "bootstrap.ts"), "utf8").includes("schemaIssues") &&
       readFileSync(join(root, "src", "app", "api", "health", "route.ts"), "utf8").includes("schema:") &&

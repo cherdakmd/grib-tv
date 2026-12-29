@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Проверяем каждую ветку, а не только main: рабочая линия разработки (arena/*,
+  # feature/*) тоже должна проходить типы, линтер, сборку, звук и дымовой тест.
   push:
-    branches: [main, master]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 

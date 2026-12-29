@@ -16,7 +16,7 @@ import SetupBanner from "@/components/SetupBanner";
 import Reveal from "@/components/Reveal";
 import EffectIcon from "@/components/EffectIcon";
 import { DonationAlertsMark, TwitchIcon } from "@/components/BrandIcons";
-import { DEFAULT_EFFECTS, formatAmount } from "@/lib/game";
+import { ART_STYLES, DEFAULT_EFFECTS, STAGES, formatAmount } from "@/lib/game";
 import { DEFAULT_SPEECH } from "@/lib/speech";
 import { getActiveMushroomRow, getSettingsRow, toSettingsDTO } from "@/lib/server";
 import { donationStats } from "@/lib/donations-stats";
@@ -121,11 +121,13 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {/* Цифры берутся из каталогов движка, а не вписаны руками:
+                добавили эффект или стадию — счётчик на главной не отстанет. */}
             {[
-              { icon: <Sparkles size={16} />, value: "15", label: "эффектов влияния" },
-              { icon: <ChartNoAxesColumnIncreasing size={16} />, value: "5", label: "стадий эволюции" },
-              { icon: <Radio size={16} />, value: "4 c", label: "опрос эфира" },
-              { icon: <Database size={16} />, value: "SQL", label: "хранение событий" },
+              { icon: <Sparkles size={16} />, value: String(DEFAULT_EFFECTS.length), label: "эффектов влияния" },
+              { icon: <ChartNoAxesColumnIncreasing size={16} />, value: String(STAGES.length), label: "стадий эволюции" },
+              { icon: <Radio size={16} />, value: "4 c", label: "обновление пульта" },
+              { icon: <Database size={16} />, value: String(Object.keys(ART_STYLES).length), label: "стилей банки" },
             ].map((s) => (
               <div key={s.label} className="grib-card flex items-center gap-2.5 px-4 py-3 text-left">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-tea-500/12 text-tea-700">{s.icon}</span>
@@ -153,10 +155,10 @@ export default async function HomePage() {
               <p className="font-display text-[1.02rem] font-black text-tea-950">Как гриб становится токсичным</p>
               <p className="text-[0.8rem] font-semibold leading-relaxed text-tea-900/70">
                 Если гриб не кормить и не гладить больше 3 часов, закваска киснет: растёт токсичность, падает настроение,
-                а реплики становятся язвительными. Спасают{" "}
-                <span className="font-mono font-extrabold text-tea-950">!помыть</span>,{" "}
-                <span className="font-mono font-extrabold text-tea-950">!помириться</span> и донат-реанимация от 700 ₽.
-                Следите за шкалой токсичности в пульте — она всегда на виду.
+                а реплики становятся язвительными. Спасают кнопки{" "}
+                <span className="font-extrabold text-tea-950">«Промыть гриб»</span> и{" "}
+                <span className="font-extrabold text-tea-950">«Помириться с грибом»</span> в пульте, а также
+                донат-реанимация от 700 ₽. Следите за шкалой токсичности в пульте — она всегда на виду.
               </p>
             </div>
           </div>
@@ -325,7 +327,8 @@ export default async function HomePage() {
               <h3 className="mt-5 font-display text-xl font-black text-tea-950">Прозрачный виджет для OBS</h3>
               <p className="mt-2.5 text-[0.88rem] font-semibold leading-relaxed text-tea-900/65">
                 Источник «Браузер» в OBS открывает страницу <span className="font-mono text-[0.86em]">/overlay</span> — фон
-                прозрачный, панели включаются параметрами ссылки. Банка, характеристики, лента событий и крупные алерты донатов.
+                прозрачный, а сцена собирается в студии оверлея: банка, характеристики, лента событий, цель эфира и крупные
+                алерты донатов. Правки в редакторе OBS подхватывает сам.
               </p>
               <div className="mt-4 rounded-2xl bg-tea-950 p-4 font-mono text-[0.7rem] leading-relaxed text-[#ffe9c2]">
                 {"http://localhost:3789/overlay?jar=1&stats=1&chat=1&alerts=1&pos=br&scale=100"}
@@ -357,9 +360,9 @@ export default async function HomePage() {
               </span>
               <h3 className="mt-5 font-display text-xl font-black">Приложение Гриб.TV для ПК</h3>
               <p className="mt-2.5 text-[0.88rem] font-semibold leading-relaxed text-cream-200/75">
-                Electron-приложение со встроенным сервером: запускает всё локально, живёт в системном трее, показывает
-                оверлей поверх окон для проверки и копирует OBS-ссылку одним кликом. При первом запуске достаточно указать
-                строку подключения к PostgreSQL — таблицы и демо-гриб создадутся сами.
+                Electron-приложение со встроенным сервером и встроенной базой данных: запускает всё локально, живёт в
+                системном трее, показывает оверлей поверх окон для проверки и копирует OBS-ссылку одним кликом. Ничего
+                настраивать не нужно — таблицы и демо-гриб создаются сами при первом запуске.
               </p>
               <ul className="mt-4 flex flex-col gap-2 text-[0.82rem] font-bold text-cream-200/80">
                 <li>• Иконка в трее: пульт, оверлей, копирование ссылки для OBS</li>

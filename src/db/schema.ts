@@ -54,7 +54,7 @@ export const mushrooms = pgTable("mushrooms", {
   fermentation: integer("fermentation").notNull().default(46),
   // Neglect makes the culture sour: 0 — свежий и довольный, 100 — токсичная
   // закваска, которая ругается на зрителей. Растёт без ухода, снимается
-  // командами !помыть / !помириться и лечебными донатами.
+  // кнопками «Промыть» / «Помириться» в пульте и лечебными донатами.
   toxicity: integer("toxicity").notNull().default(0),
   // Cleanliness & energy — the "tamagotchi" vitals. Dirt accumulates while
   // nobody washes the jar, energy drains while the pet is awake and refills

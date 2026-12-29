@@ -61,8 +61,8 @@ export default function ToxicityMeter({
           )}
         >
           <AlertTriangle size={12} className="shrink-0" />
-          Гриб прокис и ругается. Спасают <span className="font-mono font-black">!помыть</span> и{" "}
-          <span className="font-mono font-black">!помириться</span>
+          Гриб прокис и ругается. Спасают кнопки <span className="font-black">«Промыть»</span> и{" "}
+          <span className="font-black">«Помириться»</span> в пульте (или донат-реанимация от 700 ₽)
           <Droplets size={12} className="shrink-0" />
         </p>
       )}

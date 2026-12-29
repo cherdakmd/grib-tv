@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, Loader2, SendHorizontal, User, Wand2 } from "lucide-react";
 import {
   cn,
+  effectForAmount,
   formatAmount,
   type BundleDTO,
   type EffectDTO,
@@ -246,6 +247,18 @@ export default function Simulator({
   const donationEvents = (data?.events ?? []).filter((e) => e.source === "donation_alerts");
   const pointsEvents = (data?.events ?? []).filter((e) => e.source === "channel_points");
 
+  // Какой эффект сработает за выбранную сумму — та же формула, что на сервере
+  // (effectForAmount): зритель видит последствия доната до отправки.
+  const donatePreviewCode =
+    data && Number.isFinite(amount) && amount > 0
+      ? effectForAmount(
+          amount,
+          { mutate: data.settings.mutateThreshold, superFeed: data.settings.superFeedThreshold },
+          { toxic: data.mushroom.mood === "toxic" },
+        )
+      : null;
+  const donatePreview = donatePreviewCode ? data?.effects.find((e) => e.code === donatePreviewCode) ?? null : null;
+
   // Забота владельца: без кулдаунов чата, сразу в движок.
   const care = useCallback(
     async (action: CareAction) => {
@@ -448,8 +461,9 @@ export default function Simulator({
                 <div className="flex items-start gap-2.5 rounded-xl bg-donate/[0.08] px-3 py-2.5 ring-1 ring-donate/15">
                   <DonationAlertsMark size={20} className="mt-0.5 shrink-0" />
                   <p className="text-[0.72rem] font-bold leading-snug text-donate-deep">
-                    DonationAlerts подключён: сумма определяет силу эффекта — от поддержки до мифической мутации. В реальном
-                    эфире алеты приходят на <span className="font-mono">/api/webhooks/donationalerts</span>.
+                    Сумма определяет силу эффекта — от тёплой поддержки до мифической мутации. Это тестовый донат из пульта:
+                    он работает всегда, даже без подключённого DonationAlerts. В реальном эфире алерты приходят на{" "}
+                    <span className="font-mono">/api/webhooks/donationalerts</span>.
                   </p>
                 </div>
 
@@ -496,6 +510,21 @@ export default function Simulator({
                       ₽
                     </span>
                   </div>
+                  {donatePreview && (
+                    <div
+                      className="pop-in mt-2 flex items-start gap-2 rounded-xl border border-donate/20 bg-donate/[0.06] px-3 py-2"
+                      aria-live="polite"
+                    >
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-donate to-donate-deep text-white shadow-sm">
+                        <EffectIcon name={donatePreview.icon} size={15} />
+                      </span>
+                      <p className="min-w-0 text-[0.72rem] font-bold leading-snug text-tea-900/75">
+                        За <span className="font-black text-donate-deep">{formatAmount(amount)}</span>{" "}
+                        — <span className="font-black text-tea-950">{donatePreview.label}</span>.{" "}
+                        <span className="text-tea-900/60">{donatePreview.description}</span>
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -505,7 +534,7 @@ export default function Simulator({
                     value={donMsg}
                     onChange={(e) => setDonMsg(e.target.value)}
                     maxLength={300}
-                    placeholder="Например: Мутируй Бабулю! Или !имя Кефир"
+                    placeholder="Например: Мутируй Бабулю! Спасибо за стрим!"
                     className="field-input resize-none"
                   />
                 </div>

@@ -3,13 +3,24 @@ import Link from "next/link";
 import { ArrowLeft, Database, Download, GitBranch, Laptop, Monitor, PackageOpen, ShieldCheck, Terminal } from "lucide-react";
 import DownloadHint, { type HintFile } from "@/components/DownloadHint";
 import { CopyButton } from "@/components/controls";
-import { formatBytes, readDownloadManifest, type InstallerFile } from "@/lib/downloads";
+import { fetchLatestRelease, formatBytes, readDownloadManifest } from "@/lib/downloads";
 
 export const metadata: Metadata = { title: "Скачать приложение" };
 
 // Готовые установщики публикует release-workflow по тегу vX.Y.Z.
 const RELEASES_URL = "https://github.com/cherdakmd/grib-tv/releases/latest";
 export const dynamic = "force-dynamic";
+
+/** Одна строка списка загрузок: локальный файл из downloads/ или ассет GitHub Releases. */
+type DownloadRow = {
+  file: string;
+  platform: "windows" | "macos" | "linux" | "other";
+  kind: string;
+  arch: string;
+  size: number;
+  href: string;
+  sha256?: string;
+};
 
 const PLATFORMS: Array<{
   id: "windows" | "macos" | "linux";
@@ -41,8 +52,7 @@ const PLATFORMS: Array<{
   },
 ];
 
-function FileRow({ f }: { f: InstallerFile }) {
-  const url = `/api/download/${encodeURIComponent(f.file)}`;
+function FileRow({ f }: { f: DownloadRow }) {
   return (
     <div className="rounded-2xl border border-tea-700/12 bg-cream-50/80 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -53,25 +63,47 @@ function FileRow({ f }: { f: InstallerFile }) {
           </p>
         </div>
         <a
-          href={url}
+          href={f.href}
+          target={f.href.startsWith("http") ? "_blank" : undefined}
+          rel={f.href.startsWith("http") ? "noreferrer" : undefined}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-tea-600 to-tea-400 px-4 py-2.5 text-[0.78rem] font-black uppercase tracking-wide text-white shadow-[0_12px_28px_-14px_rgba(151,83,22,0.9)] transition hover:brightness-105 active:scale-95"
         >
           <Download size={15} /> Скачать
         </a>
       </div>
-      <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-tea-950/[0.05] px-3 py-1.5">
-        <span className="shrink-0 text-[0.62rem] font-black uppercase tracking-wider text-tea-700/70">sha256</span>
-        <code className="min-w-0 flex-1 truncate font-mono text-[0.68rem] text-tea-800">{f.sha256}</code>
-        <CopyButton text={f.sha256}>Копировать хэш</CopyButton>
-      </div>
+      {f.sha256 ? (
+        <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-tea-950/[0.05] px-3 py-1.5">
+          <span className="shrink-0 text-[0.62rem] font-black uppercase tracking-wider text-tea-700/70">sha256</span>
+          <code className="min-w-0 flex-1 truncate font-mono text-[0.68rem] text-tea-800">{f.sha256}</code>
+          <CopyButton text={f.sha256}>Копировать хэш</CopyButton>
+        </div>
+      ) : (
+        <p className="mt-2 text-[0.68rem] font-semibold text-tea-900/45">
+          Файл открывается на GitHub Releases — там же лежат контрольные суммы и заметки о версии.
+        </p>
+      )}
     </div>
   );
 }
 
-export default function DownloadPage() {
+export default async function DownloadPage() {
   const manifest = readDownloadManifest();
-  const files = manifest?.files ?? [];
-  const hintFiles: HintFile[] = files.map((f) => ({
+  const localFiles = manifest?.files ?? [];
+  // Локальные файлы (если сайт собрали с downloads/) важнее; иначе показываем
+  // ассеты последнего GitHub Release — страница перестаёт быть пустой.
+  const release = localFiles.length === 0 ? await fetchLatestRelease() : null;
+  const rows: DownloadRow[] =
+    localFiles.length > 0
+      ? localFiles.map((f) => ({ ...f, href: `/api/download/${encodeURIComponent(f.file)}` }))
+      : (release?.assets ?? []).map((a) => ({
+          file: a.file,
+          platform: a.platform,
+          kind: a.kind,
+          arch: a.arch,
+          size: a.size,
+          href: a.url,
+        }));
+  const hintFiles: HintFile[] = rows.map((f) => ({
     platform: f.platform,
     file: f.file,
     label: f.kind,
@@ -117,16 +149,28 @@ export default function DownloadPage() {
         <DownloadHint files={hintFiles} />
       </div>
 
-      {files.length === 0 ? (
+      {release && rows.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-2xl border border-leaf/25 bg-leaf/10 px-4 py-3">
+          <span className="rounded-full bg-leaf/20 px-2.5 py-1 text-[0.64rem] font-black uppercase tracking-wider text-[#3f6b28]">
+            Актуальный релиз · {release.tag}
+          </span>
+          <p className="min-w-0 flex-1 text-[0.78rem] font-bold text-tea-900/75">
+            Установщики ниже скачаны с GitHub Releases — кнопка «Скачать» открывает файл на GitHub.
+            {release.publishedAt && ` Опубликовано ${new Date(release.publishedAt).toLocaleDateString("ru-RU")}.`}
+          </p>
+        </div>
+      )}
+
+      {rows.length === 0 ? (
         <div className="grib-card mt-6 p-6 sm:p-8">
           <h2 className="flex items-center gap-2.5 font-display text-lg font-black text-tea-950">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-tea-500/12 text-tea-700">
               <PackageOpen size={19} />
             </span>
-            Установщики ещё не приложены к сайту
+            Установщики не найдены
           </h2>
           <p className="mt-3 text-[0.86rem] font-semibold leading-relaxed text-tea-900/65">
-            Готовые файлы всегда лежат в{" "}
+            Не удалось получить список файлов последнего релиза. Готовые файлы всегда лежат в{" "}
             <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="font-extrabold text-tea-700 underline underline-offset-2">
               GitHub Releases
             </a>
@@ -143,7 +187,7 @@ export default function DownloadPage() {
       ) : (
         <div className="mt-6 flex flex-col gap-5">
           {PLATFORMS.map((p) => {
-            const list = files.filter((f) => f.platform === p.id);
+            const list = rows.filter((f) => f.platform === p.id);
             return (
               <section key={p.id} className="grib-card p-5 sm:p-6">
                 <div className="flex flex-wrap items-center gap-3">
@@ -170,7 +214,7 @@ export default function DownloadPage() {
                 ) : (
                   <div className="mt-4 rounded-2xl border border-dashed border-tea-700/25 bg-cream-50/60 px-4 py-3.5">
                     <p className="text-[0.8rem] font-bold text-tea-900/60">
-                      Сборка для этой ОС не приложена к сайту — скачайте её из{" "}
+                      Для этой ОС файл в последнем релизе не найден — проверьте{" "}
                       <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="text-tea-700 underline underline-offset-2">
                         GitHub Releases
                       </a>
@@ -183,7 +227,7 @@ export default function DownloadPage() {
             );
           })}
 
-          {files.some((f) => f.platform === "other") && (
+          {rows.some((f) => f.platform === "other") && (
             <section className="grib-card p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-tea-950 text-cream-50 shadow-md">
@@ -198,7 +242,7 @@ export default function DownloadPage() {
                 </div>
               </div>
               <div className="mt-4 flex flex-col gap-2.5">
-                {files
+                {rows
                   .filter((f) => f.platform === "other")
                   .map((f) => (
                     <FileRow key={f.file} f={f} />
@@ -336,10 +380,10 @@ export default function DownloadPage() {
             </li>
             <li>
               <b className="text-tea-950">Linux: AppImage не запускается.</b> Выдайте права на запуск:{" "}
-              <span className="font-mono">chmod +x GribTV-1.0.0-linux-x64.AppImage</span>. Если пишет про FUSE —{" "}
+              <span className="font-mono">chmod +x GribTV-&lt;версия&gt;-linux-x64.AppImage</span>. Если пишет про FUSE —{" "}
               <span className="font-mono">sudo apt install libfuse2t64</span> (или{" "}
               <span className="font-mono">libfuse2</span>), либо запустите{" "}
-              <span className="font-mono">./GribTV-1.0.0-linux-x64.AppImage --appimage-extract-and-run</span>. Пакеты:{" "}
+              <span className="font-mono">./GribTV-&lt;версия&gt;-linux-x64.AppImage --appimage-extract-and-run</span>. Пакеты:{" "}
               <span className="font-mono">sudo apt install ./GribTV-…deb</span> ·{" "}
               <span className="font-mono">sudo dnf install ./GribTV-…rpm</span>.
             </li>

@@ -688,6 +688,10 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       stage: mushroom.stage,
       mutation: mushroom.mutation,
       lastCareAt: mushroom.lastCareAt,
+      // Оживление после засухи: applyDeltas сбрасывает diedAt, когда здоровье
+      // снова > 0. Без этой строки отметка о смерти оставалась в базе, и гриб
+      // «оживал» только в ответе API, а на следующем опросе снова считался мёртвым.
+      diedAt: mushroom.diedAt ? new Date(mushroom.diedAt) : null,
       updatedAt: new Date(),
     })
     .where(eq(mushrooms.id, mushroom.id));

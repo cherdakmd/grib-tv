@@ -70,6 +70,10 @@ export default function TankStage({
       <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-tea-400/25 blur-3xl" />
       <div className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-twitch/20 blur-3xl" />
       <div className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-amber-300/10 blur-3xl" />
+      {/* фотостудия: тёплый ключевой свет сверху и мягкая виньетка по краям —
+          сцена выглядит объёмнее, а стеклянная банка — контрастнее */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_75%_at_50%_-10%,rgba(255,214,150,0.18),transparent_58%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(92%_92%_at_50%_42%,transparent_46%,rgba(10,5,2,0.55)_100%)]" />
 
       <div className="relative">
         {/* top stream bar */}

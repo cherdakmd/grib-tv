@@ -20,6 +20,11 @@ export default function DonationGoalCard({
   const pct = hasGoal ? Math.min(100, goal.percent) : 0;
   const left = Math.max(0, goal.target - goal.raised);
 
+  // В компактном виде (вкладка «Донаты» в пульте) карточка без цели не нужна:
+  // над ней уже висит активная цель эфира из /goals, и «цель не задана» под ней
+  // выглядит как противоречие.
+  if (compact && !hasGoal) return null;
+
   return (
     <div className={cn("grib-card p-4 sm:p-5", className)}>
       <div className="flex items-center gap-2">
@@ -28,12 +33,12 @@ export default function DonationGoalCard({
         </span>
         <div className="min-w-0">
           <p className="truncate font-display text-[0.95rem] font-black text-tea-950">
-            {hasGoal ? goal.title : "Цель донатов не задана"}
+            {hasGoal ? goal.title : "Донаты эфира"}
           </p>
           <p className="text-[0.68rem] font-bold text-tea-800/60">
             {hasGoal
               ? `${formatAmount(goal.raised)} из ${formatAmount(goal.target)} · осталось ${formatAmount(left)}`
-              : "Задайте цель в настройках интеграций — и она появится в эфире."}
+              : "Цель по донатам не задана — её можно включить в настройках интеграций."}
           </p>
         </div>
         {hasGoal && (

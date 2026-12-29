@@ -27,7 +27,7 @@ export const MOOD_META: Record<Mood, { label: string; emoji: string; hint: strin
   happy: { label: "Довольный", emoji: "💚", hint: "Гриб сыт, счастлив и пузырится от восторга.", tone: "#3f9e57" },
   calm: { label: "Спокойный", emoji: "🫧", hint: "Бродит размеренно, ждёт внимания зрителей.", tone: "#b07a3a" },
   sad: { label: "Грустный", emoji: "😔", hint: "Гриб заброшен: мало чая, сахара и поглаживаний.", tone: "#8a6fa8" },
-  toxic: { label: "Токсичный", emoji: "🤢", hint: "Закваска прокисла: гриб ругается и плесневеет. Нужен !помыть и забота.", tone: "#6f8f3a" },
+  toxic: { label: "Токсичный", emoji: "🤢", hint: "Закваска прокисла: гриб ругается и плесневеет. Нужны «Промыть гриб» в пульте и забота.", tone: "#6f8f3a" },
 };
 
 export function moodOf(m: { toxicity?: number | null; happiness?: number | null; health?: number | null }): Mood {
@@ -80,7 +80,7 @@ export const AILMENT_META: Record<AilmentId, { label: string; emoji: string; hin
     label: "Плесень",
     emoji: "🦠",
     hint: "Грязь плюс токсичность — на SCOBY завёлся пушок.",
-    cure: "Промыть (!помыть) и полечить (!лечить), затем поддерживать чистоту.",
+    cure: "Промыть и полечить кнопками в пульте, затем поддерживать чистоту.",
   },
   sour: {
     label: "Перекис",
@@ -1057,7 +1057,7 @@ export const DEFAULT_EFFECTS: EffectDef[] = [
   {
     code: "toxin",
     label: "Подкислить гриб (пранк)",
-    description: "Оплаченный пранк: гриб киснет, злится и начинает язвить. Смывается командой !помыть.",
+    description: "Оплаченный пранк: гриб киснет, злится и начинает язвить. Смывается кнопкой «Промыть гриб» в пульте или донатом-реанимацией.",
     icon: "Skull",
     source: "donation",
     minAmount: 50,
@@ -1294,7 +1294,9 @@ export function applyTick(m: VitalsTarget, dtSeconds: number, opts?: { live?: bo
     m.health = clamp(m.health - 0.028 * dt, 0, 100);
   } else if (cleanliness < 25) {
     m.health = clamp(m.health - 0.02 * dt, 0, 100);
-  } else {
+  } else if (!m.diedAt) {
+    // Погибший гриб не восстанавливается сам: иначе шкала здоровья молча
+    // росла бы у «мёртвого» питомца, пока его не отпоят чаем и лечением.
     m.health = clamp(m.health + 0.006 * dt, 0, 100);
   }
   if (toxicity > TOXIC_AT) {
@@ -1382,7 +1384,9 @@ export function applyDeltas(m: VitalsTarget, deltas: Record<string, number> | nu
 export function mutateAppearance(m: VitalsTarget): void {
   m.mutation += 1;
   m.liquidColor = MUTATION_PALETTE[m.mutation % MUTATION_PALETTE.length];
-  m.stage = stageForGrowth(Math.max(m.growth, 90));
+  // Спора, ещё не вылупившаяся из яйца, не может стать «мифическим грибом»:
+  // мутация красит её, но стадию меняет только после вылупления.
+  m.stage = stageForGrowth(Math.max(m.growth, 90), !isSpore(m));
 }
 
 // ---------------------------------------------------------------------------
