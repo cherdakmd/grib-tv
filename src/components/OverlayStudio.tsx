@@ -11,8 +11,10 @@ import {
   MonitorPlay,
   Plus,
   RotateCcw,
+  Redo2,
   Save,
   Trash2,
+  Undo2,
   Type,
   Volume2,
   Wand2,
@@ -254,11 +256,150 @@ function BlockControls({
   );
 }
 
+// Быстрые раскладки для вкладки «Сцена»: чистые функции «конфиг → конфиг»,
+// чтобы их можно было звать и из истории правок, и из кнопок.
+const QUICK_LAYOUTS: Array<{ id: string; label: string; hint: string; patch: (c: OverlayConfig) => OverlayConfig }> = [
+    {
+    id: "corner",
+    label: "Уголок",
+    hint: "Банка в правом нижнем углу, инфо-полоски сверху справа",
+    patch: (c) => ({
+        ...c,
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        blocks: {
+          ...c.blocks,
+          jar: { ...c.blocks.jar, pos: "br", width: 300, x: null, y: null },
+          info: { ...c.blocks.info, pos: "tr", width: 280, x: null, y: null },
+          stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
+          goal: { ...c.blocks.goal, pos: "tl", width: 380, x: null, y: null },
+          alerts: { ...c.blocks.alerts, pos: "tc", width: 560, x: null, y: null },
+          feed: { ...c.blocks.feed, pos: "bl", width: 360, x: null, y: null },
+        },
+      }),
+    },
+    {
+    id: "full",
+    label: "Полный эфир",
+    hint: "Всё включено: банка, шкалы, цель, лента и донаты",
+    patch: (c) => ({
+        ...c,
+        jar: true,
+        name: true,
+        badge: true,
+        jarGauge: true,
+        stats: true,
+        goals: true,
+        chat: true,
+        alerts: true,
+        floaters: true,
+        blocks: {
+          ...c.blocks,
+          jar: { ...c.blocks.jar, pos: "bc", width: 300, x: null, y: null },
+          info: { ...c.blocks.info, pos: "tc", width: 320, x: null, y: null },
+          stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
+          goal: { ...c.blocks.goal, pos: "tl", width: 400, x: null, y: null },
+          alerts: { ...c.blocks.alerts, pos: "tc", width: 600, x: null, y: null },
+          feed: { ...c.blocks.feed, pos: "bl", width: 400, x: null, y: null },
+        },
+      }),
+    },
+    {
+    id: "clean",
+    label: "Только банка",
+    hint: "Чистая сцена: банка, имя и объём — ничего лишнего",
+    patch: (c) => ({
+        ...c,
+        jar: true,
+        name: true,
+        badge: false,
+        age: false,
+        mood: false,
+        ailments: false,
+        jarGauge: true,
+        stats: false,
+        goals: false,
+        chat: false,
+        alerts: false,
+        floaters: false,
+        speech: false,
+        blocks: { ...c.blocks, jar: { ...c.blocks.jar, pos: "br", width: 340, x: null, y: null } },
+      }),
+    },
+];
+
 export default function OverlayStudio({ authed, variant = "studio" }: { authed: boolean; variant?: "studio" | "window" }) {
   // windowMode — полноформатный редактор в отдельном окне: сцена занимает всё
   // место, настройки уезжают в узкую колонку слева.
   const windowMode = variant === "window";
-  const [config, setConfig] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
+  const [config, setConfigState] = useState<OverlayConfig>(() => normalizeOverlayConfig(DEFAULT_OVERLAY));
+
+  // История правок (Ctrl+Z / Ctrl+Shift+Z). Перетаскивание — это десятки
+  // изменений, поэтому серию быстрых правок (меньше 0,45 с между ними) считаем
+  // одним шагом. Длину истории держим в состоянии — иначе кнопки не обновятся.
+  const configRef = useRef(config);
+  const pastRef = useRef<OverlayConfig[]>([]);
+  const futureRef = useRef<OverlayConfig[]>([]);
+  const lastPushRef = useRef(0);
+  const [historyCounts, setHistoryCounts] = useState({ past: 0, future: 0 });
+
+  // Свежий конфиг всегда доступен обработчикам (ref пишем в эффекте, не в рендере).
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+
+  const syncHistory = useCallback(() => {
+    setHistoryCounts({ past: pastRef.current.length, future: futureRef.current.length });
+  }, []);
+
+  const setConfig = useCallback(
+    (updater: OverlayConfig | ((current: OverlayConfig) => OverlayConfig)) => {
+      const current = configRef.current;
+      const next = typeof updater === "function" ? (updater as (c: OverlayConfig) => OverlayConfig)(current) : updater;
+      if (next === current) return;
+      const now = Date.now();
+      if (now - lastPushRef.current > 450) {
+        pastRef.current = [...pastRef.current.slice(-59), current];
+        futureRef.current = [];
+        lastPushRef.current = now;
+        syncHistory();
+      }
+      configRef.current = next;
+      setConfigState(next);
+    },
+    [syncHistory],
+  );
+
+  /** Заменить конфиг целиком (загрузка сцены, пресет, отмена) — без шага истории. */
+  const replaceConfig = useCallback((next: OverlayConfig) => {
+    configRef.current = next;
+    setConfigState(next);
+  }, []);
+
+  const undo = useCallback(() => {
+    const previous = pastRef.current.pop();
+    if (!previous) return;
+    futureRef.current.push(configRef.current);
+    lastPushRef.current = 0;
+    configRef.current = previous;
+    setConfigState(previous);
+    syncHistory();
+  }, [syncHistory]);
+
+  const redo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(configRef.current);
+    lastPushRef.current = 0;
+    configRef.current = next;
+    setConfigState(next);
+    syncHistory();
+  }, [syncHistory]);
+
+  const canUndo = historyCounts.past > 0;
+  const canRedo = historyCounts.future > 0;
   const [tab, setTab] = useState<TabId>("scenes");
   const [presets, setPresets] = useState<Preset[]>([]);
   const [customVoices, setCustomVoices] = useState<PiperVoiceInfo[]>([]);
@@ -309,7 +450,7 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
       // Стартуем с активной сцены: то, что сейчас в эфире, — то и в редакторе.
       if (!loaded.current && sceneJson.active) {
         const sceneConfig = normalizeOverlayConfig(sceneJson.active.config);
-        setConfig(sceneConfig);
+        replaceConfig(sceneConfig);
         setSceneId(sceneJson.active.id);
         setSceneName(sceneJson.active.name || "Основная сцена");
         savedSnapshot.current = JSON.stringify(sceneConfig);
@@ -367,7 +508,7 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
 
   const applyScene = (scene: Scene) => {
     const next = normalizeOverlayConfig(scene.config);
-    setConfig(next);
+    replaceConfig(next);
     setSceneId(scene.id);
     setSceneName(scene.name);
     savedSnapshot.current = JSON.stringify(next);
@@ -424,7 +565,7 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
       if (id === sceneId) {
         const active = j.active as { id: string | null; name: string; config: unknown } | undefined;
         const next = normalizeOverlayConfig(active?.config);
-        setConfig(next);
+        replaceConfig(next);
         setSceneId(active?.id ?? null);
         setSceneName(active?.name || "Основная сцена");
         savedSnapshot.current = JSON.stringify(next);
@@ -532,83 +673,52 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
     }
   };
 
-  // Быстрые раскладки: типовые сцены для новичков.
-  const LAYOUTS: Array<{ id: string; label: string; hint: string; apply: () => void }> = [
-    {
-      id: "corner",
-      label: "Уголок",
-      hint: "Банка в правом нижнем углу, инфо-полоски сверху справа",
-      apply: () =>
-        setConfig((c) => ({
-          ...c,
-          jar: true,
-          name: true,
-          badge: true,
-          jarGauge: true,
-          blocks: {
-            ...c.blocks,
-            jar: { ...c.blocks.jar, pos: "br", width: 300, x: null, y: null },
-            info: { ...c.blocks.info, pos: "tr", width: 280, x: null, y: null },
-            stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
-            goal: { ...c.blocks.goal, pos: "tl", width: 380, x: null, y: null },
-            alerts: { ...c.blocks.alerts, pos: "tc", width: 560, x: null, y: null },
-            feed: { ...c.blocks.feed, pos: "bl", width: 360, x: null, y: null },
-          },
-        })),
-    },
-    {
-      id: "full",
-      label: "Полный эфир",
-      hint: "Всё включено: банка, шкалы, цель, лента и донаты",
-      apply: () =>
-        setConfig((c) => ({
-          ...c,
-          jar: true,
-          name: true,
-          badge: true,
-          jarGauge: true,
-          stats: true,
-          goals: true,
-          chat: true,
-          alerts: true,
-          floaters: true,
-          blocks: {
-            ...c.blocks,
-            jar: { ...c.blocks.jar, pos: "bc", width: 300, x: null, y: null },
-            info: { ...c.blocks.info, pos: "tc", width: 320, x: null, y: null },
-            stats: { ...c.blocks.stats, pos: "br", width: 260, x: null, y: null },
-            goal: { ...c.blocks.goal, pos: "tl", width: 400, x: null, y: null },
-            alerts: { ...c.blocks.alerts, pos: "tc", width: 600, x: null, y: null },
-            feed: { ...c.blocks.feed, pos: "bl", width: 400, x: null, y: null },
-          },
-        })),
-    },
-    {
-      id: "clean",
-      label: "Только банка",
-      hint: "Чистая сцена: банка, имя и объём — ничего лишнего",
-      apply: () =>
-        setConfig((c) => ({
-          ...c,
-          jar: true,
-          name: true,
-          badge: false,
-          age: false,
-          mood: false,
-          ailments: false,
-          jarGauge: true,
-          stats: false,
-          goals: false,
-          chat: false,
-          alerts: false,
-          floaters: false,
-          speech: false,
-          blocks: { ...c.blocks, jar: { ...c.blocks.jar, pos: "br", width: 340, x: null, y: null } },
-        })),
-    },
-  ];
 
   /** Готовая сцена: сразу применяем к текущей сцене — автосохранение доведёт до базы. */
+  // Горячие клавиши редактора: отмена/повтор, снять выделение, скрыть блок, замок.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        Boolean(target) &&
+        (target!.tagName === "INPUT" ||
+          target!.tagName === "TEXTAREA" ||
+          target!.tagName === "SELECT" ||
+          target!.isContentEditable);
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (mod && key === "z") {
+        if (typing) return;
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod && key === "y") {
+        if (typing) return;
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (typing || mod) return;
+      if (event.key === "Escape") {
+        setSelected(null);
+        return;
+      }
+      if (!selected) return;
+      if (event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        setConfig((current) => withBlockEnabled(current, selected, false));
+        return;
+      }
+      if (key === "l") {
+        setConfig((current) => withBlockLocked(current, selected, !current.blocks[selected].locked));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, undo, redo, setConfig]);
+
   const applyScenePreset = (preset: (typeof OVERLAY_SCENE_PRESETS)[number]) => {
     setConfig(scenePresetConfig(preset.id));
     setSelected(null);
@@ -669,6 +779,26 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
             {saveState === "saving" ? "Сохраняю…" : saveState === "error" ? "Не сохранено" : saveState === "saved" ? "Сохранено" : "Автосохранение"}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              title="Отменить (Ctrl+Z)"
+              aria-label="Отменить"
+              className="rounded-lg bg-white/10 px-2 py-1.5 text-cream-50 transition hover:bg-white/20 disabled:opacity-35"
+            >
+              <Undo2 size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              title="Повторить (Ctrl+Shift+Z)"
+              aria-label="Повторить"
+              className="rounded-lg bg-white/10 px-2 py-1.5 text-cream-50 transition hover:bg-white/20 disabled:opacity-35"
+            >
+              <Redo2 size={13} />
+            </button>
             <button
               type="button"
               onClick={() => void copy(overlayUrl)}
@@ -842,6 +972,24 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
                 className="inline-flex items-center gap-1.5 rounded-xl border border-tea-700/20 bg-white px-3 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400 disabled:opacity-50"
               >
                 {saveState === "saving" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Сохранить
+              </button>
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!canUndo}
+                title="Отменить (Ctrl+Z)"
+                className="inline-flex items-center gap-1 rounded-xl border border-tea-700/20 bg-white px-2 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400 disabled:opacity-40"
+              >
+                <Undo2 size={12} /> Отменить
+              </button>
+              <button
+                type="button"
+                onClick={redo}
+                disabled={!canRedo}
+                title="Повторить (Ctrl+Shift+Z)"
+                className="inline-flex items-center gap-1 rounded-xl border border-tea-700/20 bg-white px-2 py-1.5 text-[0.7rem] font-extrabold text-tea-800 transition hover:border-tea-400 disabled:opacity-40"
+              >
+                <Redo2 size={12} /> Повторить
               </button>
             </div>
 
@@ -1303,11 +1451,11 @@ export default function OverlayStudio({ authed, variant = "studio" }: { authed: 
                 <LayoutTemplate size={13} /> Готовые раскладки
               </p>
               <div className="mt-1.5 grid gap-1.5 sm:grid-cols-3">
-                {LAYOUTS.map((l) => (
+                {QUICK_LAYOUTS.map((l) => (
                   <button
                     key={l.id}
                     type="button"
-                    onClick={l.apply}
+                    onClick={() => setConfig(l.patch)}
                     title={l.hint}
                     className="rounded-xl border border-tea-700/15 bg-white/70 px-2.5 py-2 text-left text-[0.76rem] font-extrabold text-tea-900 transition hover:border-tea-400"
                   >

@@ -19,6 +19,7 @@ import {
   blockTheme,
   cloneConfig,
   normalizeOverlayConfig,
+  parseOverlayConfig,
   type OverlayConfig,
   type OverlayBlockId,
   type StatMetricId,
@@ -128,6 +129,44 @@ export default function OverlayClient({
     if (window.parent !== window) window.parent.postMessage({ type: "grib-overlay:ready" }, "*");
     return () => window.removeEventListener("message", onMessage);
   }, []);
+
+  // ---- живое обновление сцены из базы -------------------------------------
+  // OBS держит источник открытым часами. Раз в 10 секунд сверяем активную сцену:
+  // если её сохранили в редакторе (другой вкладкой или на другом устройстве),
+  // картинка обновится сама — перезагружать источник в OBS не нужно.
+  const sceneStamp = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("preset")) return; // ссылка на пресет живёт своей жизнью
+    let alive = true;
+    const tick = async () => {
+      if (!alive) return;
+      try {
+        const res = await fetch("/api/overlay-scenes", { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = (await res.json()) as { active?: { id: string | null; config: unknown } };
+        if (!payload.active) return;
+        const stamp = `${payload.active.id ?? "default"}:${JSON.stringify(payload.active.config)}`;
+        const first = sceneStamp.current === null;
+        sceneStamp.current = stamp;
+        if (first) return; // при загрузке сцену уже применил сервер
+        if (editorMode) return; // редактор присылает конфиг сам — не перебиваем
+        const overrides: Record<string, string> = {};
+        params.forEach((value, key) => {
+          overrides[key] = value;
+        });
+        setConfig(parseOverlayConfig(overrides, normalizeOverlayConfig(payload.active.config)));
+      } catch {
+        /* нет сети — просто ждём следующего круга */
+      }
+    };
+    const timer = window.setInterval(() => void tick(), 10_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [editorMode]);
 
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);

@@ -1035,6 +1035,24 @@ try {
     "16:9 и 9:16, мышь, слои, замок, «вернуть в угол»",
   );
   check(
+    "OBS сам подхватывает правки сцены (без перезагрузки источника)",
+    overlayClientSrc.includes('fetch("/api/overlay-scenes"') &&
+      overlayClientSrc.includes("10_000") &&
+      overlayClientSrc.includes("parseOverlayConfig") &&
+      overlayClientSrc.includes("sceneStamp"),
+    "раз в 10 секунд сверяем активную сцену",
+  );
+  check(
+    "редактор: отмена/повтор, горячие клавиши и направляющие",
+    readFileSync(join(root, "src", "components", "OverlayCanvas.tsx"), "utf8").includes("setGuides") &&
+      readFileSync(join(root, "src", "components", "OverlayCanvas.tsx"), "utf8").includes("verticalTargets") &&
+      overlayStudioSrc.includes("const undo = useCallback") &&
+      overlayStudioSrc.includes("const redo = useCallback") &&
+      overlayStudioSrc.includes("Ctrl+Z") &&
+      overlayStudioSrc.includes("historyCounts"),
+    "привязка к краям и центрам, Ctrl+Z, Delete, L",
+  );
+  check(
     "пять готовых сцен одним щелчком",
     ["Классика", "Полный эфир", "Донат-шоу", "Портрет Shorts", "Портрет «болтун»"].every((name) => overlaySrc.includes(name)) &&
       overlaySrc.includes("OVERLAY_SCENE_PRESETS") &&

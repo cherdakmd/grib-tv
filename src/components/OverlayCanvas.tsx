@@ -13,7 +13,7 @@
 // настоящими рамками блоков в процентах от сцены.
 // ===========================================================================
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Lock, LockOpen, MoveDiagonal2, RotateCcw, Unlock } from "lucide-react";
 import { cn } from "@/lib/game";
 import {
@@ -68,6 +68,8 @@ export default function OverlayCanvas({
   const [rects, setRects] = useState<Record<string, Rect>>({});
   const [ready, setReady] = useState(false);
   const [hover, setHover] = useState<OverlayBlockId | null>(null);
+  // Линии-направляющие: показывают, к чему «прилип» блок при перетаскивании.
+  const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
 
   // ---- масштаб: сцена вписана в доступную рамку (по ширине и по высоте) ----
   useLayoutEffect(() => {
@@ -156,7 +158,37 @@ export default function OverlayCanvas({
       const dy = ((event.clientY - state.startY) / box.height) * 100;
       if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05 && !state.moved) return;
       state.moved = true;
-      onChange((current) => withBlockPosition(current, state.id, state.baseX + dx, state.baseY + dy));
+      let x = state.baseX + dx;
+      let y = state.baseY + dy;
+
+      // Направляющие: края и центры сцены + края и центры других блоков.
+      // Если блок почти совпал с линией, притягиваем его и рисуем линию.
+      const me = rects[state.id];
+      const threshold = 1.2; // % от сцены
+      const others = visible.filter((other) => other !== state.id && rects[other]).map((other) => rects[other]);
+      const verticalTargets = [0, 50, 100, ...others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w])];
+      const horizontalTargets = [0, 50, 100, ...others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h])];
+      const snapAxis = (value: number, size: number, targets: number[]) => {
+        let best: { delta: number; line: number } | null = null;
+        for (const line of targets) {
+          for (const edge of [value, value + size / 2, value + size]) {
+            const delta = line - edge;
+            if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) {
+              best = { delta, line };
+            }
+          }
+        }
+        return best;
+      };
+      const vertical = me ? snapAxis(x, me.w, verticalTargets) : null;
+      if (vertical) x += vertical.delta;
+      const horizontal = me ? snapAxis(y, me.h, horizontalTargets) : null;
+      if (horizontal) y += horizontal.delta;
+      setGuides({ v: vertical ? [vertical.line] : [], h: horizontal ? [horizontal.line] : [] });
+
+      // При привязке к линии сетку отключаем — иначе она сдвинула бы блок обратно.
+      const snapped = Boolean(vertical || horizontal);
+      onChange((current) => withBlockPosition(snapped ? { ...current, snap: 0 } : current, state.id, x, y));
     } else {
       const scenePx = ((event.clientX - state.startX) / box.width) * size.width;
       state.moved = true;
@@ -167,6 +199,7 @@ export default function OverlayCanvas({
 
   const endDrag = () => {
     drag.current = null;
+    setGuides({ v: [], h: [] });
   };
 
   const nudge = (event: React.KeyboardEvent, id: OverlayBlockId) => {
@@ -195,7 +228,8 @@ export default function OverlayCanvas({
     frame.src = "/overlay";
   };
 
-  const visible = useMemo(() => BLOCK_ORDER.filter((id) => blockEnabled(config, id)), [config]);
+  // Шесть блоков — считаем без мемоизации: React Compiler сам решает, что кэшировать.
+  const visible = BLOCK_ORDER.filter((id) => blockEnabled(config, id));
   const ratio = `${size.width} / ${size.height}`;
 
   return (
@@ -262,6 +296,24 @@ export default function OverlayCanvas({
           className="absolute left-0 top-0 border-0"
           style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "top left" }}
         />
+
+        {/* направляющие */}
+        {guides.v.map((line) => (
+          <span
+            key={`v-${line}`}
+            aria-hidden
+            className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[#a9e06b] shadow-[0_0_6px_#a9e06b]"
+            style={{ left: `${line}%` }}
+          />
+        ))}
+        {guides.h.map((line) => (
+          <span
+            key={`h-${line}`}
+            aria-hidden
+            className="pointer-events-none absolute left-0 right-0 z-30 h-px bg-[#a9e06b] shadow-[0_0_6px_#a9e06b]"
+            style={{ top: `${line}%` }}
+          />
+        ))}
 
         {/* рамки блоков */}
         <div className="absolute inset-0">
@@ -361,8 +413,9 @@ export default function OverlayCanvas({
       </div>
 
       <p className={cn("shrink-0 text-[0.68rem] font-semibold leading-relaxed", fill ? "text-cream-50/45" : "text-tea-900/50")}>
-        Тащите блок мышью — позиция в процентах от сцены, поэтому одна сцена одинаково работает и в 16:9, и в 9:16.
-        Уголок у выделенного блока меняет ширину, стрелки на клавиатуре двигают на шаг сетки.
+        Тащите блок мышью — он прилипает к краям и центрам сцены и других блоков (зелёная линия показывает,
+        к чему выровнялся). Уголок меняет ширину, стрелки двигают на шаг сетки, Ctrl+Z — отмена,
+        Delete — скрыть блок, L — замок.
       </p>
     </div>
   );
