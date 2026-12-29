@@ -60,42 +60,42 @@
 
 | Платформа                         | Файл                                                               | Что это                                                                                  |
 | --------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| **Linux**                         | `GribTV-1.26.0-linux-x64.AppImage`                                  | Портативный образ: `chmod +x` и запуск, ничего не устанавливается                        |
-| **Debian / Ubuntu / Mint**        | `GribTV-1.26.0-linux-x64.deb`                                       | `sudo apt install ./GribTV-1.26.0-linux-x64.deb`                                          |
+| **Linux**                         | `GribTV-1.27.0-linux-x64.AppImage`                                  | Портативный образ: `chmod +x` и запуск, ничего не устанавливается                        |
+| **Debian / Ubuntu / Mint**        | `GribTV-1.27.0-linux-x64.deb`                                       | `sudo apt install ./GribTV-1.27.0-linux-x64.deb`                                          |
 | **Fedora / RHEL / openSUSE**      | rpm собирается локально: `npm run dist:linux` на Fedora/RHEL-хосте | В CI-релизах публикуются AppImage и deb (rpmbuild на Ubuntu-раннерах капризен)           |
-| **Windows 10/11 (установщик)**    | `GribTV-Setup-1.26.0-win-x64.exe`                                   | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
-| **Windows 10/11 (portable)**      | `GribTV-Portable-1.26.0-win-x64.exe`                                | Портативный exe: скачал → запустил, установка не нужна                                   |
-| **macOS (Intel / Apple Silicon)** | `GribTV-1.26.0-macos-x64.dmg` / `GribTV-1.26.0-macos-arm64.dmg`      | Сборка без нотаризации: правый клик по приложению → «Открыть»                            |
+| **Windows 10/11 (установщик)**    | `GribTV-Setup-1.27.0-win-x64.exe`                                   | NSIS-установщик: ярлыки в меню и на рабочем столе, деинсталлятор, запуск после установки |
+| **Windows 10/11 (portable)**      | `GribTV-Portable-1.27.0-win-x64.exe`                                | Портативный exe: скачал → запустил, установка не нужна                                   |
+| **macOS (Intel / Apple Silicon)** | `GribTV-1.27.0-macos-x64.dmg` / `GribTV-1.27.0-macos-arm64.dmg`      | Сборка без нотаризации: правый клик по приложению → «Открыть»                            |
 
 ### Установка на Windows 10/11
 
-1. Скачайте `GribTV-Setup-1.26.0-win-x64.exe` со страницы [релизов](https://github.com/cherdakmd/grib-tv/releases/latest).
+1. Скачайте `GribTV-Setup-1.27.0-win-x64.exe` со страницы [релизов](https://github.com/cherdakmd/grib-tv/releases/latest).
 2. Запустите файл. Сборка не подписана, поэтому SmartScreen покажет предупреждение:
    «Подробнее» → «Выполнить в любом случае».
 3. Установщик создаст ярлыки в меню «Пуск» и на рабочем столе, затем запустит приложение.
    При первом запуске открывается **мастер настройки**: аккаунт → гриб → Twitch → донаты → OBS.
    PostgreSQL не нужен — база встроена, демо-гриб создаётся сам.
 
-Портативный вариант без установки — `GribTV-Portable-1.26.0-win-x64.exe`: скачал → запустил.
+Портативный вариант без установки — `GribTV-Portable-1.27.0-win-x64.exe`: скачал → запустил.
 Настройки и база живут в папке пользователя (`%APPDATA%\GribTV`), их можно перенести вместе с exe.
 
 ### Установка на Linux
 
 ```bash
 # 1. AppImage — самый простой путь
-chmod +x GribTV-1.26.0-linux-x64.AppImage
-./GribTV-1.26.0-linux-x64.AppImage
+chmod +x GribTV-1.27.0-linux-x64.AppImage
+./GribTV-1.27.0-linux-x64.AppImage
 # если ругается на FUSE (Ubuntu 22.04+):
 sudo apt install libfuse2t64 || sudo apt install libfuse2
 # либо запуск без FUSE:
-./GribTV-1.26.0-linux-x64.AppImage --appimage-extract-and-run
+./GribTV-1.27.0-linux-x64.AppImage --appimage-extract-and-run
 
 # 2. Debian / Ubuntu / Mint
-sudo apt install ./GribTV-1.26.0-linux-x64.deb
+sudo apt install ./GribTV-1.27.0-linux-x64.deb
 grib-tv-desktop            # или «Гриб.TV» в меню приложений
 
 # 3. Fedora / RHEL / openSUSE
-sudo dnf install ./GribTV-1.26.0-linux-x64.rpm
+sudo dnf install ./GribTV-1.27.0-linux-x64.rpm
 ```
 
 Пакеты создают ярлык в меню приложений (категория AudioVideo) и иконку 🫧.
@@ -126,7 +126,7 @@ git tag v1.0.0 && git push origin v1.0.0
   сборка AppImage + deb + rpm, NSIS + portable, DMG и прикрепление файлов к GitHub Release.
 
 Ссылка на скачивание: `https://github.com/cherdakmd/grib-tv/releases/latest`.
-Текущий релиз — **v1.26.0** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
+Текущий релиз — **v1.27.0** (Windows Setup/Portable, Linux AppImage/deb, macOS DMG).
 
 Как пересобрать и опубликовать:
 
@@ -176,7 +176,7 @@ npm run desktop:prepare       # сервер внутрь десктоп-обо�
 cd desktop && npm ci
 
 npm run dist:win:nsis         # Windows: установщик (запускать на Windows)
-# → desktop/dist/GribTV-Setup-1.26.0-win-x64.exe
+# → desktop/dist/GribTV-Setup-1.27.0-win-x64.exe
 npm run dist:win              # портативный exe (собирается и на Linux)
 npm run dist:linux            # AppImage + deb
 npm run dist:mac              # DMG (только на macOS)
