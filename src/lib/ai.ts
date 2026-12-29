@@ -214,6 +214,17 @@ export type AiContext = {
   illnesses?: string[];
   /** Последние фразы гриба — просим не повторяться. */
   recent?: string[];
+  // --- память о зрителе (считает сервер, а не клиент: см. /api/ai/line) ------
+  /** Кто этот зритель для гриба: новичок, вернувшийся, друг, главный любимец или обидчик. */
+  viewerKind?: "new" | "returning" | "friend" | "top" | "enemy" | "";
+  /** Сколько раз зритель заботился о грибе. */
+  viewerKindness?: number;
+  /** Сколько раз зритель делал грибу неприятно. */
+  viewerHarm?: number;
+  /** Сколько часов зрителя не было. */
+  hoursAway?: number;
+  /** Имя главного любимца (топ-1 по заботе) — можно тепло упомянуть. */
+  topFriend?: string;
 };
 
 const BUILTIN_STYLE =
@@ -239,12 +250,42 @@ export function aiUserPrompt(ctx: AiContext): string {
     if (ctx.name) lines.push(`Зритель: ${ctx.name}.`);
     if (Number(ctx.amount ?? 0) > 0) lines.push(`Сумма: ${Math.round(Number(ctx.amount))}.`);
     if (ctx.money) lines.push(`Это ${ctx.money}.`);
+    // Память о зрителе: модель должна обращаться к нему лично, а не «в воздух».
+    const cares = Math.max(0, Math.round(Number(ctx.viewerKindness ?? 0)));
+    if (ctx.viewerKind === "top" && ctx.name) {
+      lines.push(
+        `Ты помнишь ${ctx.name}: это твой самый преданный зритель, он заботился о тебе ${cares} раз(а) и ни разу не обижал. ` +
+          "Обязательно назови его по имени, обрадуйся ему и поблагодари за заботу.",
+      );
+    } else if (ctx.viewerKind === "returning" && ctx.name) {
+      const away = ctx.hoursAway && ctx.hoursAway >= 1 ? `Его не было примерно ${Math.round(ctx.hoursAway)} ч. ` : "";
+      lines.push(
+        `Ты помнишь ${ctx.name}: он уже заботился о тебе (${cares} раз(а)). ${away}` +
+          "Обязательно обратись по имени и порадуйся, что он вернулся.",
+      );
+    } else if (ctx.viewerKind === "friend" && ctx.name) {
+      lines.push(
+        `Ты помнишь ${ctx.name}: он уже заботился о тебе ${cares} раз(а). Обратись к нему по имени по-дружески, как к знакомому.`,
+      );
+    } else if (ctx.viewerKind === "new" && ctx.name) {
+      lines.push(
+        `Этот зритель у тебя впервые. Обязательно поздоровайся и назови его по имени — познакомьтесь.`,
+      );
+    } else if (ctx.viewerKind === "enemy" && ctx.name) {
+      const harm = Math.max(1, Math.round(Number(ctx.viewerHarm ?? 0)));
+      lines.push(
+        `Ты помнишь ${ctx.name}: он делал тебе неприятно ${harm} раз(а). Обратись по имени, можешь быть подозрительным и немного поворчать, но без грубости и мата.`,
+      );
+    }
     lines.push("Ответь одной фразой — реакцией на событие.");
   } else {
     lines.push("Ты просто болтаешь сам с собой в банке, зрители молчат.");
     if (ctx.mood) lines.push(`Настроение: ${ctx.mood}.`);
     if (ctx.stage) lines.push(`Стадия: ${ctx.stage}.`);
     if (ctx.illnesses && ctx.illnesses.length > 0) lines.push(`Болячки: ${ctx.illnesses.join(", ")}.`);
+    if (ctx.topFriend) {
+      lines.push(`Ты помнишь своего самого преданного зрителя — ${ctx.topFriend}. Можешь тепло упомянуть его по имени.`);
+    }
     lines.push("Ответь одной фразой — мыслью вслух.");
   }
   const recent = (ctx.recent ?? []).filter(Boolean).slice(0, 6);

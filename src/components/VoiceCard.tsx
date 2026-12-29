@@ -104,7 +104,7 @@ const AI_TESTS: Array<{ id: string; label: string; body: Record<string, unknown>
   },
 ];
 
-type TabId = "voices" | "phrases" | "ai" | "profiles";
+type TabId = "quick" | "voices" | "phrases" | "ai" | "profiles";
 
 type CatalogSource = {
   id: string;
@@ -162,10 +162,48 @@ function mb(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
 }
 
+/** Переключатель для вкладки «Просто»: крупно, с пояснением по-человечески. */
+function QuickSwitch({
+  checked,
+  onChange,
+  title,
+  hint,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title: string;
+  hint: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition",
+        checked && !disabled ? "border-leaf/40 bg-leaf/[0.07]" : "border-tea-700/12 bg-cream-50/70",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 accent-[#5d9a3a]"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.8rem] font-extrabold text-tea-950">{title}</span>
+        <span className="mt-0.5 block text-[0.7rem] font-semibold leading-snug text-tea-800/55">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initial?: SpeechSettings; replica?: string }) {
   const [settings, setSettings] = useState<SpeechSettings>(() => normalizeSpeechSettings(initial));
   const { voices, supported, speak, notice: voiceNotice } = useSpeech({ ...settings, enabled: true }, 400);
-  const [tab, setTab] = useState<TabId>("voices");
+  // По умолчанию — понятная вкладка «Просто»: три шага вместо технических списков.
+  const [tab, setTab] = useState<TabId>("quick");
   const [catalog, setCatalog] = useState<CatalogState>(EMPTY_CATALOG);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -651,6 +689,7 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {[
+          { id: "quick" as const, label: "Просто" },
           { id: "voices" as const, label: "Голоса" },
           { id: "phrases" as const, label: "Свои реплики" },
           { id: "ai" as const, label: "ИИ-реплики" },
@@ -670,6 +709,272 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
           </button>
         ))}
       </div>
+
+      {/* ------------------------------ ПРОСТО ------------------------------ */}
+      {tab === "quick" && (
+        <div className="mt-4 space-y-4">
+          {/* 1. Кто говорит */}
+          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-4">
+            <p className="flex items-center gap-2 font-display text-[0.95rem] font-black text-tea-950">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-tea-700 text-[0.7rem] font-black text-cream-50">
+                1
+              </span>
+              Кто говорит
+            </p>
+            <p className="mt-1 text-[0.76rem] font-semibold leading-snug text-tea-900/55">
+              Выберите голос и нажмите «Послушать» — гриб произнесёт пробную фразу. Нейросетевые голоса Piper звучат
+              живее всего и работают без интернета.
+            </p>
+            {noPiperVoice ? (
+              <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-400/10 px-3 py-2.5 text-[0.76rem] font-bold text-[#8a6208]">
+                Нейросетевой голос ещё не установлен — гриб будет говорить системным голосом браузера (если в системе есть
+                русский).{" "}
+                <button
+                  type="button"
+                  onClick={() => setTab("voices")}
+                  className="font-extrabold underline underline-offset-2"
+                >
+                  Открыть «Голоса» и установить Piper →
+                </button>
+              </div>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="min-w-[14rem] flex-1">
+                <span className="field-label">Голос</span>
+                <select
+                  className="field-input"
+                  value={engine === "piper" ? (activeVoice ? piperVoiceString(activeVoice.id) : "") : (settings.voice || SYSTEM_VOICE)}
+                  onChange={(e) => update({ voice: e.target.value })}
+                  aria-label="Голос гриба"
+                >
+                  <option value="">Русский голос Piper по умолчанию</option>
+                  {installed.length > 0 && (
+                    <optgroup label="Нейросетевые голоса (Piper)">
+                      {installed.map((v) => (
+                        <option key={v.id} value={piperVoiceString(v.id)}>
+                          {v.label}
+                          {isRussianVoice(v) ? " · RU" : ` · ${v.lang || "—"}`}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Системные голоса (Web Speech)">
+                    <option value={SYSTEM_VOICE}>Русский системный голос</option>
+                    {voices.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = "Привет! Я твой чайный гриб. Так я буду говорить в эфире.";
+                  if (engine === "piper") void playWav(activeVoice ? piperVoiceString(activeVoice.id) : "", text);
+                  else previewSystem(settings.voice === SYSTEM_VOICE ? "" : settings.voice);
+                }}
+                className="inline-flex h-[46px] items-center gap-2 rounded-xl bg-tea-700 px-4 text-[0.8rem] font-extrabold text-cream-50 transition hover:bg-tea-600 active:scale-95"
+              >
+                {previewing ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />} Послушать
+              </button>
+            </div>
+            <p className="mt-1.5 text-[0.7rem] font-semibold text-tea-800/55">
+              Сейчас выбран: <b className="text-tea-950">{activeLabel}</b>. Установка голосов и загрузка своих файлов —
+              во вкладке «Голоса».
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  label: "Громкость",
+                  value: settings.volume,
+                  min: 0,
+                  max: 100,
+                  step: 5,
+                  hint: "Тише — если голос перебивает игру",
+                  apply: (v: number) => update({ volume: v }),
+                },
+                {
+                  label: "Скорость речи",
+                  value: Math.round(settings.rate * 100),
+                  min: 60,
+                  max: 160,
+                  step: 5,
+                  hint: "100% — обычный темп",
+                  apply: (v: number) => update({ rate: v / 100 }),
+                },
+                {
+                  label: "Тон",
+                  value: Math.round(settings.pitch * 100),
+                  min: 60,
+                  max: 160,
+                  step: 5,
+                  hint: "Ниже — солидный гриб, выше — писклявый",
+                  apply: (v: number) => update({ pitch: v / 100 }),
+                },
+              ].map((s) => (
+                <label key={s.label} className="block rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+                  <span className="flex items-center justify-between text-[0.72rem] font-extrabold uppercase tracking-wide text-tea-800/70">
+                    {s.label}
+                    <span className="font-mono">{s.value}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
+                    value={s.value}
+                    onChange={(e) => s.apply(Number(e.target.value))}
+                    className="mt-1.5 w-full accent-tea-600"
+                    aria-label={s.label}
+                  />
+                  <span className="mt-0.5 block text-[0.66rem] font-semibold text-tea-800/50">{s.hint}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-[0.68rem] font-semibold text-tea-800/50">
+              Тон и скорость точнее всего слышны на нейросетевом голосе Piper; системный голос тоже учитывает их, если
+              браузер это поддерживает.
+            </p>
+          </div>
+
+          {/* 2. Когда говорит */}
+          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-4">
+            <p className="flex items-center gap-2 font-display text-[0.95rem] font-black text-tea-950">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-tea-700 text-[0.7rem] font-black text-cream-50">
+                2
+              </span>
+              Когда говорит
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <QuickSwitch
+                checked={settings.events}
+                onChange={(v) => update({ events: v })}
+                title="Озвучивать события"
+                hint="Донаты, награды за баллы и уход: короткая фраза на каждое событие — и в пульте, и в OBS."
+              />
+              <QuickSwitch
+                checked={settings.chatter}
+                onChange={(v) => update({ chatter: v })}
+                title="Болтать самому"
+                hint="Гриб говорит мысли вслух в пузыре и голосом, даже когда зрители молчат."
+              />
+              <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5 sm:col-span-2">
+                <div className="flex items-center justify-between text-[0.74rem] font-extrabold text-tea-900">
+                  <span>{settings.chatter ? "Болтать раз в" : "Болтовня выключена — интервал"}</span>
+                  <span className="font-mono text-[0.74rem] text-tea-800/70">{settings.chatterSeconds} с</span>
+                </div>
+                <input
+                  type="range"
+                  min={30}
+                  max={300}
+                  step={15}
+                  value={settings.chatterSeconds}
+                  onChange={(e) => update({ chatterSeconds: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-tea-600"
+                  aria-label="Интервал самостоятельной болтовни, секунд"
+                />
+                <p className="mt-1 text-[0.68rem] font-semibold text-tea-800/55">
+                  От 30 секунд до 5 минут. Чем реже — тем меньше шума в эфире.
+                </p>
+              </div>
+              <QuickSwitch
+                checked={Boolean(settings.ai?.enabled)}
+                onChange={(v) => update({ ai: { ...settings.ai, enabled: v } })}
+                title="ИИ-реплики"
+                hint="Фразу придумывает нейросеть под событие и характер гриба. Выключено — говорят встроенные и свои фразы."
+              />
+              <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5">
+                <p className="text-[0.74rem] font-extrabold text-tea-900">
+                  Нейросеть:{" "}
+                  <span className="text-tea-700">{aiProviderInfo(settings.ai.provider).label}</span>
+                  {settings.ai?.enabled && settings.ai?.model ? (
+                    <span className="ml-1 font-mono text-[0.68rem] text-tea-800/60">{settings.ai.model}</span>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-[0.68rem] font-semibold leading-snug text-tea-800/55">
+                  {settings.ai?.enabled
+                    ? "Модель подключена. Пробы реплик и выбор провайдера — во вкладке «ИИ-реплики»."
+                    : "Чтобы включить, выберите провайдера и вставьте ключ во вкладке «ИИ-реплики» (Ollama — бесплатно и локально)."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTab("ai")}
+                  className="mt-1.5 text-[0.72rem] font-extrabold text-tea-700 underline decoration-tea-400/60 underline-offset-2 hover:text-tea-600"
+                >
+                  Открыть «ИИ-реплики» →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Кого узнаёт */}
+          <div className="rounded-2xl border border-tea-700/12 bg-white/60 p-4">
+            <p className="flex items-center gap-2 font-display text-[0.95rem] font-black text-tea-950">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-tea-700 text-[0.7rem] font-black text-cream-50">
+                3
+              </span>
+              Кого узнаёт
+            </p>
+            <p className="mt-1 text-[0.76rem] font-semibold leading-snug text-tea-900/55">
+              Гриб помнит, кто о нём заботится, и здоровается лично: «Привет, Аня!», «С возвращением!», а главному
+              любимцу — «Моя главная нянька снова на посту!». Те же настройки и витрина зрителей — в «Настройки →
+              Интерактив и память».
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <QuickSwitch
+                checked={settings.memory}
+                onChange={(v) => update({ memory: v })}
+                title="Помнить зрителей и здороваться лично"
+                hint="Главный выключатель памяти. Выключен — гриб никого не узнаёт и не копит новые записи."
+              />
+              <QuickSwitch
+                checked={settings.greetNew}
+                disabled={!settings.memory}
+                onChange={(v) => update({ greetNew: v })}
+                title="Приветствовать новичков"
+                hint="«О, новое лицо! Привет, Аня!» — при первом действии зрителя."
+              />
+              <QuickSwitch
+                checked={settings.greetReturning}
+                disabled={!settings.memory}
+                onChange={(v) => update({ greetReturning: v })}
+                title="Радоваться возвращению"
+                hint="«С возвращением! Я тебя помнил» — если зрителя не было дольше паузы."
+              />
+              <QuickSwitch
+                checked={settings.greetTopFriend}
+                disabled={!settings.memory}
+                onChange={(v) => update({ greetTopFriend: v })}
+                title="Выделять главного любимца"
+                hint="Топ-1 по заботам (от 3 забот) получает особое приветствие."
+              />
+              <div className="rounded-xl border border-tea-700/12 bg-cream-50/70 px-3 py-2.5 sm:col-span-2">
+                <div className="flex items-center justify-between text-[0.74rem] font-extrabold text-tea-900">
+                  <span>Считать вернувшимся после паузы</span>
+                  <span className="font-mono text-[0.74rem] text-tea-800/70">{settings.returningHours} ч</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={48}
+                  step={1}
+                  value={settings.returningHours}
+                  disabled={!settings.memory || !settings.greetReturning}
+                  onChange={(e) => update({ returningHours: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-tea-600 disabled:opacity-40"
+                  aria-label="Пауза, после которой зритель считается вернувшимся, часов"
+                />
+              </div>
+            </div>
+            <p className="mt-2 text-[0.68rem] font-semibold text-tea-800/50">
+              Память работает и в пульте, и в OBS-оверлее, и в ИИ-репликах: нейросеть получает сведения о зрителе с
+              сервера и обращается к нему по имени.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ------------------------------ ГОЛОСА ------------------------------ */}
       {tab === "voices" && (

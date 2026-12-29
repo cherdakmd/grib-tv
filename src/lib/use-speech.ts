@@ -27,7 +27,7 @@ type Speech = {
   /** Нейросетевой голос выбран пользователем. */
   engine: "piper" | "system";
   /** Сказать реплику события (если включено). */
-  sayEvent: (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source">) => void;
+  sayEvent: (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source"> & { greeting?: string | null }) => void;
   /** Почему ИИ-реплика не получилась (если включена) — для подсказки в UI. */
   aiNotice: string | null;
   /** Почему голос молчит (нет русского системного голоса, не удалось посчитать и т.п.). */
@@ -178,9 +178,13 @@ export function useSpeech(settings: SpeechSettings, replayMs = 2500): Speech {
   );
 
   const sayEvent = useCallback(
-    (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source">) => {
+    (event: Pick<EventDTO, "id" | "effectCode" | "actorName" | "amount" | "source"> & { greeting?: string | null }) => {
       if (!settings.enabled || !settings.events) return;
-      const line = speechForEvent(event, settings.phrases);
+      const base = speechForEvent(event, settings.phrases);
+      // Личное приветствие из памяти («С возвращением, Аня!») говорим перед
+      // репликой события — и без ИИ, и как заготовку для ИИ.
+      const greet = String(event.greeting ?? "").trim();
+      const line = greet ? `${greet} ${base ?? ""}`.replace(/\s+/g, " ").trim() : base;
       if (!settings.ai?.enabled) {
         if (line) speak(line);
         return;
@@ -282,7 +286,8 @@ export function useChatterSpeech(
       void requestAiLine({ kind: "chatter", mood, fallback }).then((result) => speakRef.current(result.text));
     };
     const first = setTimeout(say, 30_000);
-    const timer = setInterval(say, Math.max(45_000, everyMs));
+    // Интервал задаёт стример (speech.chatterSeconds), но не чаще раза в 30 секунд.
+    const timer = setInterval(say, Math.max(30_000, everyMs));
     return () => {
       clearTimeout(first);
       clearInterval(timer);

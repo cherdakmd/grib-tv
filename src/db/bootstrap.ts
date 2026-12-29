@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS "influence_events" (
 	"currency" text DEFAULT 'RUB' NOT NULL,
 	"deltas" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"reaction" text,
+	"greeting" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -242,6 +243,7 @@ const COLUMN_MIGRATIONS: string[] = [
   `ALTER TABLE "mushrooms" ADD COLUMN IF NOT EXISTS "last_care_at" timestamp with time zone DEFAULT now() NOT NULL;`,
   `ALTER TABLE "effects" ADD COLUMN IF NOT EXISTS "global_cooldown_seconds" integer DEFAULT 0 NOT NULL;`,
   `ALTER TABLE "influence_events" ADD COLUMN IF NOT EXISTS "external_id" text;`,
+  `ALTER TABLE "influence_events" ADD COLUMN IF NOT EXISTS "greeting" text;`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "influence_events_external_uq" ON "influence_events" USING btree ("external_id");`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "chat_rate_limit" integer DEFAULT 6 NOT NULL;`,
   `ALTER TABLE "app_settings" ADD COLUMN IF NOT EXISTS "sound" jsonb DEFAULT '{}'::jsonb NOT NULL;`,

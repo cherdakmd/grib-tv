@@ -279,6 +279,90 @@ export function bindingOptions(): Array<{ value: SoundBinding | ""; label: strin
 }
 
 /** Готовые пресеты для студии: применяются целиком, но не трогают привязки без нужды. */
+/**
+ * «Быстрый выбор» вверху студии звука: четыре понятных сценария эфира.
+ * В отличие от SOUND_PRESETS (тонкая настройка конкретных привязок) эти
+ * пресеты целиком задают громкость, зал и набор звучащих групп — стримеру
+ * достаточно одного клика.
+ */
+export const SOUND_QUICK_PRESETS: Array<{
+  id: string;
+  label: string;
+  emoji: string;
+  hint: string;
+  patch: Partial<SoundSettings>;
+}> = [
+  {
+    id: "quiet",
+    label: "Тихий эфир",
+    emoji: "🤫",
+    hint: "Тихо и аккуратно: 35% громкости, лёгкий зал, звучат только донаты и рост",
+    patch: {
+      enabled: true,
+      volume: 35,
+      reverb: 15,
+      stereo: true,
+      duckVoice: true,
+      duckLevel: 55,
+      bindings: {},
+      groups: { care: false, chat: false, donations: true, growth: true, health: true },
+      groupVolume: { care: 60, chat: 50, donations: 100, growth: 85, health: 80 },
+    },
+  },
+  {
+    id: "standard",
+    label: "Стандарт",
+    emoji: "🎙️",
+    hint: "Сбалансированно для большинства стримов: 55% громкости, зал 35%, все группы включены",
+    patch: {
+      enabled: true,
+      volume: DEFAULT_SOUND.volume,
+      pack: DEFAULT_SOUND.pack,
+      reverb: DEFAULT_SOUND.reverb,
+      stereo: DEFAULT_SOUND.stereo,
+      duckVoice: DEFAULT_SOUND.duckVoice,
+      duckLevel: DEFAULT_SOUND.duckLevel,
+      bindings: {},
+      groups: { ...DEFAULT_SOUND.groups },
+      groupVolume: { ...DEFAULT_SOUND.groupVolume },
+    },
+  },
+  {
+    id: "party",
+    label: "Праздничный эфир",
+    emoji: "🎉",
+    hint: "Громко и с залом: 70% громкости, зал 55%, все сигналы и группы на полную",
+    patch: {
+      enabled: true,
+      volume: 70,
+      reverb: 55,
+      stereo: true,
+      duckVoice: true,
+      duckLevel: 40,
+      bindings: {},
+      groups: { care: true, chat: true, donations: true, growth: true, health: true },
+      groupVolume: { care: 100, chat: 100, donations: 100, growth: 100, health: 100 },
+    },
+  },
+  {
+    id: "donations-only",
+    label: "Только донаты",
+    emoji: "💰",
+    hint: "Ничего лишнего: звучат только донаты и баллы канала, уход и рост — молча",
+    patch: {
+      enabled: true,
+      volume: 55,
+      reverb: 35,
+      stereo: true,
+      duckVoice: true,
+      duckLevel: 50,
+      bindings: {},
+      groups: { care: false, chat: false, donations: true, growth: false, health: false },
+      groupVolume: { care: 100, chat: 100, donations: 100, growth: 100, health: 100 },
+    },
+  },
+];
+
 export const SOUND_PRESETS: Array<{ id: string; label: string; hint: string; patch: Partial<SoundSettings> }> = [
   {
     id: "native",

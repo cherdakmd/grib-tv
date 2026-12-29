@@ -41,6 +41,22 @@ export type SpeechSettings = {
   events: boolean;
   /** Болтать самому раз в N секунд (пузырь + голос). */
   chatter: boolean;
+  /** Как часто гриб болтает сам, секунд (30–600). */
+  chatterSeconds: number;
+  /**
+   * Память о зрителях: гриб узнаёт тех, кто за ним ухаживает, и здоровается
+   * лично (см. lib/memory.ts и personalGreetingFor в game.ts). Выключено —
+   * ни приветствий, ни подсказок ИИ о зрителях, ни записи в pet_memory.
+   */
+  memory: boolean;
+  /** Здороваться с теми, кто впервые повлиял на гриба. */
+  greetNew: boolean;
+  /** Радоваться возвращению зрителя после паузы. */
+  greetReturning: boolean;
+  /** Отдельно выделять главного любимчика (топ-1 по заботе). */
+  greetTopFriend: boolean;
+  /** После скольких часов тишины зритель считается вернувшимся (1–168). */
+  returningHours: number;
   /** Свой текст реплики на событие (код эффекта → фраза). Пусто — встроенная. */
   phrases: Record<string, string>;
   /** Свои болталки для настроения (пусто — встроенные). */
@@ -61,6 +77,12 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   voice: "",
   events: true,
   chatter: false,
+  chatterSeconds: 90,
+  memory: true,
+  greetNew: true,
+  greetReturning: true,
+  greetTopFriend: true,
+  returningHours: 6,
   phrases: {},
   chatterLines: [],
   profiles: [],
@@ -86,6 +108,12 @@ export function normalizeSpeechSettings(input: unknown): SpeechSettings {
     voice: typeof raw.voice === "string" ? raw.voice.slice(0, 120) : "",
     events: raw.events === undefined ? DEFAULT_SPEECH.events : Boolean(raw.events),
     chatter: raw.chatter === undefined ? DEFAULT_SPEECH.chatter : Boolean(raw.chatter),
+    chatterSeconds: num(raw.chatterSeconds, DEFAULT_SPEECH.chatterSeconds, 30, 600),
+    memory: raw.memory === undefined ? DEFAULT_SPEECH.memory : Boolean(raw.memory),
+    greetNew: raw.greetNew === undefined ? DEFAULT_SPEECH.greetNew : Boolean(raw.greetNew),
+    greetReturning: raw.greetReturning === undefined ? DEFAULT_SPEECH.greetReturning : Boolean(raw.greetReturning),
+    greetTopFriend: raw.greetTopFriend === undefined ? DEFAULT_SPEECH.greetTopFriend : Boolean(raw.greetTopFriend),
+    returningHours: num(raw.returningHours, DEFAULT_SPEECH.returningHours, 1, 168),
     phrases: normalizePhrases(raw.phrases),
     chatterLines: normalizeLines(raw.chatterLines),
     profiles: normalizeProfiles(raw.profiles),
@@ -224,7 +252,7 @@ export const SPEECH_EVENTS: Array<{ code: string; label: string }> = [
 
 /** Что гриб скажет про конкретное событие (null — молчим). */
 export function speechForEvent(
-  event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source">,
+  event: Pick<EventDTO, "effectCode" | "actorName" | "amount" | "source"> & { greeting?: string | null },
   phrases?: Record<string, string> | null,
 ): string | null {
   const code = String(event.effectCode ?? "");
@@ -246,7 +274,10 @@ export function speechForEvent(
   if (event.source === "donation_alerts" && Number(event.amount ?? 0) > 0) {
     const who = String(event.actorName ?? "").trim();
     const thanks = lines?.[0] ?? "Спасибо за донат!";
-    return `${who ? `${who}, ` : ""}${thanks}${money ? ` ${money} — это много чая.` : ""}`;
+    // Если у события уже есть личное приветствие («С возвращением, Аня!»),
+    // не повторяем имя дважды — клиент скажет приветствие отдельно.
+    const greeted = Boolean(event.greeting && event.greeting.trim());
+    return `${who && !greeted ? `${who}, ` : ""}${thanks}${money ? ` ${money} — это много чая.` : ""}`;
   }
   return lines?.[0] ?? null;
 }

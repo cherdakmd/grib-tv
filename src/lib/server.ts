@@ -15,7 +15,7 @@ import {
 import { ensureSeed } from "./seed";
 import { donationStats } from "./donations-stats";
 import { refreshGoals } from "./goals";
-import { memoryOf, rememberActor } from "./memory";
+import { rememberActor, viewerMemoryOf, type ViewerMemory } from "./memory";
 import { notifyTelegram } from "./telegram";
 import { normalizeSoundSettings } from "./sound";
 import { normalizeSpeechSettings, publicSpeechSettings } from "./speech";
@@ -29,10 +29,12 @@ import {
   applyTick,
   clamp,
   effectForAmount,
+  isPaidSource,
   moodOf,
   mutateAppearance,
   neglectHours,
   parseGrowthLog,
+  personalGreetingFor,
   petVitalsOf,
   reactionFor,
   isSpore,
@@ -195,6 +197,7 @@ export function toEventDTO(e: InfluenceEventRow): EventDTO {
     currency: e.currency,
     deltas: (e.deltas ?? {}) as Record<string, number>,
     reaction: e.reaction,
+    greeting: e.greeting ?? null,
     createdAt: e.createdAt.toISOString(),
   };
 }
@@ -465,6 +468,7 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
 
   await tickAndPersist(mushroom);
   const settings = await getSettingsRow();
+  const speechCfg = normalizeSpeechSettings(settings.speech);
 
   const actorName =
     (input.actorName ?? "").trim().slice(0, 40) ||
@@ -655,9 +659,14 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
   const cares = CARE_CODES.includes(code) || isPaid;
   if (cares) mushroom.lastCareAt = new Date();
 
-  // Память о зрителе: питомец помнит, кто его лечил, а кто травил.
-  const memory =
-    input.source === "system" || input.ownerControl ? null : await memoryOf(mushroom.id, actorName);
+  // Память о зрителе: питомец помнит, кто его лечил, а кто травил. Снимок
+  // делаем ДО записи текущего поступка — так «ты у меня впервые» честное.
+  const isViewerEvent = input.source !== "system" && !input.ownerControl;
+  let viewer: ViewerMemory | null = null;
+  if (isViewerEvent && speechCfg.memory) {
+    viewer = await viewerMemoryOf(mushroom.id, actorName, { returningHours: speechCfg.returningHours });
+  }
+  const memory = viewer ? { kindness: viewer.kindness, harm: viewer.harm } : null;
 
   let reaction = reactionFor(code, {
     name: mushroom.name,
@@ -666,6 +675,13 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
     actor: actorName,
     memory,
   });
+  // Личное приветствие: новичок, вернувшийся или главный любимец. Живёт
+  // отдельным полем события — его произносит голос и показывает облачко.
+  const greeting =
+    isViewerEvent && speechCfg.memory
+      ? personalGreetingFor({ actor: actorName, code, viewer, settings: speechCfg })
+      : null;
+  if (greeting) reaction = `${greeting} ${reaction}`;
   reaction += comboNote + streakNote;
 
   await db
@@ -715,13 +731,18 @@ export async function applyInfluence(input: InfluenceInput): Promise<InfluenceRe
       currency,
       deltas,
       reaction,
+      greeting,
       externalId: input.externalId ?? null,
     })
     .returning();
 
   // Долгая память: забота и пакости зрителей записываются на конкретное имя.
-  if (input.source !== "system" && !input.ownerControl) {
-    const kindness = code === "heal" ? 2 : CARE_CODES.includes(code) ? 1 : 0;
+  // Выключенная память (speech.memory = false) не копит новых записей.
+  if (isViewerEvent && speechCfg.memory) {
+    // «Чаще ухаживает» — это счётчик забот: лечение весит 2, остальная забота и
+    // донаты — 1. Лечение токсичного гриба — самый ценный поступок.
+    const kindCode = CARE_CODES.includes(code) || isPaidSource(input.source);
+    const kindness = kindCode ? (code === "heal" || code === "restore" ? 2 : 1) : 0;
     const harm = code === "toxin" ? 2 : code === "shake" ? 1 : 0;
     if (kindness > 0 || harm > 0) void rememberActor(mushroom.id, actorName, { kindness, harm });
   }

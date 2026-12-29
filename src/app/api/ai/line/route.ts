@@ -8,8 +8,9 @@ import {
   takeAiSlot,
   type AiContext,
 } from "@/lib/ai";
-import { normalizeSpeechSettings } from "@/lib/speech";
-import { getSettingsRow, json, readBody } from "@/lib/server";
+import { normalizeSpeechSettings, type SpeechSettings } from "@/lib/speech";
+import { TOP_FRIEND_MIN_KINDNESS, topFriends, viewerMemoryOf } from "@/lib/memory";
+import { getActiveMushroomRow, getSettingsRow, json, readBody } from "@/lib/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +56,38 @@ function readContext(source: Record<string, unknown>): AiContext {
   };
 }
 
+/**
+ * Память о зрителе добавляет СЕРВЕР, а не клиент: имя зрителя и так приходит в
+ * запросе, а вот «сколько раз он заботился» и «кто главный любимец» лежат в
+ * базе. Оверлей и пульт получают одинаково тёплое обращение без лишних данных
+ * в браузере.
+ */
+async function enrichWithMemory(ctx: AiContext, speech: SpeechSettings): Promise<AiContext> {
+  if (!speech.memory) return ctx;
+  try {
+    const mushroom = await getActiveMushroomRow();
+    if (!mushroom) return ctx;
+    const next: AiContext = { ...ctx };
+    if (ctx.kind === "event" && ctx.name) {
+      const vm = await viewerMemoryOf(mushroom.id, ctx.name, { returningHours: speech.returningHours });
+      const kind: AiContext["viewerKind"] =
+        vm.harm > vm.kindness ? "enemy" : vm.isTopFriend ? "top" : vm.isReturning ? "returning" : vm.known ? "friend" : "new";
+      next.viewerKind = kind;
+      next.viewerKindness = vm.kindness;
+      next.viewerHarm = vm.harm;
+      if (vm.hoursAway !== null) next.hoursAway = vm.hoursAway;
+    }
+    const top = await topFriends(mushroom.id, 1);
+    if (top[0] && top[0].kindness >= TOP_FRIEND_MIN_KINDNESS && top[0].kindness >= top[0].harm) {
+      next.topFriend = top[0].actorName;
+    }
+    return next;
+  } catch {
+    // Память — приятная добавка, а не причина молчать: без неё ответит та же модель.
+    return ctx;
+  }
+}
+
 export async function POST(request: Request) {
   const body = await readBody(request);
   const row = await getSettingsRow();
@@ -91,7 +124,8 @@ export async function POST(request: Request) {
   }
 
   const fallback = typeof body.fallback === "string" ? body.fallback.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-  const result = await generateAiLine(readContext(body), ai, fallback);
+  const ctx = await enrichWithMemory(readContext(body), speech);
+  const result = await generateAiLine(ctx, ai, fallback);
   if (eventId && result.source === "ai") rememberEventLine(eventId, result.text);
   return json({
     text: result.text,

@@ -826,7 +826,7 @@ try {
   check(
     "своя раскладка доходит до пульта и OBS",
     readFileSync(join(root, "src", "lib", "use-sound.ts"), "utf8").includes("cueToPlay(") &&
-      overlayClientSrc.includes("soundDefaults.bindings ?? {}") &&
+      overlayClientSrc.includes("liveSound.bindings ?? {}") &&
       overlayClientSrc.includes("bindings,"),
     "useSoundCues → cueToPlay, оверлей берёт привязки из настроек",
   );
@@ -1039,8 +1039,75 @@ try {
     overlayClientSrc.includes('fetch("/api/overlay-scenes"') &&
       overlayClientSrc.includes("10_000") &&
       overlayClientSrc.includes("parseOverlayConfig") &&
-      overlayClientSrc.includes("sceneStamp"),
-    "раз в 10 секунд сверяем активную сцену",
+      overlayClientSrc.includes("sceneStamp") &&
+      overlayClientSrc.includes("EventSource") &&
+      overlayClientSrc.includes('fetch("/api/overlay-scenes"') &&
+      overlayClientSrc.includes('"/api/overlay/stream"'),
+    "SSE-поток + запасная сверка раз в 10 секунд",
+  );
+  check(
+    "OBS: постоянная ссылка, мгновенные сцены и живой звук/голос",
+    existsSync(join(root, "src", "app", "api", "overlay", "stream", "route.ts")) &&
+      readFileSync(join(root, "src", "lib", "overlay-bus.ts"), "utf8").includes("publishOverlayUpdate") &&
+      overlaySceneSrc.includes('publishOverlayUpdate("scene")') &&
+      readFileSync(join(root, "src", "app", "api", "integrations", "settings", "route.ts"), "utf8").includes(
+        'publishOverlayUpdate("settings")',
+      ) &&
+      overlayClientSrc.includes("liveSound") &&
+      overlayClientSrc.includes("liveSpeech") &&
+      readFileSync(join(root, "src", "components", "SettingsHub.tsx"), "utf8").includes("Одна ссылка навсегда") &&
+      !readFileSync(join(root, "src", "components", "SettingsHub.tsx"), "utf8").includes("OBS_LINKS"),
+    "сцена/настройки → SSE → оверлей; в настройках одна ссылка /overlay",
+  );
+  const voiceCardSrcNow = readFileSync(join(root, "src", "components", "VoiceCard.tsx"), "utf8");
+  const memorySrcNow = readFileSync(join(root, "src", "lib", "memory.ts"), "utf8");
+  check(
+    "звук: понятные пресеты в один клик",
+    soundSrc.includes("SOUND_QUICK_PRESETS") &&
+      ["Тихий эфир", "Стандарт", "Праздничный эфир", "Только донаты"].every((label) => soundSrc.includes(label)) &&
+      soundStudioSrc.includes("SOUND_QUICK_PRESETS") &&
+      soundStudioSrc.includes("Быстрый выбор"),
+    "4 сценария эфира вверху студии звука",
+  );
+  check(
+    "голос: вкладка «Просто» — кто говорит, когда и кого узнаёт",
+    voiceCardSrcNow.includes('label: "Просто"') &&
+      voiceCardSrcNow.includes("Кто говорит") &&
+      voiceCardSrcNow.includes("Когда говорит") &&
+      voiceCardSrcNow.includes("Кого узнаёт") &&
+      voiceCardSrcNow.includes("chatterSeconds") &&
+      voiceCardSrcNow.includes("greetNew"),
+    "три шага вместо технических списков; тонкие настройки — в соседних вкладках",
+  );
+  check(
+    "память: личные приветствия, топ нянек и сброс памяти",
+    memorySrcNow.includes("viewerMemoryOf") &&
+      memorySrcNow.includes("topFriends") &&
+      memorySrcNow.includes("forgetAll") &&
+      gameSrc.includes("personalGreetingFor") &&
+      serverSrc.includes("personalGreetingFor({ actor: actorName") &&
+      serverSrc.includes("greeting,") &&
+      schemaSrc.includes('greeting: text("greeting")') &&
+      readFileSync(join(root, "src", "db", "bootstrap.ts"), "utf8").includes('ADD COLUMN IF NOT EXISTS "greeting"') &&
+      readFileSync(join(root, "src", "app", "api", "memory", "route.ts"), "utf8").includes("export async function DELETE"),
+    "новичок / вернувшийся / главный любимец; event.greeting; DELETE /api/memory",
+  );
+  check(
+    "ИИ получает память о зрителе с сервера",
+    aiSrc.includes("viewerKind") &&
+      aiSrc.includes("topFriend") &&
+      readFileSync(join(root, "src", "app", "api", "ai", "line", "route.ts"), "utf8").includes("enrichWithMemory") &&
+      readFileSync(join(root, "src", "app", "api", "ai", "line", "route.ts"), "utf8").includes("viewerMemoryOf"),
+    "промпт: «помнишь Аню — она заботилась 7 раз», болтовня помнит любимца",
+  );
+  check(
+    "интерактив: настройки памяти, болтовни и витрина зрителей",
+    readFileSync(join(root, "src", "components", "SettingsHub.tsx"), "utf8").includes("InteractivityCard") &&
+      readFileSync(join(root, "src", "components", "SettingsHub.tsx"), "utf8").includes("settings-interactive") &&
+      readFileSync(join(root, "src", "components", "InteractivityCard.tsx"), "utf8").includes("Помнить зрителей") &&
+      readFileSync(join(root, "src", "components", "InteractivityCard.tsx"), "utf8").includes("returningHours") &&
+      readFileSync(join(root, "src", "app", "(site)", "settings", "page.tsx"), "utf8").includes("memoryBoard"),
+    "раздел «Интерактив и память» + витрина «Кого помнит гриб»",
   );
   check(
     "редактор: отмена/повтор, горячие клавиши и направляющие",

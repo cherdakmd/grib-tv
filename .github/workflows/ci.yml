@@ -55,6 +55,9 @@ jobs:
       - name: Проверка звука (Web Audio в заглушке)
         run: npm run sound:check
 
+      - name: Проверка интерактива (память, приветствия, ИИ-подсказка, шина OBS)
+        run: npm run interactive:check
+
       - name: Дымовой тест встроенного сервера (внешняя PostgreSQL)
         run: npm run smoke
 

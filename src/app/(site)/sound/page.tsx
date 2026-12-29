@@ -7,7 +7,6 @@ import { DEFAULT_SPEECH } from "@/lib/speech";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { mushrooms } from "@/db/schema";
-import { DEFAULT_OVERLAY, overlayQuery } from "@/lib/overlay";
 import SoundStudio from "@/components/SoundStudio";
 
 export const metadata: Metadata = { title: "Студия звука" };
@@ -27,9 +26,9 @@ export default async function SoundPage() {
     /* без базы студия покажет дефолты */
   }
 
-  // Готовая ссылка для OBS: звук включён, остальное — по умолчанию.
-  const query = overlayQuery({ ...DEFAULT_OVERLAY, sound: true });
-  const overlayHref = `/overlay?${query}`;
+  // Ссылка для OBS одна и навсегда: звук и голос включаются в сцене
+  // (вкладка «Звук и голос» редактора), а громкость берётся из этих настроек.
+  const overlayHref = "/overlay";
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">

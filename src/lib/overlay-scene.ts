@@ -11,6 +11,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { overlayScenes } from "@/db/schema";
 import { cloneConfig, DEFAULT_OVERLAY, normalizeOverlayConfig, type OverlayConfig } from "./overlay";
+import { publishOverlayUpdate } from "./overlay-bus";
 
 export type OverlaySceneDTO = {
   id: string;
@@ -66,7 +67,11 @@ export async function saveScene(input: { id?: string | null; name?: string; conf
       .set({ name, config: payload as unknown as Record<string, unknown>, updatedAt: new Date() })
       .where(eq(overlayScenes.id, input.id))
       .returning();
-    if (updated) return toDTO(updated);
+    if (updated) {
+      // Мгновенно сообщаем OBS-оверлеям: сцена изменена (SSE, см. overlay-bus.ts).
+      publishOverlayUpdate("scene");
+      return toDTO(updated);
+    }
   }
 
   await db.update(overlayScenes).set({ active: false }).where(eq(overlayScenes.active, true));
@@ -74,6 +79,7 @@ export async function saveScene(input: { id?: string | null; name?: string; conf
     .insert(overlayScenes)
     .values({ name, config: payload as unknown as Record<string, unknown>, active: true })
     .returning();
+  publishOverlayUpdate("scene");
   return toDTO(created);
 }
 
@@ -81,12 +87,14 @@ export async function saveScene(input: { id?: string | null; name?: string; conf
 export async function activateScene(id: string): Promise<boolean> {
   await db.update(overlayScenes).set({ active: false }).where(eq(overlayScenes.active, true));
   const [row] = await db.update(overlayScenes).set({ active: true, updatedAt: new Date() }).where(eq(overlayScenes.id, id)).returning();
+  if (row) publishOverlayUpdate("scene");
   return Boolean(row);
 }
 
 export async function renameScene(id: string, name: string): Promise<boolean> {
   const clean = name.trim().slice(0, 60) || "Без названия";
   const [row] = await db.update(overlayScenes).set({ name: clean, updatedAt: new Date() }).where(eq(overlayScenes.id, id)).returning();
+  if (row) publishOverlayUpdate("scene");
   return Boolean(row);
 }
 
@@ -101,6 +109,7 @@ export async function deleteScene(id: string): Promise<{ ok: boolean; reason?: s
     const next = rest[rest.length - 1];
     if (next) await activateScene(next.id);
   }
+  publishOverlayUpdate("scene");
   return { ok: true };
 }
 

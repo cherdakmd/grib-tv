@@ -9,6 +9,7 @@ import {
   SOUND_GROUPS,
   SOUND_PACKS,
   SOUND_PRESETS,
+  SOUND_QUICK_PRESETS,
   bindingOptions,
   cueVolume,
   customBindingCount,
@@ -209,6 +210,56 @@ export default function SoundStudio({
             />
             <span className="text-[0.78rem] font-extrabold text-tea-950">{settings.enabled ? "включён" : "выключен"}</span>
           </label>
+        </div>
+
+        {/* --------------------------- быстрый выбор --------------------------- */}
+        <div className="mt-4">
+          <p className="text-[0.72rem] font-extrabold uppercase tracking-wide text-tea-800/70">
+            Быстрый выбор — начните отсюда
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {SOUND_QUICK_PRESETS.map((preset) => {
+              // Пресет активен, когда всё, что он задаёт (громкость, зал, группы), уже совпадает.
+              const active = JSON.stringify({ ...settings, ...preset.patch }) === JSON.stringify(settings);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    primeAudio();
+                    update(preset.patch);
+                    setAudioHint(`Пресет «${preset.label}» применён: ${preset.hint.toLowerCase()}.`);
+                  }}
+                  aria-pressed={active}
+                  title={preset.hint}
+                  className={cn(
+                    "rounded-xl border p-3 text-left transition active:scale-[0.98]",
+                    active
+                      ? "border-tea-600 bg-tea-600 text-white shadow-[0_16px_36px_-20px_rgba(151,83,22,0.9)]"
+                      : "border-tea-700/15 bg-cream-50 hover:border-tea-400",
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 font-display text-[0.84rem] font-black">
+                    <span aria-hidden>{preset.emoji}</span>
+                    {preset.label}
+                    {active && <Check size={13} className="ml-auto" />}
+                  </span>
+                  <span
+                    className={cn(
+                      "mt-1 block text-[0.68rem] font-semibold leading-snug",
+                      active ? "text-white/85" : "text-tea-900/55",
+                    )}
+                  >
+                    {preset.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[0.72rem] font-semibold text-tea-800/55">
+            Пресет меняет только громкость, зал и набор звучащих групп — свои привязки и тембр остаются. Сейчас:{" "}
+            {soundSummary(settings)}.
+          </p>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -666,20 +717,24 @@ export default function SoundStudio({
         </p>
         <ol className="mt-2 space-y-2 text-[0.8rem] font-semibold leading-relaxed text-tea-900/70">
           <li>
-            <b>1.</b> В OBS откройте свойства вашего источника <span className="font-mono">Браузер</span> и вставьте
-            ссылку с параметром <span className="font-mono">sound=1</span>:
+            <b>1.</b> В OBS источник <span className="font-mono">Браузер</span> открывает одну постоянную ссылку — ту же,
+            что и картинка. Менять её для звука не нужно:
           </li>
           <li className="rounded-lg bg-tea-950 px-3 py-2 font-mono text-[0.7rem] break-all text-[#ffe3d8]">{overlayHref}</li>
           <li>
-            <b>2.</b> Включите в свойствах источника <b>«Управление звуком через OBS»</b> — тогда громкость банки
+            <b>2.</b> В редакторе сцены откройте вкладку <b>«Звук и голос»</b> и включите <b>«Звук событий»</b> и{" "}
+            <b>«Голос гриба»</b>. Там же их можно сделать громче или тише только для OBS.
+          </li>
+          <li>
+            <b>3.</b> Громкость, тембр, зал и раскладка сигналов берутся из этой страницы — и применяются в OBS сразу,
+            как только вы отпустите ползунок.
+          </li>
+          <li>
+            <b>4.</b> Включите в свойствах источника <b>«Управление звуком через OBS»</b> — тогда громкость банки
             появится в микшере отдельной дорожкой.
           </li>
           <li>
-            <b>3.</b> Громкость, тембр и зал берутся из этой страницы. Можно переопределить в ссылке:{" "}
-            <span className="font-mono">&amp;vol=70&amp;pack=pixel&amp;rev=60&amp;stereo=off</span>.
-          </li>
-          <li>
-            <b>4.</b> Если звука нет — нажмите на источник в предпросмотре OBS один раз: браузер внутри OBS включает звук
+            <b>5.</b> Если звука нет — нажмите на источник в предпросмотре OBS один раз: браузер внутри OBS включает звук
             после взаимодействия.
           </li>
         </ol>

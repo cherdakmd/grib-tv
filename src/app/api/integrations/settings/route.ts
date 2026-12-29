@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { apiError, getSettingsRow, intClamp, json, readBody, str, toSettingsDTO } from "@/lib/server";
 import { normalizeSoundSettings } from "@/lib/sound";
 import { normalizeSpeechSettings } from "@/lib/speech";
+import { publishOverlayUpdate } from "@/lib/overlay-bus";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,10 @@ export async function PATCH(req: Request) {
   }
 
   await db.update(appSettings).set(patch).where(eq(appSettings.id, 1));
+
+  // Звук и голос поменялись — OBS-оверлей должен услышать это сразу, без
+  // перезагрузки источника (SSE-поток /api/overlay/stream).
+  if (patch.sound !== undefined || patch.speech !== undefined) publishOverlayUpdate("settings");
 
   // Remember the channel on the signed-in streamer profile too.
   await db

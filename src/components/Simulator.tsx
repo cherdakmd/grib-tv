@@ -129,7 +129,8 @@ export default function Simulator({
 
   // Голос гриба: комментирует события и иногда говорит свою реплику из гардероба.
   const voice = useEventSpeech(data?.events, speech);
-  useChatterSpeech(speech, data?.mushroom?.mood, data?.mushroom?.replica, 90_000);
+  // Интервал болтовни настраивается в «Голос и реплики → Просто».
+  useChatterSpeech(speech, data?.mushroom?.mood, data?.mushroom?.replica, Math.max(30, speech.chatterSeconds ?? 90) * 1000);
 
   // Cooldown countdown.
   useEffect(() => {

@@ -156,6 +156,7 @@ export const influenceEvents = pgTable(
     currency: text("currency").notNull().default("RUB"),
     deltas: jsonb("deltas").$type<Record<string, number>>().notNull().default({}),
     reaction: text("reaction"), // mushroom's in-character reaction line
+    greeting: text("greeting"), // personal greeting to the viewer («С возвращением, Аня!»)
     // Dedupe key for non-money sources (channel points redemptions, EventSub).
     externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

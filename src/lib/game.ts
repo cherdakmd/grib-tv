@@ -230,6 +230,8 @@ export type EventDTO = {
   currency: string;
   deltas: Record<string, number>;
   reaction: string | null;
+  /** Личное приветствие зрителю («С возвращением, Аня!»), если память включена. */
+  greeting: string | null;
   createdAt: string;
 };
 
@@ -1668,6 +1670,117 @@ export function reactionFor(
     if (flavor && Math.random() < 0.35) line += ` ${flavor[Math.floor(Math.random() * flavor.length)]}`;
   }
   return line;
+}
+
+// ---------------------------------------------------------------------------
+// Личные приветствия: гриб узнаёт зрителей (см. lib/memory.ts).
+// ---------------------------------------------------------------------------
+
+/** Минимум полей памяти о зрителе, нужный для приветствия. */
+export type ViewerMemoryLike = {
+  known: boolean;
+  isNew: boolean;
+  isReturning: boolean;
+  isTopFriend: boolean;
+  friendRank: number | null;
+  kindness: number;
+  harm: number;
+  hoursAway?: number | null;
+};
+
+export type GreetingSettings = {
+  memory: boolean;
+  greetNew: boolean;
+  greetReturning: boolean;
+  greetTopFriend: boolean;
+};
+
+/** Имена-заглушки: их не приветствуем лично — за ними не стоит конкретный зритель. */
+const ANON_ACTORS = new Set([
+  "аноним",
+  "анонимный донатер",
+  "гость лаборатории",
+  "зритель",
+  "зритель twitch",
+  "зритель с баллами",
+  "гриб",
+  "система",
+]);
+
+/** Вежливое обращение: ник в кавычках не нужен, но и «@» в начале убираем. */
+export function cleanActorName(raw: string | null | undefined): string {
+  return String(raw ?? "")
+    .replace(/^@+/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24);
+}
+
+/** Эффекты-пакости: с ними гриб не здоровается, даже если зритель знаком. */
+const NO_GREETING_CODES = new Set(["toxin", "shake", "overfill"]);
+
+function pickStable<T>(pool: T[], seed: string): T {
+  let h = 0;
+  for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return pool[h % pool.length];
+}
+
+/**
+ * Личное приветствие перед реакцией гриба. Возвращает null, если память
+ * выключена, зритель анонимный, эффект вредный или повода нет.
+ * Один и тот же зритель получает одну и ту же фразу — она не «прыгает» между
+ * опросами пульта и оверлея.
+ */
+export function personalGreetingFor(input: {
+  actor: string | null | undefined;
+  code: string;
+  viewer: ViewerMemoryLike | null | undefined;
+  settings: GreetingSettings;
+}): string | null {
+  const { viewer, settings, code } = input;
+  if (!settings.memory || !viewer) return null;
+  if (NO_GREETING_CODES.has(code)) return null;
+  const actor = cleanActorName(input.actor);
+  if (!actor || ANON_ACTORS.has(actor.toLowerCase())) return null;
+  const seed = `${actor.toLowerCase()}|${code}`;
+
+  // Обидчик не получает тёплого приветствия, даже если он «вернулся».
+  const enemy = viewer.harm > viewer.kindness;
+
+  if (settings.greetTopFriend && viewer.isTopFriend && !enemy) {
+    return pickStable(
+      [
+        `${actor}, моя главная нянька снова на посту!`,
+        `О, ${actor}! Кто меня лучше всех холит? Ты!`,
+        `${actor}, любимый зритель банки, привет!`,
+        `Снова ты, ${actor}? Я только рад — лучшему зрителю всегда наливаю!`,
+      ],
+      seed,
+    );
+  }
+  if (settings.greetReturning && viewer.isReturning && !enemy) {
+    return pickStable(
+      [
+        `С возвращением, ${actor}! Я тебя помнил.`,
+        `${actor}, ты вернулся! А я уж скучал.`,
+        `О, ${actor}! Давно не заходил — банка без тебя грустила.`,
+        `С возвращением, ${actor}! Твоё место у банки не остыло.`,
+      ],
+      seed,
+    );
+  }
+  if (settings.greetNew && viewer.isNew && !enemy) {
+    return pickStable(
+      [
+        `О, новое лицо! Привет, ${actor}!`,
+        `${actor}, добро пожаловать в банку!`,
+        `Привет, ${actor}! Ты у меня впервые — будем знакомы.`,
+        `${actor}? Новенький! Заходи, чай уже бродит.`,
+      ],
+      seed,
+    );
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

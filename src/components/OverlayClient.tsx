@@ -115,6 +115,10 @@ export default function OverlayClient({
   const [config, setConfig] = useState<OverlayConfig>(() => cloneConfig(initialConfig));
   const [editorMode, setEditorMode] = useState(false);
   const [data, setData] = useState<BundleDTO | null>(null);
+  // Звук и голос из настроек приложения: при загрузке — с сервера, дальше
+  // оверлей обновляет их сам, когда стример меняет громкость/голос (SSE + опрос).
+  const [liveSound, setLiveSound] = useState<SoundSettings>(soundDefaults);
+  const [liveSpeech, setLiveSpeech] = useState<SpeechSettings>(speechDefaults);
 
   // ---- связь с редактором сцены ------------------------------------------
   useEffect(() => {
@@ -131,42 +135,41 @@ export default function OverlayClient({
   }, []);
 
   // ---- живое обновление сцены из базы -------------------------------------
-  // OBS держит источник открытым часами. Раз в 10 секунд сверяем активную сцену:
-  // если её сохранили в редакторе (другой вкладкой или на другом устройстве),
-  // картинка обновится сама — перезагружать источник в OBS не нужно.
+  // Главный путь — SSE (/api/overlay/stream): редактор сохранил сцену, и поток
+  // сразу присылает «update» — syncScene перечитывает активную сцену. Запасной
+  // путь — сверка раз в 10 секунд (если поток недоступен или порвался):
+  // OBS держит источник открытым часами, перезагружать его не нужно.
   const sceneStamp = useRef<string | null>(null);
+  const syncScene = useCallback(async () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("preset")) return; // ссылка на пресет живёт своей жизнью
+    try {
+      const res = await fetch("/api/overlay-scenes", { cache: "no-store" });
+      if (!res.ok) return;
+      const payload = (await res.json()) as { active?: { id: string | null; config: unknown } };
+      if (!payload.active) return;
+      const stamp = `${payload.active.id ?? "default"}:${JSON.stringify(payload.active.config)}`;
+      const first = sceneStamp.current === null;
+      sceneStamp.current = stamp;
+      if (first) return; // при загрузке сцену уже применил сервер
+      if (editorMode) return; // редактор присылает конфиг сам — не перебиваем
+      const overrides: Record<string, string> = {};
+      params.forEach((value, key) => {
+        overrides[key] = value;
+      });
+      setConfig(parseOverlayConfig(overrides, normalizeOverlayConfig(payload.active.config)));
+    } catch {
+      /* нет сети — просто ждём следующего круга */
+    }
+  }, [editorMode]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.has("preset")) return; // ссылка на пресет живёт своей жизнью
-    let alive = true;
-    const tick = async () => {
-      if (!alive) return;
-      try {
-        const res = await fetch("/api/overlay-scenes", { cache: "no-store" });
-        if (!res.ok) return;
-        const payload = (await res.json()) as { active?: { id: string | null; config: unknown } };
-        if (!payload.active) return;
-        const stamp = `${payload.active.id ?? "default"}:${JSON.stringify(payload.active.config)}`;
-        const first = sceneStamp.current === null;
-        sceneStamp.current = stamp;
-        if (first) return; // при загрузке сцену уже применил сервер
-        if (editorMode) return; // редактор присылает конфиг сам — не перебиваем
-        const overrides: Record<string, string> = {};
-        params.forEach((value, key) => {
-          overrides[key] = value;
-        });
-        setConfig(parseOverlayConfig(overrides, normalizeOverlayConfig(payload.active.config)));
-      } catch {
-        /* нет сети — просто ждём следующего круга */
-      }
-    };
-    const timer = window.setInterval(() => void tick(), 10_000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [editorMode]);
+    if (params.has("preset")) return;
+    const timer = window.setInterval(() => void syncScene(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [syncScene]);
 
   const [banner, setBanner] = useState<EventDTO | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
@@ -212,21 +215,22 @@ export default function OverlayClient({
   // Звук донат-всплывашки (?alertCue=coin) переопределяет донатные слоты —
   // так одна галочка меняет сигнал именно всплывашки, не трогая остальное.
   const soundSettings: SoundSettings = useMemo(() => {
-    const bindings = { ...(soundDefaults.bindings ?? {}) };
+    const bindings = { ...(liveSound.bindings ?? {}) };
     if (config.alertCue !== "auto") {
       for (const slot of DONATION_SLOTS) bindings[slot] = config.alertCue === "off" ? "off" : (config.alertCue as SoundCueId);
     }
     return {
+      ...liveSound,
       enabled: config.sound,
-      volume: config.soundVolume > 0 ? config.soundVolume : soundDefaults.volume,
-      pack: config.soundPack === "auto" ? soundDefaults.pack : (config.soundPack as SoundSettings["pack"]),
-      groups: soundDefaults.groups,
-      groupVolume: soundDefaults.groupVolume,
+      volume: config.soundVolume > 0 ? config.soundVolume : liveSound.volume,
+      pack: config.soundPack === "auto" ? liveSound.pack : (config.soundPack as SoundSettings["pack"]),
+      groups: liveSound.groups,
+      groupVolume: liveSound.groupVolume,
       bindings,
-      reverb: config.soundReverb >= 0 ? config.soundReverb : soundDefaults.reverb,
-      stereo: config.soundStereo === "auto" ? soundDefaults.stereo : config.soundStereo === "on",
-      duckVoice: config.soundDuck === "auto" ? soundDefaults.duckVoice : config.soundDuck === "on",
-      duckLevel: soundDefaults.duckLevel,
+      reverb: config.soundReverb >= 0 ? config.soundReverb : liveSound.reverb,
+      stereo: config.soundStereo === "auto" ? liveSound.stereo : config.soundStereo === "on",
+      duckVoice: config.soundDuck === "auto" ? liveSound.duckVoice : config.soundDuck === "on",
+      duckLevel: liveSound.duckLevel,
     };
   }, [
     config.sound,
@@ -236,7 +240,7 @@ export default function OverlayClient({
     config.soundReverb,
     config.soundStereo,
     config.soundDuck,
-    soundDefaults,
+    liveSound,
   ]);
 
   const artForSound = config.art === "auto" ? (data?.mushroom.art ?? null) : config.art;
@@ -245,18 +249,19 @@ export default function OverlayClient({
   // Голос гриба в OBS: тот же синтез, что и в пульте.
   const speechSettings: SpeechSettings = useMemo(
     () => ({
-      ...speechDefaults,
+      ...liveSpeech,
       enabled: config.voice,
-      volume: config.voiceVolume > 0 ? config.voiceVolume : speechDefaults.volume,
+      volume: config.voiceVolume > 0 ? config.voiceVolume : liveSpeech.volume,
       rate: config.voiceRate,
       pitch: config.voicePitch,
-      voice: config.voiceName || speechDefaults.voice,
+      voice: config.voiceName || liveSpeech.voice,
       chatter: config.speech,
     }),
-    [config.voice, config.voiceVolume, config.voiceRate, config.voicePitch, config.voiceName, config.speech, speechDefaults],
+    [config.voice, config.voiceVolume, config.voiceRate, config.voicePitch, config.voiceName, config.speech, liveSpeech],
   );
   useEventSpeech(data?.events, speechSettings);
-  useChatterSpeech(speechSettings, data?.mushroom?.mood, data?.mushroom?.replica, 120_000);
+  // Интервал болтовни — из настроек голоса (по умолчанию раз в 90 секунд).
+  useChatterSpeech(speechSettings, data?.mushroom?.mood, data?.mushroom?.replica, Math.max(30, liveSpeech.chatterSeconds ?? 90) * 1000);
 
   // Анимации банки в OBS: та же вспышка, что и в пульте, — зритель видит реакцию.
   const overlayReaction = useTankReaction(data?.events);
@@ -283,6 +288,7 @@ export default function OverlayClient({
       currency: "RUB",
       deltas: { happiness: 9 },
       reaction: null,
+      greeting: null,
       createdAt: new Date().toISOString(),
     } as EventDTO;
     setBanner(fake);
@@ -384,6 +390,9 @@ export default function OverlayClient({
       const res = await fetch("/api/mushrooms/active", { cache: "no-store" });
       if (!res.ok) return;
       const j = (await res.json()) as BundleDTO;
+      // Свежие звук и голос из настроек (их мог поменять стример в пульте).
+      if (j.settings?.sound) setLiveSound((prev) => (JSON.stringify(prev) === JSON.stringify(j.settings.sound) ? prev : j.settings.sound));
+      if (j.settings?.speech) setLiveSpeech((prev) => (JSON.stringify(prev) === JSON.stringify(j.settings.speech) ? prev : j.settings.speech));
       setData((prev) => (prev ? { ...j, events: mergeEvents(prev.events, j.events ?? []) } : j));
 
       if (seen.current === null) {
@@ -403,6 +412,30 @@ export default function OverlayClient({
     const t = setInterval(() => void refresh(), 2500);
     return () => clearInterval(t);
   }, [refresh]);
+
+  // Мгновенная синхронизация: SSE-поток шлёт «update», как только в редакторе
+  // сохранили сцену или в настройках поменяли звук/голос. Опрос выше остаётся
+  // запасным путём на случай, если поток недоступен.
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("preset")) return;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource("/api/overlay/stream");
+    } catch {
+      return;
+    }
+    const onUpdate = () => {
+      void syncScene();
+      void refresh();
+    };
+    source.addEventListener("update", onUpdate);
+    return () => {
+      source?.removeEventListener("update", onUpdate);
+      source?.close();
+    };
+  }, [syncScene, refresh]);
 
   // Питомец болтает сам: реплики берутся из настроения, стадии и болезней.
   // Раз в три реплики — своя фраза из гардероба.
