@@ -27,6 +27,7 @@ import {
   DEFAULT_SPEECH,
   MAX_PROFILES,
   SPEECH_EVENTS,
+  VOICE_CHARACTERS,
   normalizeSpeechSettings,
   signaturePhrase,
   speechForEvent,
@@ -309,13 +310,13 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
 
   /** Проиграть образец нейросетевого голоса (в том числе не выбранного сейчас). */
   const playWav = useCallback(
-    async (voice: string, text: string) => {
+    async (voice: string, text: string, rateOverride?: number) => {
       setPreviewing(voice);
       try {
         const res = await fetch("/api/voice/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, voice, rate: settings.rate }),
+          body: JSON.stringify({ text, voice, rate: rateOverride ?? settings.rate }),
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
@@ -784,6 +785,74 @@ export default function VoiceCard({ initial = DEFAULT_SPEECH, replica }: { initi
               Сейчас выбран: <b className="text-tea-950">{activeLabel}</b>. Установка голосов и загрузка своих файлов —
               во вкладке «Голоса».
             </p>
+
+            {/* ------------------------- образы голоса ------------------------- */}
+            <div className="mt-3">
+              <p className="field-label">Или готовый образ голоса — один клик</p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {VOICE_CHARACTERS.map((c) => {
+                  // Первый установленный голос из списка предпочтений образа.
+                  const preferred = c.voiceIds.find((id) => installed.some((v) => v.id === id));
+                  const active =
+                    Math.abs(settings.rate - c.rate) < 0.011 &&
+                    Math.abs(settings.pitch - c.pitch) < 0.011 &&
+                    (!preferred || (engine === "piper" && activeVoice?.id === preferred));
+                  const apply = () => {
+                    const patch: Partial<SpeechSettings> = { rate: c.rate, pitch: c.pitch };
+                    if (preferred) patch.voice = piperVoiceString(preferred);
+                    update(patch);
+                    const sample = "Привет! Я твой чайный гриб. Так я буду говорить в эфире.";
+                    if (preferred) void playWav(piperVoiceString(preferred), sample, c.rate);
+                    else if (engine === "piper" && activeVoice) void playWav(piperVoiceString(activeVoice.id), sample, c.rate);
+                    else previewSystem(settings.voice === SYSTEM_VOICE ? "" : settings.voice);
+                  };
+                  const voiceName = preferred ? installed.find((v) => v.id === preferred)?.label ?? preferred : null;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={apply}
+                      aria-pressed={active}
+                      title={c.hint}
+                      className={cn(
+                        "rounded-xl border p-2.5 text-left transition active:scale-[0.98]",
+                        active
+                          ? "border-tea-600 bg-tea-600 text-white shadow-[0_16px_36px_-20px_rgba(151,83,22,0.9)]"
+                          : "border-tea-700/12 bg-cream-50/70 hover:border-tea-400",
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 text-[0.8rem] font-extrabold">
+                        <span aria-hidden>{c.emoji}</span>
+                        {c.label}
+                        {active && <Check size={12} className="ml-auto" />}
+                      </span>
+                      <span
+                        className={cn(
+                          "mt-0.5 block text-[0.66rem] font-semibold leading-snug",
+                          active ? "text-white/85" : "text-tea-900/55",
+                        )}
+                      >
+                        {c.hint}
+                      </span>
+                      <span
+                        className={cn(
+                          "mt-1 block text-[0.62rem] font-bold",
+                          active ? "text-white/75" : "text-tea-800/45",
+                        )}
+                      >
+                        {voiceName ? `Голос: ${voiceName} · ${Math.round(c.rate * 100)}%` : "Голос: любой установленный"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[0.68rem] font-semibold text-tea-800/50">
+                Образ выбирает подходящий голос Piper (если он установлен), скорость речи и тон. У системного голоса
+                слышны все три параметра; у Piper образ меняет сам голос и темп, а тон остаётся для системного голоса.
+                Нажмите на карточку — гриб сразу представится выбранным голосом.
+              </p>
+            </div>
+
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {[
                 {

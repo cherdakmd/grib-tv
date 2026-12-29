@@ -55,11 +55,13 @@ type Row = [id: string, label: string, note: string, group: string, quality?: Pi
  * из него собирается и путь, и имя файла, поэтому ссылки не разъезжаются.
  */
 const ROWS: Row[] = [
-  // --- русские (единственные four, которые обучены на русском) ---
+  // --- русские: официальные голоса rhasspy/piper-voices + один голос сообщества ---
   ["ru_RU-irina-medium", "Ирина", "женский, спокойный — «ведущая»", "Русские"],
+  ["ru_RU-natasha-medium", "Наташа", "женский, тёплый — новая официальная модель (SOVA TTS; качается с Hugging Face)", "Русские"],
   ["ru_RU-dmitri-medium", "Дмитрий", "мужской, низкий и ровный", "Русские"],
   ["ru_RU-denis-medium", "Денис", "мужской, живой и разговорный", "Русские"],
   ["ru_RU-ruslan-medium", "Руслан", "мужской, дикторский — для объявлений", "Русские"],
+  ["ru_RU-april682-medium", "Апрель", "женский, экспериментальный голос сообщества (только GitHub-набор)", "Русские", "medium"],
   // --- украинские и казахские: близкая фонетика, смешные для мемов ---
   ["uk_UA-ukrainian_tts-medium", "Украинский (Ukrainian TTS)", "несколько дикторов в одной модели", "Соседние языки"],
   ["uk_UA-lada-x_low", "Лада", "украинский, очень лёгкая модель", "Соседние языки"],
@@ -137,7 +139,15 @@ export const PIPER_PACK_IDS = new Set([
   "ru_RU-dmitri-medium",
   "ru_RU-denis-medium",
   "ru_RU-ruslan-medium",
+  // Голос сообщества из того же релиза GitHub-набора (rraaww/ru_piper, april682).
+  "ru_RU-april682-medium",
 ]);
+
+/**
+ * Голоса, которые есть ТОЛЬКО в GitHub-наборе (в rhasspy/piper-voices их нет).
+ * Для них не предлагаем ссылки на Hugging Face — только архив с GitHub.
+ */
+export const PIPER_PACK_ONLY_IDS = new Set(["ru_RU-april682-medium"]);
 
 export type VoiceSource = {
   /** Стабильный ключ: `custom`, `pack:github`, `mirror:huggingface.co` … */
@@ -183,9 +193,12 @@ export function presetSources(preset: PiperPreset, mirrors: string[] = PIPER_VOI
     }
   }
 
-  for (const base of mirrors) {
-    const urls = presetUrls(preset, base);
-    sources.push({ id: `mirror:${base}`, label: mirrorLabel(base), kind: "onnx", base, ...urls });
+  // Голоса не из апстрима (только GitHub-набор) на HF не ищем — там их нет.
+  if (!PIPER_PACK_ONLY_IDS.has(preset.id)) {
+    for (const base of mirrors) {
+      const urls = presetUrls(preset, base);
+      sources.push({ id: `mirror:${base}`, label: mirrorLabel(base), kind: "onnx", base, ...urls });
+    }
   }
   return sources;
 }
@@ -217,6 +230,10 @@ export function presetUrls(preset: PiperPreset, base = PIPER_VOICE_BASE): { onnx
 
 /** Ссылки на все возможные зеркала — для кнопки «ссылка» в интерфейсе. */
 export function presetAllUrls(preset: PiperPreset, bases: string[] = PIPER_VOICE_MIRRORS): Array<{ base: string; onnx: string; json: string }> {
+  // Голос только из GitHub-набора: кнопка-ссылка копирует адрес архива .zip.
+  if (PIPER_PACK_ONLY_IDS.has(preset.id)) {
+    return packUrls(preset).map((pack) => ({ base: pack.base, onnx: pack.url, json: "" }));
+  }
   return bases.map((base) => ({ base, ...presetUrls(preset, base) }));
 }
 

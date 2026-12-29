@@ -89,6 +89,79 @@ export const DEFAULT_SPEECH: SpeechSettings = {
   ai: DEFAULT_AI,
 };
 
+/**
+ * Готовые образы голоса гриба: один клик выбирает подходящий голос Piper
+ * (первый установленный из списка), скорость речи и тон. Это не «новый движок»,
+ * а понятные персонажи для стримера — «Бабуля», «Мудрец», «Диктор» и т. д.
+ */
+export type VoiceCharacter = {
+  id: string;
+  label: string;
+  emoji: string;
+  hint: string;
+  /** Голоса Piper в порядке предпочтения (берётся первый установленный). */
+  voiceIds: string[];
+  rate: number;
+  pitch: number;
+};
+
+export const VOICE_CHARACTERS: VoiceCharacter[] = [
+  {
+    id: "babushka",
+    label: "Бабуля",
+    emoji: "👵",
+    hint: "Тёплый женский голос и неспешная речь — как у заботливой бабушки",
+    voiceIds: ["ru_RU-natasha-medium", "ru_RU-irina-medium"],
+    rate: 0.92,
+    pitch: 0.95,
+  },
+  {
+    id: "wise",
+    label: "Мудрец",
+    emoji: "🧙",
+    hint: "Низкий спокойный мужской голос, размеренная речь — для философских реплик",
+    voiceIds: ["ru_RU-dmitri-medium", "ru_RU-ruslan-medium"],
+    rate: 0.88,
+    pitch: 0.85,
+  },
+  {
+    id: "host",
+    label: "Диктор",
+    emoji: "🎙️",
+    hint: "Ровный дикторский голос для объявлений и «новостей банки»",
+    voiceIds: ["ru_RU-ruslan-medium", "ru_RU-dmitri-medium"],
+    rate: 1,
+    pitch: 1,
+  },
+  {
+    id: "lively",
+    label: "Живой гриб",
+    emoji: "🫧",
+    hint: "Разговорный мужской голос и бодрый темп — классика стрима",
+    voiceIds: ["ru_RU-denis-medium", "ru_RU-dmitri-medium"],
+    rate: 1.05,
+    pitch: 1.08,
+  },
+  {
+    id: "kid",
+    label: "Малыш",
+    emoji: "🐣",
+    hint: "Звонкий женский голос и высокий тон — для стадии малыша и милых реплик",
+    voiceIds: ["ru_RU-irina-medium", "ru_RU-natasha-medium"],
+    rate: 1.08,
+    pitch: 1.3,
+  },
+  {
+    id: "mystic",
+    label: "Мистик",
+    emoji: "🔮",
+    hint: "Медленно, низко и загадочно — для мифического гриба и мутаций",
+    voiceIds: ["ru_RU-natasha-medium", "ru_RU-dmitri-medium"],
+    rate: 0.82,
+    pitch: 0.8,
+  },
+];
+
 /** Сколько своих фраз и болталок можно хранить (защита от мегабайтов в базе). */
 export const MAX_PHRASES = 40;
 export const MAX_CHATTER_LINES = 30;

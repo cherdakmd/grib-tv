@@ -1079,6 +1079,20 @@ try {
       voiceCardSrcNow.includes("greetNew"),
     "три шага вместо технических списков; тонкие настройки — в соседних вкладках",
   );
+  const catalogSrcNow = readFileSync(join(root, "src", "lib", "voice", "catalog.ts"), "utf8");
+  check(
+    "голоса: новые русские модели (Наташа, Апрель) и образы голоса в один клик",
+    catalogSrcNow.includes("ru_RU-natasha-medium") &&
+      catalogSrcNow.includes("ru_RU-april682-medium") &&
+      catalogSrcNow.includes("PIPER_PACK_ONLY_IDS") &&
+      readFileSync(join(root, "src", "lib", "speech.ts"), "utf8").includes("VOICE_CHARACTERS") &&
+      ["Бабуля", "Мудрец", "Диктор", "Живой гриб", "Малыш", "Мистик"].every((label) =>
+        readFileSync(join(root, "src", "lib", "speech.ts"), "utf8").includes(`label: "${label}"`),
+      ) &&
+      voiceCardSrcNow.includes("VOICE_CHARACTERS") &&
+      voiceCardSrcNow.includes("готовый образ голоса"),
+    "каталог 26 голосов (6 русских) + 6 образов: голос, скорость, тон",
+  );
   check(
     "память: личные приветствия, топ нянек и сброс памяти",
     memorySrcNow.includes("viewerMemoryOf") &&
@@ -1914,7 +1928,13 @@ try {
     "каталог сгруппирован и у каждого голоса есть ссылки на файлы",
     Array.isArray(emptyBody.groups) &&
       emptyBody.groups.length >= 5 &&
-      emptyBody.presets.every((p) => p.urls?.onnx?.endsWith(".onnx") && p.urls?.json?.endsWith(".onnx.json")) &&
+      // Обычный голос — пара .onnx + .onnx.json; голос только из GitHub-набора
+      // (например, «Апрель») — ссылка на архив .zip и источник kind=zip.
+      emptyBody.presets.every(
+        (p) =>
+          (p.urls?.onnx?.endsWith(".onnx") && p.urls?.json?.endsWith(".onnx.json")) ||
+          (p.urls?.onnx?.endsWith(".zip") && p.sources?.some((s) => s.kind === "zip")),
+      ) &&
       Array.isArray(emptyBody.mirrors) &&
       emptyBody.mirrors.length >= 1,
     `groups=${emptyBody.groups?.join(", ")}`,
