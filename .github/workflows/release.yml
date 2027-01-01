@@ -116,7 +116,7 @@ jobs:
         run: node scripts/release-notes.mjs > release-notes.md
 
       - name: Создать релиз и прикрепить установщики
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Гриб.TV ${{ github.ref_name }}
           draft: false
